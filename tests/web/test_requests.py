@@ -1,0 +1,469 @@
+import asyncio
+import re
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from nessus_report.config import Settings
+from nessus_report.db.models import Client, Host, InventoryEntry, Report, Request
+from nessus_report.integrations.nessus import ScanInfo
+from nessus_report.worker.runner import WorkerPool
+from webhelpers import KEY, csrf
+
+
+@pytest.fixture
+def settings(tmp_path):
+    return Settings(secret_key=KEY, data_dir=tmp_path / "data", workers=1,
+                    auto_delete_nessus=False, max_upload_mb=5)
+
+
+def _db(app):
+    return app.state.session_factory()
+
+
+ITEM = {"plugin_id": 10, "plugin_name": "P", "family": "F", "severity": 3, "port": 443,
+        "description": "d", "solution": "s"}
+
+
+def _hosts(*last_octets):
+    return [{"name": f"10.0.0.{i}", "props": {"host-ip": f"10.0.0.{i}", "operating-system": "Linux",
+                                              "host-fqdn": f"h{i}.example.com",
+                                              "HOST_START": "Mon Jan  5 10:00:00 2026"},
+             "items": [ITEM]} for i in last_octets]
+
+
+def _make_client(app, name="Acme") -> int:
+    with _db(app) as s:
+        c = Client(name=name)
+        s.add(c)
+        s.commit()
+        return c.id
+
+
+def _form(client_id, **over):
+    data = {"kind": "new", "client_id": str(client_id), "ticket_no": "T-1", "requester": "Ann",
+            "assessor": "Bob", "report_date": "2026-11-10", "classification": "Confidential",
+            "cover": "", "source": "upload"}
+    data.update(over)
+    return data
+
+
+def _create(c, client_id, content: bytes | None, filename="scan.nessus", **over):
+    data = _form(client_id, **over)
+    data["csrf_token"] = csrf(c, "/requests/new")
+    files = {"nessus_file": (filename, content, "application/octet-stream")} if content is not None else None
+    return c.post("/requests", data=data, files=files)
+
+
+def _rid(r) -> int:
+    assert r.status_code == 303, r.text
+    m = re.fullmatch(r"/requests/(\d+)", r.headers["location"])
+    assert m, r.headers["location"]
+    return int(m.group(1))
+
+
+@pytest.fixture
+def imported(admin, app, write_nessus):
+    """(request id, client id) for an uploaded and imported two-host request."""
+    cid = _make_client(app)
+    content = write_nessus(_hosts(1, 2)).read_bytes()
+    rid = _rid(_create(admin, cid, content))
+    return rid, cid
+
+
+def _hosts_of(app, rid):
+    with _db(app) as s:
+        return list(s.scalars(select(Host).where(Host.request_id == rid).order_by(Host.id)))
+
+
+def _host_form(admin, rid, names: dict, selected: set, **extra):
+    hosts = _hosts_of(admin.app, rid)
+    data = {"csrf_token": csrf(admin, f"/requests/{rid}"),
+            "host_id": [str(h.id) for h in hosts],
+            "server_name": [names.get(h.ip, h.server_name or "") for h in hosts],
+            "selected": [str(h.id) for h in hosts if h.ip in selected]}
+    data.update(extra)
+    return data
+
+
+# --- upload / import ----------------------------------------------------------
+
+def test_upload_imports_and_lists_hosts(admin, app, imported, settings):
+    rid, _ = imported
+    with _db(app) as s:
+        req = s.get(Request, rid)
+        assert req.status == "imported", req.error
+        assert req.source_filename == "scan.nessus"
+        assert Path(req.nessus_path) == settings.data_dir / "uploads" / f"{rid}.nessus"
+        assert Path(req.nessus_path).is_file()
+    assert not list((settings.data_dir / "uploads").glob("*.part"))
+    page = admin.get(f"/requests/{rid}").text
+    assert "10.0.0.1" in page and "10.0.0.2" in page and "h1.example.com" in page
+
+
+def test_upload_rejects_wrong_extension_and_non_xml(admin, app):
+    cid = _make_client(app)
+    assert _create(admin, cid, b"<?xml version='1.0'?><x/>", filename="scan.txt").status_code == 400
+    r = _create(admin, cid, b"MZ\x90\x00 not xml", filename="scan.nessus")
+    assert r.status_code == 400
+    assert "Nessus" in r.text
+    assert _create(admin, cid, None).status_code == 400
+    with _db(app) as s:
+        assert s.scalar(select(Request.id)) is None
+
+
+def test_invalid_nessus_marks_request_failed(admin, app):
+    cid = _make_client(app)
+    rid = _rid(_create(admin, cid, b"<?xml version='1.0'?><NessusClientData_v2><oops"))
+    with _db(app) as s:
+        req = s.get(Request, rid)
+        assert req.status == "failed" and req.error
+    assert req.error in admin.get(f"/requests/{rid}").text
+
+
+def test_upload_body_limit_is_registered(app, settings):
+    cap = settings.max_upload_mb * 1024 * 1024
+    assert app.state.body_limits.for_path("/requests") == cap
+    assert app.state.body_limits.for_path("/requests/7/upload") == cap
+    assert app.state.body_limits.for_path("/requests/7/hosts") == 1024 * 1024
+
+
+def test_reupload_into_failed_request(admin, app, write_nessus):
+    cid = _make_client(app)
+    rid = _rid(_create(admin, cid, b"<?xml version='1.0'?><NessusClientData_v2><oops"))
+    content = write_nessus(_hosts(3)).read_bytes()
+    r = admin.post(f"/requests/{rid}/upload", data={"csrf_token": csrf(admin, f"/requests/{rid}")},
+                   files={"nessus_file": ("again.nessus", content, "application/octet-stream")})
+    assert r.status_code == 303
+    with _db(app) as s:
+        assert s.get(Request, rid).status == "imported"
+    assert [h.ip for h in _hosts_of(app, rid)] == ["10.0.0.3"]
+
+
+def test_requires_login(client):
+    assert client.get("/").status_code == 303
+    assert client.get("/requests/new").status_code == 303
+    assert client.get("/storage").status_code == 303
+
+
+# --- form validation ----------------------------------------------------------
+
+def test_missing_fields_rejected(admin, app):
+    cid = _make_client(app)
+    r = _create(admin, cid, b"<?xml version='1.0'?>", ticket_no="  ")
+    assert r.status_code == 400
+    r = _create(admin, cid, b"<?xml version='1.0'?>", report_date="not-a-date")
+    assert r.status_code == 400
+    r = _create(admin, 9999, b"<?xml version='1.0'?>")
+    assert r.status_code == 400
+
+
+def test_retest_parent_must_be_same_client(admin, app, imported, write_nessus):
+    rid, cid = imported
+    other = _make_client(app, "Other")
+    content = write_nessus(_hosts(1)).read_bytes()
+    r = _create(admin, other, content, kind="retest", parent_id=str(rid))
+    assert r.status_code == 400
+    assert "same client" in r.text
+    assert _create(admin, cid, content, kind="retest").status_code == 400  # no parent
+    child = _rid(_create(admin, cid, content, kind="retest", parent_id=str(rid)))
+    with _db(app) as s:
+        req = s.get(Request, child)
+        assert req.kind == "retest" and req.parent_id == rid and req.status == "imported"
+
+
+def test_retest_parent_must_be_imported(admin, app, write_nessus):
+    cid = _make_client(app)
+    bad = _rid(_create(admin, cid, b"<?xml version='1.0'?><NessusClientData_v2><oops"))
+    content = write_nessus(_hosts(1)).read_bytes()
+    assert _create(admin, cid, content, kind="retest", parent_id=str(bad)).status_code == 400
+
+
+def test_retest_shows_not_scanned_hosts(admin, app, imported, write_nessus):
+    rid, cid = imported
+    content = write_nessus(_hosts(1)).read_bytes()
+    child = _rid(_create(admin, cid, content, kind="retest", parent_id=str(rid)))
+    page = admin.get(f"/requests/{child}").text
+    assert "Not scanned in retest" in page
+    assert "10.0.0.2" in page
+
+
+def test_nessus_scan_source(admin, app, settings, monkeypatch):
+    cid = _make_client(app)
+    # Not configured: the scan option is refused.
+    r = admin.post("/requests", data={**_form(cid, source="scan", nessus_scan_id="5"),
+                                      "csrf_token": csrf(admin, "/requests/new")})
+    assert r.status_code == 400
+
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+
+    class FakeNessus:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *e): pass
+        def list_scans(self):
+            from datetime import datetime, timezone
+            return [ScanInfo(5, "Weekly <scan>", "completed", 1, datetime.now(timezone.utc))]
+
+    monkeypatch.setattr("nessus_report.web.routes.requests.NessusClient", FakeNessus)
+    page = admin.get("/requests/new").text
+    assert "Weekly &lt;scan&gt;" in page
+    rid = _rid(admin.post("/requests", data={**_form(cid, source="scan", nessus_scan_id="5"),
+                                             "csrf_token": csrf(admin, "/requests/new")}))
+    with _db(app) as s:
+        req = s.get(Request, rid)
+        assert req.status == "waiting_scan" and req.nessus_scan_id == 5
+
+
+def test_edit_metadata(admin, app, imported):
+    rid, _ = imported
+    token = csrf(admin, f"/requests/{rid}/edit")
+    r = admin.post(f"/requests/{rid}", data={
+        "csrf_token": token, "ticket_no": "T-2", "requester": "Cat", "assessor": "Dan",
+        "report_date": "2026-12-01", "classification": "Internal", "cover": "B"})
+    assert r.status_code == 303
+    with _db(app) as s:
+        req = s.get(Request, rid)
+        assert (req.ticket_no, req.requester, req.assessor, req.cover, req.classification) == (
+            "T-2", "Cat", "Dan", "B", "Internal")
+        assert req.report_date.isoformat() == "2026-12-01"
+
+
+# --- host review ----------------------------------------------------------------
+
+def test_save_names_updates_hosts_and_inventory(admin, app, imported):
+    rid, cid = imported
+    data = _host_form(admin, rid, {"10.0.0.1": "WEB-01"}, {"10.0.0.1"}, action="save")
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    hosts = {h.ip: h for h in _hosts_of(app, rid)}
+    assert hosts["10.0.0.1"].server_name == "WEB-01"
+    assert hosts["10.0.0.1"].selected is True
+    assert hosts["10.0.0.2"].selected is False
+    with _db(app) as s:
+        inv = {e.ip: e.server_name for e in s.scalars(
+            select(InventoryEntry).where(InventoryEntry.client_id == cid))}
+    assert inv["10.0.0.1"] == "WEB-01"
+
+
+def test_mismatched_host_arrays_rejected(admin, app, imported):
+    rid, _ = imported
+    data = _host_form(admin, rid, {}, set(), action="save")
+    data["server_name"] = data["server_name"][:1]
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 400
+
+
+def test_bulk_paste_names(admin, app, imported):
+    rid, _ = imported
+    r = admin.post(f"/requests/{rid}/names", data={
+        "csrf_token": csrf(admin, f"/requests/{rid}"), "bulk": "10.0.0.2\tDB-02\n10.0.0.9,X"})
+    assert r.status_code == 303
+    hosts = {h.ip: h.server_name for h in _hosts_of(app, rid)}
+    assert hosts["10.0.0.2"] == "DB-02"
+
+
+def test_validation_errors_shown_per_host(admin, app, imported):
+    rid, _ = imported
+    with _db(app) as s:
+        h = s.scalars(select(Host).where(Host.request_id == rid)).first()
+        h.validation_ok = False
+        h.validation_errors = ["Severity 3: XML has 2, DB has 1"]
+        s.commit()
+    page = admin.get(f"/requests/{rid}").text
+    assert "Severity 3: XML has 2, DB has 1" in page
+
+
+def test_large_host_table_has_one_form(admin, app, write_nessus):
+    cid = _make_client(app)
+    content = write_nessus(_hosts(*range(1, 178))).read_bytes()
+    rid = _rid(_create(admin, cid, content))
+    page = admin.get(f"/requests/{rid}").text
+    assert page.count('name="server_name"') == 177
+    assert page.count(f'action="/requests/{rid}/hosts"') == 1
+
+
+# --- generate / download --------------------------------------------------------
+
+def _run_workers(app, settings):
+    async def run():
+        pool = WorkerPool(settings, app.state.session_factory)
+        await pool.start()
+        try:
+            await pool.wait_idle(timeout=180)
+        finally:
+            await pool.stop()
+    asyncio.run(run())
+
+
+def test_generate_and_download(admin, app, imported, settings):
+    rid, _ = imported
+    data = _host_form(admin, rid, {"10.0.0.1": "WEB-01"}, {"10.0.0.1", "10.0.0.2"}, action="generate")
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    with _db(app) as s:
+        assert s.get(Request, rid).status == "generating"
+        assert [r.status for r in s.scalars(select(Report))] == ["pending", "pending"]
+    st = admin.get(f"/requests/{rid}/status").json()
+    assert st["status"] == "generating" and st["pending"] == 2 and st["busy"] is True
+
+    _run_workers(app, settings)
+
+    st = admin.get(f"/requests/{rid}/status").json()
+    assert st["status"] == "generated" and st["done"] == 2 and st["busy"] is False
+    with _db(app) as s:
+        rep = s.scalars(select(Report).join(Host).where(Host.ip == "10.0.0.1")).one()
+    r = admin.get(f"/reports/{rep.id}/download")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"].startswith("attachment")
+    assert "10.0.0.1_WEB-01.pdf" in r.headers["content-disposition"]
+    assert r.content.startswith(b"%PDF")
+    page = admin.get(f"/requests/{rid}").text
+    assert f"/reports/{rep.id}/download" in page
+
+    z = admin.get(f"/requests/{rid}/zip")
+    assert z.status_code == 200
+    assert z.headers["content-type"] == "application/zip"
+    assert z.headers["content-disposition"].startswith("attachment")
+    assert z.content.startswith(b"PK")
+
+    # Regenerate one host
+    with _db(app) as s:
+        h2 = s.scalar(select(Host).where(Host.ip == "10.0.0.2"))
+    data = _host_form(admin, rid, {}, {"10.0.0.1", "10.0.0.2"}, regenerate=str(h2.id))
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    with _db(app) as s:
+        statuses = {r.host_id: r.status for r in s.scalars(select(Report))}
+    assert statuses[h2.id] == "pending" and list(statuses.values()).count("done") == 1
+
+
+def test_generate_nothing_selected_keeps_status(admin, app, imported):
+    rid, _ = imported
+    data = _host_form(admin, rid, {}, set(), action="generate")
+    r = admin.post(f"/requests/{rid}/hosts", data=data)
+    assert r.status_code == 303
+    with _db(app) as s:
+        assert s.get(Request, rid).status == "imported"
+    assert "No hosts" in admin.get(f"/requests/{rid}").text
+
+
+def _fake_done_report(app, settings, rid, path: Path | None = None) -> int:
+    with _db(app) as s:
+        h = s.scalars(select(Host).where(Host.request_id == rid).order_by(Host.id)).first()
+        if path is None:
+            path = settings.data_dir / "output" / str(rid) / f"{h.ip}.pdf"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"%PDF-1.7 fake")
+        rep = Report(host_id=h.id, kind="new", status="done", pdf_path=str(path), size=13)
+        s.add(rep)
+        s.get(Request, rid).status = "generated"
+        s.commit()
+        return rep.id
+
+
+def test_download_refuses_paths_outside_output(admin, app, imported, settings):
+    rid, _ = imported
+    outside = settings.data_dir / "app.db"  # exists, but not under data_dir/output
+    rep = _fake_done_report(app, settings, rid, outside)
+    assert admin.get(f"/reports/{rep}/download").status_code == 404
+    with _db(app) as s:
+        s.get(Report, rep).pdf_path = str(settings.data_dir / "output" / ".." / "app.db")
+        s.get(Request, rid).zip_path = str(outside)
+        s.commit()
+    assert admin.get(f"/reports/{rep}/download").status_code == 404
+    assert admin.get("/files/../../etc/passwd").status_code == 404
+    assert admin.get("/files/%2e%2e/%2e%2e/etc/passwd").status_code == 404
+    assert admin.get("/reports/999/download").status_code == 404
+
+
+def test_download_requires_login(client, app):
+    assert client.get("/reports/1/download").status_code == 303
+
+
+# --- storage --------------------------------------------------------------------
+
+def test_delete_local_files_archives_and_keeps_hosts(admin, app, imported, settings):
+    rid, _ = imported
+    rep = _fake_done_report(app, settings, rid)
+    with _db(app) as s:
+        pdf = Path(s.get(Report, rep).pdf_path)
+    assert "Delete local files" in admin.get(f"/requests/{rid}/delete-files").text
+    r = admin.post(f"/requests/{rid}/delete-files",
+                   data={"csrf_token": csrf(admin, f"/requests/{rid}/delete-files")})
+    assert r.status_code == 303
+    assert not pdf.exists()
+    assert not (settings.data_dir / "uploads" / f"{rid}.nessus").exists()
+    with _db(app) as s:
+        assert s.get(Request, rid).status == "archived"
+    page = admin.get(f"/requests/{rid}").text
+    assert "10.0.0.1" in page and "10.0.0.2" in page and "Archived" in page
+
+
+def test_delete_files_while_busy_is_friendly(admin, app, imported):
+    rid, _ = imported
+    with _db(app) as s:
+        s.get(Request, rid).status = "generating"
+        s.commit()
+    r = admin.post(f"/requests/{rid}/delete-files",
+                   data={"csrf_token": csrf(admin, f"/requests/{rid}")})
+    assert r.status_code == 409
+    assert "This request is still being processed. Try again when it finishes." in r.text
+
+
+def test_delete_request_with_retests_needs_confirmation(admin, app, imported, write_nessus):
+    rid, cid = imported
+    child = _rid(_create(admin, cid, write_nessus(_hosts(1)).read_bytes(), kind="retest",
+                         parent_id=str(rid)))
+    page = admin.get(f"/requests/{rid}/delete").text
+    assert "retest" in page.lower() and f"/requests/{child}" in page
+    token = csrf(admin, f"/requests/{rid}/delete")
+    r = admin.post(f"/requests/{rid}/delete", data={"csrf_token": token})
+    assert r.status_code == 400
+    with _db(app) as s:
+        assert s.get(Request, rid) is not None
+    r = admin.post(f"/requests/{rid}/delete", data={"csrf_token": token, "force": "true"})
+    assert r.status_code == 303
+    with _db(app) as s:
+        assert s.get(Request, rid) is None and s.get(Request, child) is None
+
+
+def test_delete_busy_request_refused_even_with_force(admin, app, imported):
+    rid, _ = imported
+    with _db(app) as s:
+        s.get(Request, rid).status = "importing"
+        s.commit()
+    r = admin.post(f"/requests/{rid}/delete",
+                   data={"csrf_token": csrf(admin, f"/requests/{rid}"), "force": "true"})
+    assert r.status_code == 409
+    assert "still being processed" in r.text
+    with _db(app) as s:
+        assert s.get(Request, rid) is not None
+
+
+def test_dashboard_lists_requests_and_disk_usage(admin, app, imported):
+    rid, _ = imported
+    r = admin.get("/")
+    assert r.status_code == 200
+    page = r.text
+    assert "Acme" in page and "T-1" in page and f"/requests/{rid}" in page
+    assert "<meter" in page
+
+
+def test_storage_page_and_bulk_delete(admin, app, imported, settings):
+    rid, _ = imported
+    _fake_done_report(app, settings, rid)
+    page = admin.get("/storage").text
+    assert f"/requests/{rid}" in page and "<meter" in page
+    r = admin.post("/storage/delete-files", data={"csrf_token": csrf(admin, "/storage"),
+                                                  "request_id": [str(rid)]})
+    assert r.status_code == 303
+    with _db(app) as s:
+        assert s.get(Request, rid).status == "archived"
+    assert f"/requests/{rid}\"" not in admin.get("/storage").text
+
+
+def test_status_json(admin, app, imported):
+    rid, _ = imported
+    st = admin.get(f"/requests/{rid}/status").json()
+    assert st == {"status": "imported", "label": "Ready for review", "error": None,
+                  "busy": False, "total": 0, "pending": 0, "running": 0, "done": 0, "failed": 0}
+    assert admin.get("/requests/999/status").status_code == 404

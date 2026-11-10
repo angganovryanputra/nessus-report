@@ -1,0 +1,575 @@
+"""Requests: create/edit, upload or linked scan, host review, generate, downloads, delete."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import threading
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import BinaryIO
+
+from fastapi import (
+    APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile,
+)
+from fastapi.responses import FileResponse, RedirectResponse
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from nessus_report.config import Settings
+from nessus_report.db.models import Client, Host, Report, User
+from nessus_report.db.models import Request as Req
+from nessus_report.integrations.nessus import NessusClient, NessusError
+from nessus_report.services.clients import COVERS
+from nessus_report.services.generate import enqueue_request, missing_in_retest, zip_request
+from nessus_report.services.ingest import ingest_file
+from nessus_report.services.inventory import parse_bulk_names, upsert_names
+from nessus_report.services.storage import (
+    HasRetestsError, RequestBusyError, delete_request, delete_request_files, disk_usage,
+)
+from nessus_report.web.auth import flash, get_session, require_user
+from nessus_report.web.templating import render
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+CHUNK = 1024 * 1024
+BUSY_MESSAGE = "This request is still being processed. Try again when it finishes."
+BUSY = ("importing", "generating")
+PARENT_STATUSES = ("imported", "generated", "archived")
+UPLOAD_STATUSES = ("draft", "failed", "waiting_scan")
+GENERATE_STATUSES = ("imported", "generating", "generated", "archived")
+POLL_STATUSES = ("waiting_scan", "importing", "generating")
+ALLOWED_EXT = (".nessus", ".xml")
+KINDS = {"new": "New assessment", "retest": "Retest"}
+STATUS_LABELS = {
+    "draft": "Draft", "waiting_scan": "Waiting for scan", "importing": "Importing",
+    "imported": "Ready for review", "generating": "Generating", "generated": "Generated",
+    "archived": "Archived", "failed": "Failed",
+}
+UPLOAD_PATHS = r"/requests(/\d+/upload)?"  # the only routes that accept a .nessus body
+
+_zip_lock = threading.Lock()
+
+
+class FormError(ValueError):
+    """A request field is invalid; the message is safe to show."""
+
+
+# --- helpers -----------------------------------------------------------------
+
+def _settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def _nessus_ok(settings: Settings) -> bool:
+    return bool(settings.nessus_url and settings.nessus_access_key and settings.nessus_secret_key)
+
+
+def _get(session: Session, request_id: int) -> Req:
+    req = session.get(Req, request_id)
+    if req is None:
+        raise HTTPException(status_code=404)
+    return req
+
+
+def _back(request_id: int) -> RedirectResponse:
+    return RedirectResponse(f"/requests/{request_id}", status_code=303)
+
+
+def _list_scans(settings: Settings):
+    with NessusClient(settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key,
+                      verify=settings.nessus_verify_tls) as nc:
+        return nc.list_scans()
+
+
+async def _scans(settings: Settings) -> tuple[list, str | None]:
+    if not _nessus_ok(settings):
+        return [], None
+    try:
+        scans = await asyncio.to_thread(_list_scans, settings)
+    except NessusError as e:
+        return [], f"Nessus scans could not be listed: {e}"
+    return sorted(scans, key=lambda s: s.last_modified, reverse=True), None
+
+
+def _parents(session: Session) -> list[Req]:
+    return list(session.scalars(
+        select(Req).where(Req.status.in_(PARENT_STATUSES)).order_by(Req.created_at.desc())))
+
+
+@dataclass
+class Meta:
+    ticket_no: str
+    requester: str
+    assessor: str
+    report_date: date
+    classification: str
+    cover: str | None
+
+
+def _validate_meta(ticket_no: str, requester: str, assessor: str, report_date: str,
+                   classification: str, cover: str) -> Meta:
+    ticket_no, requester, assessor = ticket_no.strip(), requester.strip(), assessor.strip()
+    if not ticket_no:
+        raise FormError("Enter a ticket or document number.")
+    if not requester:
+        raise FormError("Enter who requested the assessment.")
+    if not assessor:
+        raise FormError("Enter the assessor's name.")
+    try:
+        rd = date.fromisoformat(report_date.strip())
+    except ValueError:
+        raise FormError("Enter the report date as YYYY-MM-DD.") from None
+    if cover and cover not in COVERS:
+        raise FormError("Choose cover A, B or C, or the client default.")
+    return Meta(ticket_no[:100], requester[:200], assessor[:200], rd,
+                classification.strip()[:50] or "Confidential", cover or None)
+
+
+def _check_extension(filename: str | None) -> str:
+    name = Path(filename or "").name
+    if not name.lower().endswith(ALLOWED_EXT):
+        raise FormError("Choose a Nessus export (.nessus or .xml file).")
+    return name[:500]
+
+
+async def _sniff(upload: UploadFile) -> None:
+    head = await upload.read(512)
+    await upload.seek(0)
+    head = head.removeprefix(b"\xef\xbb\xbf").lstrip()
+    if not head.startswith((b"<?xml", b"<NessusClientData_v2")):
+        raise FormError("This file is not a Nessus export. Export the scan as .nessus and try again.")
+
+
+def _copy(src: BinaryIO, dest: Path, cap: int) -> None:
+    """Stream ``src`` to ``dest`` in 1 MB chunks (``.part`` first, then rename)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    written = 0
+    try:
+        with part.open("wb") as out:
+            while chunk := src.read(CHUNK):
+                written += len(chunk)
+                if written > cap:
+                    raise FormError("The file is larger than the upload limit.")
+                out.write(chunk)
+        part.replace(dest)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+
+
+def _run_ingest(factory: sessionmaker, request_id: int, path: Path, settings: Settings) -> None:
+    """Background task (thread pool): parse the upload without blocking the event loop."""
+    with factory() as session:
+        try:
+            ingest_file(session, request_id, path, settings=settings)
+        except Exception as e:  # noqa: BLE001 - ingest records its own failures; this is a backstop
+            log.exception("import of request %s failed", request_id)
+            session.rollback()
+            session.execute(update(Req).where(Req.id == request_id).values(
+                status="failed", error=f"Import failed: {type(e).__name__}"))
+            session.commit()
+
+
+async def _store_upload(request: Request, session: Session, req: Req, upload: UploadFile,
+                        filename: str, tasks: BackgroundTasks) -> None:
+    """Save the upload for ``req`` (already claimed as ``importing``) and queue the import."""
+    settings = _settings(request)
+    dest = Path(settings.data_dir) / "uploads" / f"{req.id}.nessus"
+    try:
+        await asyncio.to_thread(_copy, upload.file, dest, settings.max_upload_mb * CHUNK)
+    except (FormError, OSError) as e:
+        req.status, req.error = "failed", (str(e) if isinstance(e, FormError)
+                                           else "The upload could not be saved.")
+        session.commit()
+        return
+    req.nessus_path = str(dest)
+    req.source_filename = filename
+    req.error = None
+    session.commit()
+    tasks.add_task(_run_ingest, request.app.state.session_factory, req.id, dest, settings)
+
+
+def report_counts(session: Session, request_id: int) -> dict[str, int]:
+    rows = session.execute(
+        select(Report.status, func.count()).join(Host, Host.id == Report.host_id)
+        .where(Host.request_id == request_id).group_by(Report.status)).all()
+    counts = {"pending": 0, "running": 0, "done": 0, "failed": 0}
+    for status, n in rows:
+        counts[status] = n
+    counts["total"] = sum(n for _, n in rows)
+    return counts
+
+
+def _output_file(settings: Settings, stored: str | None) -> Path | None:
+    """The stored path, resolved, if it is an existing file under data_dir/output."""
+    if not stored:
+        return None
+    try:
+        root = (Path(settings.data_dir) / "output").resolve()
+        p = Path(stored).resolve()
+    except (OSError, RuntimeError):
+        return None
+    if not p.is_relative_to(root) or not p.is_file():
+        return None
+    return p
+
+
+def _safe_name(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("._") or "request"
+
+
+# --- dashboard ------------------------------------------------------------------
+
+@router.get("/")
+def dashboard(request: Request, _: User = Depends(require_user),
+              session: Session = Depends(get_session)):
+    host_counts = dict(session.execute(
+        select(Host.request_id, func.count()).group_by(Host.request_id)).all())
+    reqs = list(session.scalars(select(Req).order_by(Req.created_at.desc(), Req.id.desc())))
+    return render(request, "dashboard.html", requests=reqs, host_counts=host_counts,
+                  disk=disk_usage(_settings(request)), kinds=KINDS, labels=STATUS_LABELS)
+
+
+# --- create / edit ---------------------------------------------------------------
+
+async def _form_page(request: Request, session: Session, values: dict, status_code: int = 200,
+                     error: str | None = None):
+    settings = _settings(request)
+    scans, scan_error = await _scans(settings)
+    return render(request, "request_form.html", status_code, values=values, error=error,
+                  clients=list(session.scalars(select(Client).order_by(Client.name))),
+                  parents=_parents(session), covers=COVERS, nessus_ok=_nessus_ok(settings),
+                  scans=scans, scan_error=scan_error, max_upload_mb=settings.max_upload_mb)
+
+
+@router.get("/requests/new")
+async def new_request(request: Request, client_id: int | None = None, parent_id: int | None = None,
+                      _: User = Depends(require_user), session: Session = Depends(get_session)):
+    values = {"kind": "retest" if parent_id else "new", "client_id": client_id,
+              "parent_id": parent_id, "ticket_no": "", "requester": "", "assessor": "",
+              "report_date": date.today().isoformat(), "classification": "Confidential",
+              "cover": "", "source": "upload", "nessus_scan_id": None}
+    if parent_id:
+        parent = session.get(Req, parent_id)
+        if parent is not None:
+            values["client_id"] = parent.client_id
+    return await _form_page(request, session, values)
+
+
+@router.post("/requests")
+async def create_request(
+    request: Request, tasks: BackgroundTasks,
+    kind: str = Form("new"), client_id: str = Form(""), parent_id: str = Form(""),
+    ticket_no: str = Form(""), requester: str = Form(""), assessor: str = Form(""),
+    report_date: str = Form(""), classification: str = Form(""), cover: str = Form(""),
+    source: str = Form("upload"), nessus_scan_id: str = Form(""),
+    nessus_file: UploadFile | None = File(None),
+    _: User = Depends(require_user), session: Session = Depends(get_session),
+):
+    settings = _settings(request)
+    values = {"kind": kind, "client_id": _int(client_id), "parent_id": _int(parent_id),
+              "ticket_no": ticket_no, "requester": requester, "assessor": assessor,
+              "report_date": report_date, "classification": classification, "cover": cover,
+              "source": source, "nessus_scan_id": _int(nessus_scan_id)}
+    try:
+        if kind not in KINDS:
+            raise FormError("Choose new assessment or retest.")
+        client = session.get(Client, values["client_id"]) if values["client_id"] else None
+        if client is None:
+            raise FormError("Choose a client.")
+        parent = None
+        if kind == "retest":
+            parent = session.get(Req, values["parent_id"]) if values["parent_id"] else None
+            if parent is None:
+                raise FormError("Choose the original request this retest follows.")
+            if parent.client_id != client.id:
+                raise FormError("The original request must belong to the same client.")
+            if parent.status not in PARENT_STATUSES:
+                raise FormError("The original request has no imported scan yet.")
+        meta = _validate_meta(ticket_no, requester, assessor, report_date, classification, cover)
+        filename = None
+        if source == "upload":
+            if nessus_file is None or not nessus_file.filename:
+                raise FormError("Choose the .nessus file to upload.")
+            filename = _check_extension(nessus_file.filename)
+            await _sniff(nessus_file)
+        elif source == "scan":
+            if not _nessus_ok(settings):
+                raise FormError("Nessus is not connected. Upload the .nessus file instead.")
+            if values["nessus_scan_id"] is None:
+                raise FormError("Choose a Nessus scan.")
+        else:
+            raise FormError("Choose where the scan comes from.")
+    except FormError as e:
+        return await _form_page(request, session, values, 400, str(e))
+
+    req = Req(client_id=client.id, kind=kind, parent_id=parent.id if parent else None,
+              ticket_no=meta.ticket_no, requester=meta.requester, assessor=meta.assessor,
+              report_date=meta.report_date, classification=meta.classification, cover=meta.cover,
+              status="importing" if source == "upload" else "waiting_scan",
+              nessus_scan_id=values["nessus_scan_id"] if source == "scan" else None)
+    session.add(req)
+    session.commit()
+    if source == "upload":
+        await _store_upload(request, session, req, nessus_file, filename, tasks)
+        flash(request, "Request created. The scan is being imported.")
+    else:
+        flash(request, "Request created. The scan will be imported when Nessus reports it as completed.")
+    return _back(req.id)
+
+
+def _int(value: str | None) -> int | None:
+    try:
+        return int(value) if value not in (None, "") else None
+    except ValueError:
+        return None
+
+
+@router.post("/requests/{request_id}/upload")
+async def upload_scan(request: Request, request_id: int, tasks: BackgroundTasks,
+                      nessus_file: UploadFile | None = File(None),
+                      _: User = Depends(require_user), session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    try:
+        if nessus_file is None or not nessus_file.filename:
+            raise FormError("Choose the .nessus file to upload.")
+        filename = _check_extension(nessus_file.filename)
+        await _sniff(nessus_file)
+    except FormError as e:
+        flash(request, str(e))
+        return _back(req.id)
+    claimed = session.execute(update(Req).where(
+        Req.id == req.id, Req.status.in_(UPLOAD_STATUSES)).values(
+        status="importing", nessus_scan_id=None, error=None)).rowcount
+    session.commit()
+    if not claimed:
+        flash(request, "A scan can only be uploaded while the request has no imported scan.")
+        return _back(req.id)
+    session.refresh(req)
+    await _store_upload(request, session, req, nessus_file, filename, tasks)
+    flash(request, "The scan is being imported.")
+    return _back(req.id)
+
+
+@router.get("/requests/{request_id}/edit")
+def edit_request(request: Request, request_id: int, _: User = Depends(require_user),
+                 session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    values = {"ticket_no": req.ticket_no, "requester": req.requester, "assessor": req.assessor,
+              "report_date": req.report_date.isoformat(), "classification": req.classification,
+              "cover": req.cover or ""}
+    return render(request, "request_form.html", req=req, values=values, covers=COVERS,
+                  kinds=KINDS)
+
+
+@router.post("/requests/{request_id}")
+def update_request(request: Request, request_id: int, ticket_no: str = Form(""),
+                   requester: str = Form(""), assessor: str = Form(""),
+                   report_date: str = Form(""), classification: str = Form(""),
+                   cover: str = Form(""), _: User = Depends(require_user),
+                   session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    values = {"ticket_no": ticket_no, "requester": requester, "assessor": assessor,
+              "report_date": report_date, "classification": classification, "cover": cover}
+    try:
+        meta = _validate_meta(ticket_no, requester, assessor, report_date, classification, cover)
+    except FormError as e:
+        return render(request, "request_form.html", 400, req=req, values=values, covers=COVERS,
+                      kinds=KINDS, error=str(e))
+    for k, v in vars(meta).items():
+        setattr(req, k, v)
+    session.commit()
+    flash(request, "Request details saved. Generate the reports again to apply them to the PDFs.")
+    return _back(req.id)
+
+
+# --- detail / host review -----------------------------------------------------------
+
+def _detail(request: Request, session: Session, req: Req, status_code: int = 200, **ctx):
+    hosts = list(session.scalars(select(Host).where(Host.request_id == req.id).order_by(Host.id)))
+    reports = {r.host_id: r for r in session.scalars(
+        select(Report).join(Host, Host.id == Report.host_id).where(Host.request_id == req.id))}
+    return render(
+        request, "request_detail.html", status_code, req=req, hosts=hosts, reports=reports,
+        counts=report_counts(session, req.id), retests=_retests(session, req.id),
+        parent=session.get(Req, req.parent_id) if req.parent_id else None,
+        missing=missing_in_retest(session, req.id), kinds=KINDS, labels=STATUS_LABELS,
+        can_upload=req.status in UPLOAD_STATUSES, can_generate=req.status in GENERATE_STATUSES,
+        polling=req.status in POLL_STATUSES, unnamed=sum(1 for h in hosts if not h.server_name),
+        **ctx)
+
+
+@router.get("/requests/{request_id}")
+def request_detail(request: Request, request_id: int, _: User = Depends(require_user),
+                   session: Session = Depends(get_session)):
+    return _detail(request, session, _get(session, request_id))
+
+
+@router.get("/requests/{request_id}/status")
+def request_status(request_id: int, _: User = Depends(require_user),
+                   session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    return {"status": req.status, "label": STATUS_LABELS.get(req.status, req.status),
+            "error": req.error, "busy": req.status in POLL_STATUSES,
+            **report_counts(session, req.id)}
+
+
+@router.post("/requests/{request_id}/hosts")
+def save_hosts(request: Request, request_id: int, host_id: list[str] = Form([]),
+               server_name: list[str] = Form([]), selected: list[str] = Form([]),
+               action: str = Form("save"), regenerate: str = Form(""),
+               _: User = Depends(require_user), session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    ids = [_int(x) for x in host_id]
+    if len(ids) != len(server_name) or None in ids:
+        return _detail(request, session, req, 400,
+                       error="The host table could not be read. Reload the page and try again.")
+    hosts = {h.id: h for h in session.scalars(
+        select(Host).where(Host.request_id == req.id, Host.id.in_(ids)))}
+    chosen = {_int(x) for x in selected}
+    names: dict[str, str] = {}
+    for hid, name in zip(ids, server_name):
+        host = hosts.get(hid)
+        if host is None:
+            continue
+        names[host.ip] = name.strip()[:200]
+        host.selected = hid in chosen
+    upsert_names(session, req.id, names)
+    session.commit()
+
+    target = _int(regenerate)
+    if target is None and action != "generate":
+        flash(request, "Server names saved.")
+        return _back(req.id)
+    if req.status not in GENERATE_STATUSES:
+        flash(request, "Import the scan before generating reports.")
+        return _back(req.id)
+    if target is not None:
+        if target not in hosts:
+            raise HTTPException(status_code=404)
+        n = enqueue_request(session, req.id, [target])
+        flash(request, "The report for this host is being generated again." if n else
+              "This host was not regenerated. Select it and make sure it passed validation.")
+    else:
+        n = enqueue_request(session, req.id)
+        flash(request, f"Generating {n} report{'s' if n != 1 else ''}." if n else
+              "No hosts to generate. Select at least one host that passed validation.")
+    return _back(req.id)
+
+
+@router.post("/requests/{request_id}/names")
+def paste_names(request: Request, request_id: int, bulk: str = Form(""),
+                _: User = Depends(require_user), session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    names = parse_bulk_names(bulk)
+    ips = set(session.scalars(select(Host.ip).where(Host.request_id == req.id)))
+    upsert_names(session, req.id, names)
+    session.commit()
+    matched = sum(1 for ip in names if ip in ips)
+    flash(request, f"{len(names)} server name{'s' if len(names) != 1 else ''} saved "
+                   f"({matched} in this request). Other IP addresses were added to the host inventory.")
+    return _back(req.id)
+
+
+# --- downloads ----------------------------------------------------------------------
+
+@router.get("/reports/{report_id}/download")
+def download_report(request: Request, report_id: int, _: User = Depends(require_user),
+                    session: Session = Depends(get_session)):
+    rep = session.get(Report, report_id)
+    p = _output_file(_settings(request), rep.pdf_path if rep and rep.status == "done" else None)
+    if p is None:
+        raise HTTPException(status_code=404)
+    return FileResponse(p, media_type="application/pdf", filename=p.name)
+
+
+def _zip_fresh(session: Session, settings: Settings, req: Req) -> Path | None:
+    current = _output_file(settings, req.zip_path)
+    newest = session.scalar(
+        select(func.max(Report.finished_at)).join(Host, Host.id == Report.host_id)
+        .where(Host.request_id == req.id, Report.status == "done"))
+    if current is not None and (newest is None or current.stat().st_mtime >= newest.timestamp()):
+        return current
+    return None
+
+
+@router.get("/requests/{request_id}/zip")
+def download_zip(request: Request, request_id: int, _: User = Depends(require_user),
+                 session: Session = Depends(get_session)):
+    settings = _settings(request)
+    req = _get(session, request_id)
+    if req.status != "generated" or not report_counts(session, req.id)["done"]:
+        raise HTTPException(status_code=404)
+    with _zip_lock:
+        p = _zip_fresh(session, settings, req)
+        if p is None:
+            zip_request(session, req.id, settings)
+            p = _output_file(settings, req.zip_path)
+    if p is None:
+        raise HTTPException(status_code=404)
+    client = session.get(Client, req.client_id)
+    return FileResponse(p, media_type="application/zip",
+                        filename=f"{_safe_name(client.name)}_{_safe_name(req.ticket_no)}.zip")
+
+
+# --- delete -------------------------------------------------------------------------
+
+@router.get("/requests/{request_id}/delete-files")
+def confirm_delete_files(request: Request, request_id: int, _: User = Depends(require_user),
+                         session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    return render(request, "request_delete_files.html", req=req)
+
+
+@router.post("/requests/{request_id}/delete-files")
+def do_delete_files(request: Request, request_id: int, _: User = Depends(require_user),
+                    session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    try:
+        freed = delete_request_files(session, _settings(request), req.id)
+    except RequestBusyError:
+        session.rollback()
+        return render(request, "request_delete_files.html", 409, req=req, error=BUSY_MESSAGE)
+    flash(request, f"Local files deleted ({freed / CHUNK:.1f} MB freed). The request is archived.")
+    return _back(req.id)
+
+
+def _retests(session: Session, request_id: int) -> list[Req]:
+    return list(session.scalars(select(Req).where(Req.parent_id == request_id).order_by(Req.id)))
+
+
+@router.get("/requests/{request_id}/delete")
+def confirm_delete(request: Request, request_id: int, _: User = Depends(require_user),
+                   session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    return render(request, "request_delete.html", req=req, retests=_retests(session, req.id),
+                  kinds=KINDS)
+
+
+@router.post("/requests/{request_id}/delete")
+def do_delete(request: Request, request_id: int, force: bool = Form(False),
+              _: User = Depends(require_user), session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    retests = _retests(session, req.id)
+
+    def again(code: int, error: str):
+        return render(request, "request_delete.html", code, req=req, retests=retests,
+                      kinds=KINDS, error=error)
+
+    # `force` only confirms deleting retests; never delete while a worker or import is busy.
+    if req.status in BUSY or any(r.status in BUSY for r in retests):
+        return again(409, BUSY_MESSAGE)
+    try:
+        delete_request(session, _settings(request), req.id, force=force)
+    except HasRetestsError:
+        session.rollback()
+        return again(400, "Tick the box to confirm that the retests will be deleted too.")
+    except RequestBusyError:
+        session.rollback()
+        return again(409, BUSY_MESSAGE)
+    flash(request, f"Request {req.ticket_no} deleted.")
+    return RedirectResponse("/", status_code=303)

@@ -51,3 +51,34 @@ td.actions a { margin-left: 12px; }
 img.logo { max-height: 64px; max-width: 240px; }
 img.thumb { max-height: 28px; max-width: 80px; }
 code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+select { display: block; width: 100%; margin-top: 4px; padding: 7px 10px; font: inherit;
+  border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+td select { margin-top: 0; }
+.hint { display: block; font-weight: 400; font-size: .85rem; color: var(--muted); margin-top: 4px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 20px; }
+.actions { display: flex; flex-wrap: wrap; gap: 16px; }
+dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 0; }
+dl.meta dt { color: var(--muted); }
+dl.meta dd { margin: 0; }
+.status { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: .8rem; font-weight: 600;
+  background: #eef1f5; color: var(--muted); vertical-align: middle; }
+.status-imported, .status-generating, .status-importing, .status-waiting_scan { background: #e6f1f8; color: #1b5e8a; }
+.status-generated { background: var(--ok-bg); color: #1e6b45; }
+.status-failed { background: var(--err-bg); color: var(--danger); }
+meter { display: block; width: 100%; height: 18px; margin: 8px 0; }
+.button.secondary, button.secondary { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+button.secondary:hover { background: #eef6f7; }
+.table-scroll { max-height: 70vh; overflow: auto; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 6px; }
+.table-scroll table { margin-bottom: 0; }
+table.hosts thead th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+table.hosts td { padding: 6px 8px; }
+table.hosts td input:not([type=checkbox]) { padding: 5px 8px; }
+tr.missing td input:not([type=checkbox]) { border-color: #e0a800; background: #fff8e1; }
+tr.invalid { background: #fff5f4; }
+td.small { font-size: .85rem; }
+td.nowrap { white-space: nowrap; }
+.ok { color: #1e6b45; font-weight: 600; }
+.bad { color: var(--danger); font-weight: 600; }
+ul.errors { margin: 4px 0 0; padding-left: 18px; font-size: .85rem; color: var(--danger); }
+.offscreen { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+[hidden] { display: none !important; }

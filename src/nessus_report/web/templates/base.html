@@ -11,7 +11,9 @@
     <a class="brand" href="/">Nessus reports</a>
     {% if user %}
     <nav>
+      <a href="/">Requests</a>
       <a href="/clients">Clients</a>
+      <a href="/storage">Storage</a>
       {% if user.is_admin %}<a href="/settings">Settings</a>{% endif %}
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
