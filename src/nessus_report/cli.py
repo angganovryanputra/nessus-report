@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import csv
 from datetime import date
 from pathlib import Path
@@ -14,22 +13,18 @@ from .engine.parser import NessusParseError, iter_hosts
 from .engine.remediation import os_family
 from .engine.render.context import (CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext,
                                     build_filename)
+from .engine.render.assets import logo_data_uri as _logo_data_uri
 from .engine.render.html import render_report_html
 from .engine.render.pdf import PdfRenderer
 from .engine.validate import reconcile
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Nessus report generator.")
 
-_MIME = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}
-
-
 def logo_data_uri(path: Path) -> str:
-    """PNG/JPEG file -> data URI (type sniffed from magic bytes, not the extension)."""
-    data = Path(path).read_bytes()
-    for magic, mime in _MIME.items():
-        if data.startswith(magic):
-            return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
-    raise typer.BadParameter(f"{path}: logo must be a PNG or JPEG image")
+    try:
+        return _logo_data_uri(path)
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from e
 
 
 def read_names(path: Path) -> dict[str, str]:
