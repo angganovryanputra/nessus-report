@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Clients{% endblock %}
+{% block content %}
+<div class="heading">
+  <h1>Clients</h1>
+  <a class="button" href="/clients/new">Add client</a>
+</div>
+{% if clients %}
+<table>
+  <thead><tr><th>Logo</th><th>Name</th><th>Brand colour</th><th>Default cover</th><th></th></tr></thead>
+  <tbody>
+  {% for c in clients %}
+    <tr>
+      <td>{% if c.logo_path %}<img class="thumb" src="/assets/{{ c.logo_path }}" alt="">{% endif %}</td>
+      <td>{{ c.name }}</td>
+      <td><code>{{ c.brand_color }}</code></td>
+      <td>{{ c.default_cover }}</td>
+      <td class="actions">
+        <a href="/clients/{{ c.id }}/inventory">Host inventory</a>
+        <a href="/clients/{{ c.id }}/edit">Edit</a>
+        <a class="danger-link" href="/clients/{{ c.id }}/delete">Delete</a>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No clients yet. Add one to start creating reports.</p>
+{% endif %}
+{% endblock %}

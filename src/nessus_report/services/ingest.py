@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from nessus_report.config import Settings, get_settings
@@ -19,6 +19,24 @@ from nessus_report.services.inventory import resolve_server_name
 class IngestResult:
     hosts: int = 0
     failed: list[str] = field(default_factory=list)
+
+
+INTERRUPTED_IMPORT = "Import was interrupted; please upload the file again."
+
+
+def recover_interrupted_imports(session: Session) -> int:
+    """Startup recovery for requests a crash left in ``importing``.
+
+    Linked-scan requests go back to ``waiting_scan`` so the watcher retries them; uploads
+    cannot be retried (the file may be partial), so they fail with a clear message.
+    """
+    n = session.execute(update(Request).where(
+        Request.status == "importing", Request.nessus_scan_id.is_not(None)
+    ).values(status="waiting_scan", error=None)).rowcount
+    n += session.execute(update(Request).where(Request.status == "importing").values(
+        status="failed", error=INTERRUPTED_IMPORT)).rowcount
+    session.commit()
+    return n
 
 
 def _fail(session: Session, request_id: int, message: str) -> None:

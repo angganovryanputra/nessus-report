@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<section class="card">
+  <h2>Consultant</h2>
+  <p class="muted">Shown on every report.</p>
+  <form method="post" action="/settings" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Company name <input name="consultant_name" value="{{ consultant_name }}" maxlength="200"></label>
+    {% if consultant_logo %}
+    <p><img class="logo" src="/assets/{{ consultant_logo }}" alt="Current consultant logo"></p>
+    <label class="check"><input type="checkbox" name="remove_logo" value="true"> Remove the current logo</label>
+    {% endif %}
+    <label>Logo (PNG or JPG, up to 5 MB) <input type="file" name="consultant_logo" accept="image/png,image/jpeg"></label>
+    <button type="submit">Save settings</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Users</h2>
+  {% if user_error %}<p class="error">{{ user_error }}</p>{% endif %}
+  <table>
+    <thead><tr><th>Username</th><th>Role</th><th>Created</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td>{{ u.username }}</td>
+        <td>{{ "Admin" if u.is_admin else "User" }}</td>
+        <td>{{ u.created_at.strftime("%d %b %Y") }}</td>
+        <td class="actions">
+          {% if u.id != user.id %}
+          <form method="post" action="/settings/users/{{ u.id }}/delete" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="danger small">Delete</button>
+          </form>
+          {% else %}<span class="muted">You</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <h3>Add a user</h3>
+  <form method="post" action="/settings/users" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Username <input name="username" autocomplete="off" required></label>
+    <label>Password (at least 10 characters) <input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
+    <label class="check"><input type="checkbox" name="is_admin" value="true"> Admin</label>
+    <button type="submit">Add user</button>
+  </form>
+</section>
+{% endblock %}

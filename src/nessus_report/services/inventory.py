@@ -64,6 +64,18 @@ def upsert_names(session: Session, request_id: int, names: dict[str, str]) -> No
     session.flush()
 
 
+def set_client_names(session: Session, client_id: int, names: dict[str, str]) -> int:
+    """Set inventory names for a client (blank clears); invalid IPs are skipped."""
+    clean: dict[str, str] = {}
+    for ip, name in names.items():
+        n = _norm(ip)
+        if n is not None:
+            clean[n] = (name or "").strip()
+    _upsert_inventory(session, client_id, clean)
+    session.flush()
+    return len(clean)
+
+
 def parse_bulk_names(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for line in text.splitlines():

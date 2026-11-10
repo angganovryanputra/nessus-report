@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}First-time setup{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Create the admin account</h1>
+  <p class="muted">There are no users yet. The account you create here can add other users later.</p>
+  <form method="post" action="/setup">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Username <input name="username" value="{{ username }}" autocomplete="username" required autofocus></label>
+    <label>Password (at least 10 characters) <input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
+    <label>Confirm password <input type="password" name="confirm" autocomplete="new-password" minlength="10" required></label>
+    <button type="submit">Create admin account</button>
+  </form>
+</section>
+{% endblock %}
