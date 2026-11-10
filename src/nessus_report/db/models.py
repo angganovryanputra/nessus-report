@@ -9,6 +9,7 @@ from sqlalchemy import (
     JSON, Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
     UniqueConstraint,
 )
+from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from nessus_report.engine.models import HostData
@@ -22,8 +23,27 @@ class Base(DeclarativeBase):
     pass
 
 
+class UTCDateTime(TypeDecorator):
+    """Stores UTC naive in SQLite; always returns timezone-aware UTC."""
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is not None:
+            value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=timezone.utc)
+
+
 def _dt() -> Mapped[datetime]:
-    return mapped_column(DateTime(timezone=True), default=utcnow)
+    return mapped_column(UTCDateTime, default=utcnow)
 
 
 class User(Base):
@@ -64,7 +84,7 @@ class InventoryEntry(Base):
     ip: Mapped[str] = mapped_column(String(64))
     server_name: Mapped[str | None] = mapped_column(String(200))
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+        UTCDateTime, default=utcnow, onupdate=utcnow
     )
 
     client: Mapped[Client] = relationship(back_populates="inventory")
@@ -73,9 +93,9 @@ class InventoryEntry(Base):
 class Request(Base):
     __tablename__ = "requests"
     id: Mapped[int] = mapped_column(primary_key=True)
-    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id", ondelete="RESTRICT"), index=True)
     kind: Mapped[str] = mapped_column(String(10))  # new | retest
-    parent_id: Mapped[int | None] = mapped_column(ForeignKey("requests.id"))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("requests.id", ondelete="RESTRICT"))
     ticket_no: Mapped[str] = mapped_column(String(100))
     requester: Mapped[str] = mapped_column(String(200))
     assessor: Mapped[str] = mapped_column(String(200))
@@ -88,7 +108,7 @@ class Request(Base):
     source_filename: Mapped[str | None] = mapped_column(String(500))
     nessus_path: Mapped[str | None] = mapped_column(String(500))
     zip_path: Mapped[str | None] = mapped_column(String(500))
-    scan_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scan_start: Mapped[datetime | None] = mapped_column(UTCDateTime)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _dt()
 
@@ -136,6 +156,6 @@ class Report(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _dt()
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     host: Mapped[Host] = relationship(back_populates="reports")
