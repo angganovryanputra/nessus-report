@@ -6,7 +6,7 @@ import defusedxml
 import pytest
 
 from nessus_report.engine.models import HostData
-from nessus_report.engine.parser import iter_hosts, report_name
+from nessus_report.engine.parser import NessusParseError, iter_hosts, report_name
 
 
 def _item(pid=1, sev=2, **kw):
@@ -76,6 +76,33 @@ def test_missing_host_props(write_nessus):
     assert h.ip == h.name == "h1"
     assert h.fqdn is None and h.os is None and h.scan_start is None and h.scan_end is None
     assert h.credentialed is False
+
+
+@pytest.mark.parametrize("attr,bad", [
+    ("severity", "High"), ("severity", "9"), ("severity", None),
+    ("pluginID", "abc"), ("pluginID", None), ("pluginID", "0"),
+])
+def test_malformed_required_attrs_raise(tmp_path, attr, bad):
+    attrs = {"port": "80", "protocol": "tcp", "severity": "2", "pluginID": "7",
+             "pluginName": "n", "pluginFamily": "f"}
+    if bad is None:
+        del attrs[attr]
+    else:
+        attrs[attr] = bad
+    a = " ".join(f'{k}="{v}"' for k, v in attrs.items())
+    p = tmp_path / "bad.nessus"
+    p.write_text(f'<NessusClientData_v2><Report name="r"><ReportHost name="hostX">'
+                 f'<ReportItem {a}/></ReportHost></Report></NessusClientData_v2>')
+    with pytest.raises(NessusParseError, match="hostX"):
+        list(iter_hosts(p))
+
+
+def test_bad_port_defaults_to_zero(tmp_path):
+    p = tmp_path / "p.nessus"
+    p.write_text('<NessusClientData_v2><Report name="r"><ReportHost name="h">'
+                 '<ReportItem port="x" protocol="tcp" severity="1" pluginID="7" '
+                 'pluginName="n" pluginFamily="f"/></ReportHost></Report></NessusClientData_v2>')
+    assert list(iter_hosts(p))[0].findings[0].port == 0
 
 
 def test_report_name(write_nessus):
