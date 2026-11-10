@@ -3,10 +3,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal
+from typing import Literal
 
 from ..analytics import HostSummary
 from ..models import HostData
+from ..retest import RetestResult
 
 DEFAULT_BRAND = "#0B6E79"
 CONSULTANT_DEFAULT = "PT. PGAS Telekomunikasi Nusantara"
@@ -29,7 +30,7 @@ class ReportContext:
     host: HostData
     summary: HostSummary
     os_family: str
-    retest: Any = None  # RetestResult (Task 11)
+    retest: RetestResult | None = None
     out_of_initial_scope: bool = False
 
 

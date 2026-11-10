@@ -10,6 +10,7 @@ from markupsafe import Markup
 from ..narratives import fmt_int
 from .context import ReportContext
 from .views import build_view, date_long, date_short, fmt_epss, fmt_score
+from .views_retest import build_retest_view
 
 _PKG = "nessus_report.engine.render"
 
@@ -51,5 +52,6 @@ def _env() -> Environment:
 
 def render_report_html(ctx: ReportContext) -> str:
     view = build_view(ctx)
+    retest = build_retest_view(ctx) if ctx.retest is not None else None
     css = Markup(font_css() + "\n" + report_css())  # trusted, bundled with the package
-    return _env().get_template("report.html.j2").render(ctx=ctx, v=view, css=css)
+    return _env().get_template("report.html.j2").render(ctx=ctx, v=view, r=retest, css=css)
