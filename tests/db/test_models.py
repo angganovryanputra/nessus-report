@@ -106,3 +106,34 @@ def test_client_delete_cascades_inventory(session):
     session.delete(c)
     session.commit()
     assert session.scalars(select(InventoryEntry)).all() == []
+
+
+def test_datetimes_roundtrip_aware(session):
+    from datetime import timedelta
+    _, r = _request(session)
+    ss = datetime(2026, 3, 4, 12, 0, tzinfo=timezone(timedelta(hours=7)))
+    r.scan_start = ss
+    session.commit()
+    session.expire_all()
+    r2 = session.scalars(select(Request)).one()
+    assert r2.scan_start.tzinfo is not None
+    assert r2.scan_start == ss
+    assert r2.created_at.tzinfo is not None
+    assert r2.created_at <= datetime.now(timezone.utc)
+
+
+def test_restrict_client_with_requests(session):
+    c, _ = _request(session)
+    session.commit()
+    with pytest.raises(IntegrityError):
+        session.execute(text("DELETE FROM clients"))
+
+
+def test_restrict_parent_with_child(session):
+    c, parent = _request(session)
+    session.add(Request(client_id=c.id, kind="retest", parent_id=parent.id, ticket_no="T2",
+                        requester="a", assessor="b", report_date=date(2026, 1, 2),
+                        status="draft"))
+    session.commit()
+    with pytest.raises(IntegrityError):
+        session.execute(text("DELETE FROM requests WHERE id = :i"), {"i": parent.id})
