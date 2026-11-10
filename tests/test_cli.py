@@ -91,3 +91,15 @@ def test_golden_host(tmp_path):
     text = "\n".join(p.extract_text() for p in PdfReader(str(pdf)).pages)
     for needle in ("Exploitability Indicators", "926", "1,123"):
         assert needle in text
+
+
+def test_footer_on_body_not_cover(write_nessus, tmp_path):
+    f = write_nessus([_host("10.0.0.1")])
+    out = tmp_path / "o"
+    res = runner.invoke(app, ["generate", str(f), "--out", str(out), "--classification", "Secret"])
+    assert res.exit_code == 0, res.output
+    (pdf,) = out.glob("*.pdf")
+    # the cover design itself prints the classification line; the page footer must be absent
+    assert "Page 1 of" not in _text(pdf, 0) and "Page" not in _text(pdf, 0).split("only")[-1]
+    t2 = _text(pdf, 1)
+    assert "Secret \u2014 intended recipient only" in t2 and "Page 1 of" in t2
