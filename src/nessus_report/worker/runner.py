@@ -86,7 +86,7 @@ class WorkerPool:
                 host = session.get(Host, host_id)
                 request = session.get(Request, host.request_id)
                 ctx = generate.build_context_for_host(session, host_id, self.settings)
-                out = generate.output_path(self.settings, request, host)
+                out = generate.output_path(self.settings, request, host, session)
                 rid = request.id
                 session.rollback()
                 return rid, ctx, out

@@ -89,3 +89,61 @@ def test_end_to_end(engine, settings, write_nessus):
         assert s.get(Request, rid).zip_path == str(z)
         names = sorted(zipfile.ZipFile(z).namelist())
         assert names == sorted(Path(x.pdf_path).name for x in reps)
+
+
+def test_enqueue_nothing_qualifies_keeps_status(engine):
+    with SessionLocal(bind=engine) as s:
+        r = _req(s)
+        s.add(Host(request_id=r.id, name="h", ip="1.1.1.1", selected=False))
+        s.commit()
+        assert generate.enqueue_request(s, r.id) == 0
+        s.refresh(r)
+        assert r.status == "imported"
+
+
+def test_enqueue_skips_running_and_unlinks_old_pdf(engine, tmp_path):
+    with SessionLocal(bind=engine) as s:
+        r = _req(s)
+        h1 = Host(request_id=r.id, name="a", ip="1.1.1.1")
+        h2 = Host(request_id=r.id, name="b", ip="1.1.1.2")
+        s.add_all([h1, h2])
+        s.flush()
+        old = tmp_path / "old.pdf"
+        old.write_bytes(b"%PDF")
+        s.add_all([Report(host_id=h1.id, kind="new", status="running"),
+                   Report(host_id=h2.id, kind="new", status="done", pdf_path=str(old))])
+        s.commit()
+        assert generate.enqueue_request(s, r.id) == 1
+        assert not old.exists()
+        assert s.query(Report).filter_by(host_id=h1.id).one().status == "running"
+
+
+def test_colliding_filenames_get_host_suffix(engine, settings, write_nessus):
+    import asyncio
+    from pathlib import Path
+    p = write_nessus(_hosts())
+    with SessionLocal(bind=engine) as s:
+        r = _req(s, p)
+        ingest_file(s, r.id, p, settings=settings)
+        for h in s.query(Host).filter_by(request_id=r.id):
+            h.ip, h.server_name = "10.9.9.9", "same"
+        s.commit()
+        generate.enqueue_request(s, r.id)
+        rid = r.id
+
+    async def run():
+        pool = WorkerPool(settings, lambda: SessionLocal(bind=engine))
+        await pool.start()
+        try:
+            await pool.wait_idle(timeout=120)
+        finally:
+            await pool.stop()
+
+    asyncio.run(run())
+    with SessionLocal(bind=engine) as s:
+        reps = s.query(Report).all()
+        assert [x.status for x in reps] == ["done", "done"], [x.error for x in reps]
+        paths = {x.pdf_path for x in reps}
+        assert len(paths) == 2 and any("_h" in Path(x).name for x in paths)
+        z = generate.zip_request(s, rid, settings)
+        assert len(zipfile.ZipFile(z).namelist()) == 2

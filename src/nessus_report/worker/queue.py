@@ -34,8 +34,14 @@ def fail(session: Session, report_id: int, error: str) -> None:
     session.commit()
 
 
+MAX_ATTEMPTS = 3
+
+
 def requeue_stale(session: Session) -> int:
-    """Startup recovery: jobs left `running` by a dead process go back to `pending`."""
+    """Startup recovery: `running` jobs go back to `pending`; after MAX_ATTEMPTS they fail."""
+    session.execute(update(Report).where(
+        Report.status == "running", Report.attempts >= MAX_ATTEMPTS).values(
+        status="failed", error="too many attempts", finished_at=utcnow()))
     res = session.execute(update(Report).where(Report.status == "running").values(status="pending"))
     session.commit()
     return res.rowcount

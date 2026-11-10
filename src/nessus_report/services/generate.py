@@ -24,8 +24,20 @@ def enqueue_request(session: Session, request_id: int, host_ids: list[int] | Non
     if host_ids is not None:
         q = q.where(Host.id.in_(host_ids))
     hosts = session.scalars(q.order_by(Host.id)).all()
-    if hosts:
-        session.execute(delete(Report).where(Report.host_id.in_([h.id for h in hosts])))
+    running = set(session.scalars(
+        select(Report.host_id).where(Report.host_id.in_([h.id for h in hosts]),
+                                     Report.status == "running")).all()) if hosts else set()
+    hosts = [h for h in hosts if h.id not in running]
+    if not hosts:
+        return 0  # nothing qualifies: leave the request status untouched
+    ids = [h.id for h in hosts]
+    for old in session.scalars(select(Report).where(Report.host_id.in_(ids))).all():
+        if old.status == "done" and old.pdf_path:
+            try:
+                Path(old.pdf_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+    session.execute(delete(Report).where(Report.host_id.in_(ids)))
     for h in hosts:
         session.add(Report(host_id=h.id, kind=request.kind, status="pending"))
     request.status = "generating"
@@ -81,9 +93,15 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
     )
 
 
-def output_path(settings: Settings, request: Request, host: Host) -> Path:
-    return (settings.data_dir / "output" / str(request.id)
-            / build_filename(host.ip, host.server_name, request.kind == "retest"))
+def output_path(settings: Settings, request: Request, host: Host, session: Session) -> Path:
+    """Per-request unique PDF path; a later host (by id) with a colliding name gets `_h{id}`."""
+    retest = request.kind == "retest"
+    name = build_filename(host.ip, host.server_name, retest)
+    earlier = session.execute(
+        select(Host.ip, Host.server_name).where(Host.request_id == request.id, Host.id < host.id)).all()
+    if any(build_filename(ip, sn, retest) == name for ip, sn in earlier):
+        name = name[:-4] + f"_h{host.id}.pdf"
+    return settings.data_dir / "output" / str(request.id) / name
 
 
 def finalize_if_done(session: Session, request_id: int) -> bool:
