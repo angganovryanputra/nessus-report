@@ -2,6 +2,7 @@ import re
 
 from fastapi.testclient import TestClient
 
+KEY = "test-secret-key-0123456789abcdef-xyz"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'

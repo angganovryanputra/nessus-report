@@ -20,6 +20,7 @@ from nessus_report.integrations.watcher import watch_once
 from nessus_report.services.ingest import recover_interrupted_imports
 from nessus_report.services.storage import janitor
 from nessus_report.web.auth import LoginRequired, csrf_protect
+from nessus_report.web.limits import MB, BodyLimitMiddleware, BodyLimits
 from nessus_report.web.routes import auth, clients, inventory
 from nessus_report.web.routes import settings as settings_routes
 from nessus_report.worker.runner import WorkerPool
@@ -29,6 +30,7 @@ log = logging.getLogger(__name__)
 WATCH_INTERVAL = 60.0
 JANITOR_INTERVAL = 3600.0
 SESSION_MAX_AGE = 12 * 3600
+MIN_SECRET_KEY = 32
 
 _SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
@@ -72,6 +74,11 @@ def _janitor_tick(settings: Settings, factory: sessionmaker) -> None:
 
 def create_app(settings: Settings | None = None, start_background: bool = True) -> FastAPI:
     settings = settings or get_settings()
+    if len(settings.secret_key or "") < MIN_SECRET_KEY:
+        raise ValueError(
+            f"SECRET_KEY must be at least {MIN_SECRET_KEY} characters; generate one with "
+            "`python -c \"import secrets; print(secrets.token_urlsafe(48))\"`."
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -117,7 +124,17 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
             response.headers.setdefault(k, v)
         return response
 
-    # Added last so it wraps everything: the session is available to all handlers.
+    # Body caps (POST bodies are parsed before auth/CSRF dependencies run). Task 16 adds
+    # its upload routes with app.state.body_limits.add(...).
+    limits = BodyLimits(default=1 * MB)
+    limits.add(r"/clients(/\d+)?", 12 * MB)  # logo + cover image, 5 MB each
+    limits.add(r"/clients/\d+/inventory/import", 6 * MB)
+    limits.add(r"/settings", 6 * MB)
+    app.state.body_limits = limits
+    app.add_middleware(BodyLimitMiddleware, limits=limits)
+
+    # Added last so it wraps everything: the session is available to all handlers and is
+    # already decoded when BodyLimitMiddleware looks for a logged-in user.
     app.add_middleware(
         SessionMiddleware, secret_key=settings.secret_key, session_cookie="nr_session",
         max_age=SESSION_MAX_AGE, same_site="strict", https_only=settings.session_https_only,

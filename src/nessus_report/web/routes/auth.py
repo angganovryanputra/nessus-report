@@ -39,6 +39,11 @@ def setup(request: Request, username: str = Form(""), password: str = Form(""),
     except UserError as e:
         session.rollback()
         return render(request, "setup.html", 400, error=str(e), username=username)
+    # Close the race between two setup submissions: our INSERT holds SQLite's write lock,
+    # so a second setup blocks until we commit and then sees two users here.
+    if user_count(session) != 1:
+        session.rollback()
+        raise HTTPException(status_code=404)
     session.commit()
     log_in(request, user)
     return _redirect("/clients")
