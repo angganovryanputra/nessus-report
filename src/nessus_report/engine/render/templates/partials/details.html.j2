@@ -1,0 +1,54 @@
+{% from "partials/_macros.html.j2" import run %}
+<section class="major" id="finding-details">
+  {{ run(ctx, v, "Finding Details") }}
+  <h3>Finding Details</h3>
+  <p class="cap">Critical and High findings, one block per remediation action. Medium and Low findings are summarised in Appendix A.</p>
+  {% for b in v.details %}
+  <div class="fb sev{{ b.severity }}">
+    <div class="hd"><span class="ti">{{ b.title }}</span><span class="sev s{{ b.severity }}">{{ b.severity_label }}</span></div>
+    <div class="id mono">{{ b.id_line }}</div>
+    <div class="metrics">
+      {% for m in b.metrics %}
+      <div>{% if m.kev_pill %}<div class="v pillv"><span class="pill kev">{{ m.value }}</span></div>{% else %}<div class="v">{{ m.value }}</div>{% endif %}<div class="l">{{ m.label }}</div></div>
+      {% endfor %}
+    </div>
+    <dl>
+      {% if b.description %}<dt>Description</dt><dd>{{ b.description }}</dd>{% endif %}
+      {% if b.ports %}<dt>Affected ports</dt><dd class="mono">{{ b.ports }}</dd>{% endif %}
+      {% if b.versions %}
+      <dt>Affected version</dt>
+      <dd>
+        <table class="ver">
+          <tr><th>Installed</th><th>Required</th></tr>
+          {% for cur, fix in b.versions %}<tr><td class="bad">{{ cur }}</td><td class="good">{{ fix }}</td></tr>{% endfor %}
+        </table>
+      </dd>
+      {% endif %}
+      {% if b.exposure %}<dt>Exposure</dt><dd>{{ b.exposure }}</dd>{% endif %}
+      {% if b.solution or b.command %}
+      <dt>Remediation</dt>
+      <dd><div class="fix">{{ b.solution }}{% if b.command %}{% if b.solution %}<br>{% endif %}<code>{{ b.command }}</code>{% endif %}</div></dd>
+      {% endif %}
+      {% if b.references %}
+      <dt>References</dt>
+      <dd><ul class="refs">{% for r in b.references %}<li>{{ r }}</li>{% endfor %}</ul></dd>
+      {% endif %}
+      {% if b.advisories %}
+      <dt>Advisories</dt>
+      <dd>
+        <ul class="adv">
+          {% for name, kev in b.advisories %}<li>{{ name }}{% if kev %}<span class="k">KEV</span>{% endif %}</li>{% endfor %}
+          {% if b.advisories_more %}<li>… {{ b.advisories_more | num }} more (Appendix B)</li>{% endif %}
+        </ul>
+      </dd>
+      {% endif %}
+      {% if b.output %}
+      <dt>Plugin output</dt>
+      <dd><pre class="out">{{ b.output }}</pre>{% if b.output_more %}<div class="trunc">(output truncated — {{ b.output_more | num }} more lines)</div>{% endif %}</dd>
+      {% endif %}
+    </dl>
+  </div>
+  {% else %}
+  <p class="empty">No Critical or High findings were identified on this host.</p>
+  {% endfor %}
+</section>

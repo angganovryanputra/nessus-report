@@ -1,0 +1,26 @@
+{% from "partials/_macros.html.j2" import logo, sevbar %}
+{# Cover A — the IP address as hero, severity strip as a risk preview. #}
+<div class="cover cover-a">
+  <div class="top">
+    {{ logo(v.client_logo, ctx.client_name, "client") }}
+    {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
+  </div>
+  <div class="hero">
+    <div class="cover-title">{{ v.title }}</div>
+    <div class="cover-ip">{{ ctx.host.ip }}</div>
+    <div class="server">{{ v.server_name }}</div>
+    <div class="fqdn mono">{{ v.fqdn }}</div>
+    <div class="client-name">{{ ctx.client_name }}</div>
+  </div>
+  <div class="risk">
+    {{ sevbar(v) }}
+    <div class="meta">
+      <span>{% for sev, label, n in v.severity_totals %}<b>{{ n | num }}</b> {{ label | lower }}{% if not loop.last %} &nbsp; {% endif %}{% endfor %}</span>
+      <span>{{ v.os }}</span>
+    </div>
+  </div>
+  <div class="doc">
+    {% include "covers/_docmeta.html.j2" %}
+    <div class="meta">{{ v.footer }}</div>
+  </div>
+</div>

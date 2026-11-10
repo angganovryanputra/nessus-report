@@ -1,0 +1,221 @@
+import os
+import re
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from nessus_report.engine.analytics import build_summary
+from nessus_report.engine.parser import iter_hosts
+from nessus_report.engine.remediation import os_family
+from nessus_report.engine.render.context import ReportContext, build_filename
+from nessus_report.engine.render.html import render_report_html
+
+HEADINGS = [
+    "Exploitability Indicators", "Vulnerability Age", "CVSS v3 Score Distribution",
+    "Top Remediation Priorities", "Remediation by Package", "Detected Services",
+    "Exploit Code Maturity", "Findings Overview", "Finding Details", "Appendix A", "Appendix B",
+]
+
+LONG_OUTPUT = "\n".join(f"line {i}" for i in range(1, 5001))
+
+PROPS = {
+    "host-ip": "10.1.1.5",
+    "host-fqdn": "db01.example.test",
+    "operating-system": "Oracle Linux 8.4",
+    "Credentialed_Scan": "true",
+    "HOST_START": "Mon Nov  9 13:56:00 2026",
+    "HOST_END": "Mon Nov  9 14:15:00 2026",
+}
+
+
+def _pkg(pid, name, sev, **kw):
+    base = {"plugin_id": pid, "plugin_name": name, "family": "Oracle Linux Local Security Checks",
+            "severity": sev}
+    base.update(kw)
+    return base
+
+
+ITEMS = [
+    _pkg(157122, "Oracle Linux 8 : polkit (ELSA-2022-0267)", 3,
+         vpr_score="9.7", epss_score="0.9492", cvss3_base_score="7.8",
+         **{"cisa-known-exploited": "2022/07/18"}, exploit_available="true",
+         exploit_code_maturity="High", exploit_framework_metasploit="true",
+         age_of_vuln="730 days +", patch_publication_date="2022/01/25",
+         cve=["CVE-2021-4034"], solution="Update the affected polkit packages.",
+         see_also="https://linux.oracle.com/errata/ELSA-2022-0267.html",
+         plugin_output=("\n  Remote package installed : polkit-0.115-11.0.1.el8\n"
+                        "  Should be                : polkit-0.115-13.0.1.el8_5.1\n\n"
+                        "  Remote package installed : polkit-libs-0.115-11.0.1.el8\n"
+                        "  Should be                : polkit-libs-0.115-13.0.1.el8_5.1\n")),
+    _pkg(200001, "Oracle Linux 8 : Unbreakable Enterprise kernel (ELSA-2024-12271)", 4,
+         vpr_score="9.6", cvss3_base_score="9.8", patch_publication_date="2024/05/01",
+         age_of_vuln="365 - 730 days", cve=["CVE-2024-0001", "CVE-2024-0002", "CVE-2024-0003",
+                                            "CVE-2024-0004"],
+         solution="Update the affected kernel-uek packages.",
+         plugin_output=("Remote package installed : kernel-uek-5.4.17-2102.201.3.el8uek\n"
+                        "Should be                : kernel-uek-5.4.17-2136.361.4.el8uek\n")),
+    _pkg(200002, "Oracle Linux 8 : Unbreakable Enterprise kernel (ELSA-2022-9709)", 3,
+         vpr_score="9.6", cvss3_base_score="7.8", patch_publication_date="2022/08/01",
+         cve=["CVE-2022-0001"], solution="Update kernel-uek.",
+         plugin_output=("Remote package installed : kernel-uek-5.4.17-2102.201.3.el8uek\n"
+                        "Should be                : kernel-uek-5.4.17-2136.300.1.el8uek\n")),
+    _pkg(51192, "SSL Certificate Cannot Be Trusted", 3, family="General", port=443,
+         svc_name="www", vpr_score="5.0", cvss3_base_score="6.5",
+         solution="Purchase or generate a proper SSL certificate.",
+         plugin_output=LONG_OUTPUT),
+    _pkg(300001, "Oracle Linux 8 : libzzmedium (ELSA-2023-1111)", 2,
+         cvss3_base_score="5.5", solution="Update libzzmedium."),
+    {"plugin_id": 22964, "plugin_name": "Service Detection", "family": "Service detection",
+     "severity": 0, "port": 22, "svc_name": "ssh"},
+    {"plugin_id": 22964, "plugin_name": "Service Detection", "family": "Service detection",
+     "severity": 0, "port": 443, "svc_name": "www"},
+]
+
+
+def make_ctx(write_nessus, **over):
+    path = write_nessus([{"name": "10.1.1.5", "props": PROPS, "items": ITEMS}])
+    host = next(iter_hosts(path))
+    kw = dict(
+        consultant_name="PT. PGAS Telekomunikasi Nusantara", consultant_logo=None,
+        client_name="Example Client Tbk", client_logo=None, brand_color="#0B6E79",
+        cover_image=None, cover="A", doc_number="DOC-001", report_date=date(2026, 11, 10),
+        assessor="Analyst", classification="Confidential", server_name="Database Prod",
+        host=host, summary=build_summary(host), os_family=os_family(host.os),
+    )
+    kw.update(over)
+    return ReportContext(**kw)
+
+
+def _section(html: str, sid: str) -> str:
+    start = html.index(f'id="{sid}"')
+    nxt = html.find('<section class="major', start + 1)
+    return html[start: nxt if nxt != -1 else len(html)]
+
+
+def test_no_external_urls(write_nessus):
+    html = render_report_html(make_ctx(write_nessus))
+    assert not re.search(r"""src\s*=\s*["']?\s*https?://""", html, re.I)
+    assert not re.search(r"""url\(\s*["']?\s*https?://""", html, re.I)
+    assert "@import" not in html
+    assert "@font-face" in html and "base64," in html
+
+
+def test_headings_present(write_nessus):
+    html = render_report_html(make_ctx(write_nessus))
+    for h in HEADINGS:
+        assert h in html, h
+    assert "Comparison with Initial Assessment" not in html
+    assert "Vulnerability Assessment Report" in html
+    assert "(Retest)" not in html
+
+
+@pytest.mark.parametrize("cover", ["A", "B", "C"])
+def test_cover_variants(write_nessus, cover):
+    html = render_report_html(make_ctx(write_nessus, cover=cover, brand_color="#AB12CD"))
+    if cover == "A":
+        assert re.search(r'class="[^"]*\bcover-ip\b[^"]*"[^>]*>\s*10\.1\.1\.5\s*<', html)
+    if cover == "B":
+        assert "#AB12CD" in html
+        assert 'class="cover cover-b"' in html
+    if cover == "C":
+        assert 'class="cover-c-fallback"' in html
+        assert not re.search(r"""<img[^>]*src=["']?["'\s>]""", html)
+
+
+def test_cover_c_with_image(write_nessus):
+    img = "data:image/png;base64,iVBORw0KGgo="
+    html = render_report_html(make_ctx(write_nessus, cover="C", cover_image=img))
+    assert f'src="{img}"' in html
+    assert 'class="cover-c-fallback"' not in html
+
+
+def test_unsafe_brand_color_and_logo_rejected(write_nessus):
+    html = render_report_html(make_ctx(
+        write_nessus, cover="B", brand_color="red;background:url(https://x.test/a)",
+        client_logo="https://x.test/logo.png"))
+    assert "x.test" not in html
+
+
+def test_escapes_user_text(write_nessus):
+    html = render_report_html(make_ctx(write_nessus, client_name="<script>x</script>"))
+    assert "<script>x</script>" not in html
+    assert "&lt;script&gt;x&lt;/script&gt;" in html
+
+
+def test_plugin_output_truncated(write_nessus):
+    html = render_report_html(make_ctx(write_nessus))
+    details = _section(html, "finding-details")
+    assert "line 60</pre>" in details
+    assert "line 61" not in details and "line 5000" not in details
+    assert "(output truncated — 4,940 more lines)" in details
+
+
+def test_medium_not_in_details(write_nessus):
+    html = render_report_html(make_ctx(write_nessus))
+    assert "libzzmedium" not in _section(html, "finding-details")
+    assert "libzzmedium" in _section(html, "appendix-a")
+
+
+def test_detail_block_content(write_nessus):
+    html = render_report_html(make_ctx(write_nessus))
+    d = _section(html, "finding-details")
+    # single-advisory package block
+    assert "ELSA-2022-0267" in d and "CVE-2021-4034" in d and "Nessus plugin 157122" in d
+    assert "polkit-0.115-13.0.1.el8_5.1" in d and "polkit-libs-0.115-11.0.1.el8" in d
+    assert "Patch available since 25 Jan 2022 (1,749 days)." in d
+    assert "sudo dnf update polkit polkit-libs" in d
+    assert "linux.oracle.com/errata/ELSA-2022-0267.html" in d
+    assert "94.9%" in d and "18 Jul 2022" in d
+    # multi-advisory kernel group: group-level metrics, one command with reboot
+    assert "Unbreakable Enterprise kernel — 2 security advisories" in d
+    assert "sudo dnf update kernel-uek &amp;&amp; sudo reboot" in d
+    assert "kernel-uek-5.4.17-2136.361.4.el8uek" in d  # latest advisory's target
+
+
+def test_cves_capped_at_three(write_nessus):
+    from nessus_report.engine.grouping import FindingGroup
+    from nessus_report.engine.render.views import id_line
+    ctx = make_ctx(write_nessus)
+    one = next(f for f in ctx.host.findings if f.plugin_id == 200001)
+    single = FindingGroup("pkg:x", "x", True, [one])
+    assert id_line(single) == ("ELSA-2024-12271 · CVE-2024-0001, CVE-2024-0002, CVE-2024-0003 +1"
+                               " · Nessus plugin 200001")
+
+
+def test_truncate_caps_long_lines():
+    from nessus_report.engine.render.views import truncate_lines
+    text, more = truncate_lines("x" * 5_000_000)
+    assert more == 0 and len(text) < 500 and text.endswith(" …")
+
+
+def test_out_of_scope_note(write_nessus):
+    html = render_report_html(make_ctx(write_nessus, out_of_initial_scope=True))
+    assert "This host was not part of the initial assessment scope." in html
+
+
+def test_filename():
+    assert build_filename("10.1.1.5", "DB/Prod: main*", False) == "10.1.1.5_DB-Prod-main.pdf"
+    assert build_filename("10.1.1.5", None, True) == "10.1.1.5_Retest.pdf"
+    assert build_filename("10.1.1.5", "../../etc", False) == "10.1.1.5_etc.pdf"
+    assert build_filename("10.1.1.5", "DB Prod", True) == "10.1.1.5_DB-Prod_Retest.pdf"
+    assert build_filename("10.1.1.5", "///", False) == "10.1.1.5.pdf"
+
+
+GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
+
+
+@pytest.mark.skipif(not GOLDEN or not Path(GOLDEN).exists(), reason="golden fixture not set")
+def test_golden_render():
+    host = next(h for h in iter_hosts(Path(GOLDEN)) if h.ip == "10.0.10.30")
+    ctx = ReportContext(
+        consultant_name="PT. PGAS Telekomunikasi Nusantara", consultant_logo=None,
+        client_name="Client", client_logo=None, brand_color="#0B6E79", cover_image=None,
+        cover="A", doc_number=None, report_date=date(2026, 11, 10), assessor=None,
+        classification="Confidential", server_name=None, host=host,
+        summary=build_summary(host), os_family=os_family(host.os))
+    html = render_report_html(ctx)
+    for h in HEADINGS:
+        assert h in html
+    assert "926" in html and "3,973" in html
+    assert not re.search(r"""(src\s*=|url\()\s*["']?\s*https?://""", html, re.I)

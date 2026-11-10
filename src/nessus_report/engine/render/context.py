@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Literal
+
+from ..analytics import HostSummary
+from ..models import HostData
+
+DEFAULT_BRAND = "#0B6E79"
+CONSULTANT_DEFAULT = "PT. PGAS Telekomunikasi Nusantara"
+
+
+@dataclass
+class ReportContext:
+    consultant_name: str
+    consultant_logo: str | None  # data URI (PNG/JPEG)
+    client_name: str
+    client_logo: str | None  # data URI (PNG/JPEG)
+    brand_color: str  # hex "#RRGGBB"
+    cover_image: str | None  # data URI (PNG/JPEG)
+    cover: Literal["A", "B", "C"]
+    doc_number: str | None
+    report_date: date
+    assessor: str | None
+    classification: str
+    server_name: str | None
+    host: HostData
+    summary: HostSummary
+    os_family: str
+    retest: Any = None  # RetestResult (Task 11)
+    out_of_initial_scope: bool = False
+
+
+def _sanitize(name: str | None, keep: str = "") -> str:
+    s = re.sub(rf"[^A-Za-z0-9_{re.escape(keep)}-]", "-", name or "")
+    return re.sub(r"-+", "-", s).strip("-" + keep)
+
+
+def build_filename(ip: str, server_name: str | None, retest: bool) -> str:
+    """`{IP}_{ServerName}[_Retest].pdf` with both parts reduced to a safe charset.
+
+    The IP keeps inner dots (leading/trailing dots are stripped, so "." and ".."
+    cannot survive); every path separator becomes "-", so the name never leaves
+    its output folder. An empty server name yields the IP alone.
+    """
+    parts = [p for p in (_sanitize(ip, keep="."), _sanitize(server_name)) if p]
+    if retest:
+        parts.append("Retest")
+    return "_".join(parts) + ".pdf"

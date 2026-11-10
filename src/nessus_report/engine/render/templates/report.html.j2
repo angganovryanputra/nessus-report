@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ v.title }} — {{ ctx.host.ip }}</title>
+<style>
+{{ css }}
+</style>
+</head>
+<body>
+{% include "covers/" ~ (ctx.cover | lower) ~ ".html.j2" %}
+{% if ctx.retest is not none %}
+{# Retest pages (Task 11): comparison + status table slot in before the summary. #}
+{% include "partials/retest.html.j2" ignore missing %}
+{% endif %}
+{% include "partials/summary.html.j2" %}
+{% include "partials/overview.html.j2" %}
+{% include "partials/details.html.j2" %}
+{% include "partials/appendix.html.j2" %}
+</body>
+</html>

@@ -1,0 +1,27 @@
+{% from "partials/_macros.html.j2" import run, group_table %}
+<section class="major" id="appendix-a">
+  {{ run(ctx, v, "Appendix A") }}
+  <h3>Appendix A — Medium and Low Findings</h3>
+  <p class="cap">Medium and Low severity findings, grouped and sorted in the same way as the Findings Overview.</p>
+  {% if v.appendix_a %}
+  {{ group_table(v.appendix_a, "Package / Finding") }}
+  {% else %}
+  <p class="empty">No Medium or Low findings were identified on this host.</p>
+  {% endif %}
+</section>
+
+<section class="major" id="appendix-b">
+  {{ run(ctx, v, "Appendix B") }}
+  <h3>Appendix B — Advisories and Plugins per Package</h3>
+  <p class="cap">Every Nessus finding on this host, listed under the package or finding group it belongs to.</p>
+  {% for g in v.appendix_b %}
+  <div class="apxb">
+    <h4>{{ g.title }} <small>· {{ g.count | num }} {{ "finding" if g.count == 1 else "findings" }}</small></h4>
+    <ul class="adv">
+      {% for e in g.entries %}<li>{{ e.name }} <span class="meta">· {{ e.plugin }} · {{ e.severity }}{% if e.port %} · {{ e.port }}{% endif %}</span>{% if e.kev %}<span class="k">KEV</span>{% endif %}</li>{% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <p class="empty">No findings were identified on this host.</p>
+  {% endfor %}
+</section>

@@ -1,0 +1,22 @@
+{% macro logo(src, text, cls) -%}
+<div class="logo {{ cls }}">{% if src %}<img src="{{ src }}" alt="{{ text }}">{% else %}<span class="logo-text">{{ text }}</span>{% endif %}</div>
+{%- endmacro %}
+
+{% macro run(ctx, v, right) -%}
+<div class="run"><span>{{ ctx.host.ip }} · {{ v.server_name }}</span><span>{{ right }}</span></div>
+{%- endmacro %}
+
+{% macro sevbar(v) -%}
+<div class="sevbar">{% for sev, label, n in v.severity_totals if n %}<span class="s{{ sev }}" style="flex:{{ n }}"></span>{% endfor %}</div>
+{%- endmacro %}
+
+{% macro group_table(rows, first_header) -%}
+<table class="t">
+  <thead><tr><th style="width:5%">#</th><th style="width:38%">{{ first_header }}</th><th>Severity</th><th class="num">Findings</th><th class="num">CVEs</th><th class="num">VPR</th><th style="width:22%">Threat</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td>{{ r.index }}</td><td>{{ r.title }}</td><td><span class="sev s{{ r.severity }}">{{ r.severity_label }}</span></td><td class="num">{{ r.findings | num }}</td><td class="num">{{ r.cves | num }}</td><td class="num"><b>{{ r.vpr }}</b></td><td>{% for cls, label in r.pills %}<span class="pill {{ cls }}">{{ label }}</span>{% endfor %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{%- endmacro %}
