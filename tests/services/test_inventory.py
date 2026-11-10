@@ -70,3 +70,28 @@ def test_csv_roundtrip(session):
     assert '10.1.1.5,"DB, Prod"' in out
     assert import_inventory_csv(session, c.id, "ip,server_name\n10.1.1.6,Web2\n") == 1
     assert resolve_server_name(session, c.id, "10.1.1.6", None) == "Web2"
+
+
+def test_ipv6_case_insensitive_match(session):
+    c, r = _setup(session)
+    session.add(Host(request_id=r.id, name="v6", ip="2001:DB8::1"))
+    session.flush()
+    assert parse_bulk_names("2001:DB8::A\tX") == {"2001:db8::a": "X"}
+    upsert_names(session, r.id, {"2001:db8::1": "V6"})
+    assert resolve_server_name(session, c.id, "2001:DB8::1", None) == "V6"
+    assert {h.ip: h.server_name for h in r.hosts}["2001:DB8::1"] == "V6"
+
+
+def test_csv_bom_header(session):
+    c, _ = _setup(session)
+    assert import_inventory_csv(session, c.id, "\ufeffip,server_name\n10.1.1.5,A\n") == 1
+
+
+def test_blank_name_clears(session):
+    c, r = _setup(session)
+    upsert_names(session, r.id, {"10.1.1.5": " A "})
+    assert resolve_server_name(session, c.id, "10.1.1.5", None) == "A"
+    upsert_names(session, r.id, {"10.1.1.5": "  "})
+    assert resolve_server_name(session, c.id, "10.1.1.5", None) is None
+    assert {h.ip: h.server_name for h in r.hosts}["10.1.1.5"] is None
+    assert session.query(InventoryEntry).count() == 0

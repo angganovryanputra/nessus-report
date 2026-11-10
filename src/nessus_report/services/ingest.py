@@ -58,6 +58,8 @@ def ingest_file(
             )
             host.store(hd)
             session.add(host)
+            session.flush()
+            session.expunge(host)  # keep memory bounded; transaction stays open
             result.hosts += 1
             if not validation.ok:
                 result.failed.append(hd.name)
@@ -65,9 +67,6 @@ def ingest_file(
                 earliest = hd.scan_start
         request.scan_start = earliest
         request.status = "imported"
-        if settings.auto_delete_nessus and not result.failed:
-            path.unlink(missing_ok=True)
-            request.nessus_path = None
         session.commit()
     except NessusParseError as e:
         _fail(session, request_id, f"Invalid Nessus file: {e}")
@@ -75,4 +74,15 @@ def ingest_file(
     except Exception as e:  # noqa: BLE001 - any ingest failure must be recorded, not raised
         _fail(session, request_id, f"Import failed: {type(e).__name__}: {e}")
         return IngestResult()
+    # Only after the import is durably committed is the upload removed.
+    if settings.auto_delete_nessus and not result.failed:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            return result  # keep nessus_path so the file stays referenced
+        try:
+            request.nessus_path = None
+            session.commit()
+        except Exception:  # noqa: BLE001 - import already committed
+            session.rollback()
     return result

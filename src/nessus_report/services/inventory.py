@@ -13,15 +13,15 @@ from nessus_report.db.models import Host, InventoryEntry, Request
 _SPLIT = re.compile(r"[\t,;]")
 
 
-def _valid_ip(value: str) -> bool:
+def _norm(value: str) -> str | None:
     try:
-        ipaddress.ip_address(value)
-        return True
+        return str(ipaddress.ip_address(value.strip()))
     except ValueError:
-        return False
+        return None
 
 
 def resolve_server_name(session: Session, client_id: int, ip: str, fqdn: str | None) -> str | None:
+    ip = _norm(ip) or ip
     entry = session.scalar(
         select(InventoryEntry).where(InventoryEntry.client_id == client_id, InventoryEntry.ip == ip)
     )
@@ -31,13 +31,17 @@ def resolve_server_name(session: Session, client_id: int, ip: str, fqdn: str | N
 
 
 def _upsert_inventory(session: Session, client_id: int, names: dict[str, str]) -> None:
+    """names are normalised IPs; a blank name clears the inventory entry."""
     existing = {
         e.ip: e
         for e in session.scalars(select(InventoryEntry).where(InventoryEntry.client_id == client_id))
     }
     for ip, name in names.items():
         entry = existing.get(ip)
-        if entry is None:
+        if not name:
+            if entry is not None:
+                session.delete(entry)
+        elif entry is None:
             session.add(InventoryEntry(client_id=client_id, ip=ip, server_name=name))
         else:
             entry.server_name = name
@@ -47,10 +51,16 @@ def upsert_names(session: Session, request_id: int, names: dict[str, str]) -> No
     request = session.get(Request, request_id)
     if request is None:
         raise ValueError(f"request {request_id} not found")
+    clean: dict[str, str] = {}
+    for ip, name in names.items():
+        n = _norm(ip)
+        if n is not None:
+            clean[n] = (name or "").strip()
     for host in session.scalars(select(Host).where(Host.request_id == request_id)):
-        if host.ip in names:
-            host.server_name = names[host.ip]
-    _upsert_inventory(session, request.client_id, names)
+        n = _norm(host.ip)
+        if n in clean:
+            host.server_name = clean[n] or None
+    _upsert_inventory(session, request.client_id, clean)
     session.flush()
 
 
@@ -60,8 +70,8 @@ def parse_bulk_names(text: str) -> dict[str, str]:
         parts = _SPLIT.split(line, maxsplit=1)
         if len(parts) != 2:
             continue
-        ip, name = parts[0].strip(), parts[1].strip()
-        if name and _valid_ip(ip):
+        ip, name = _norm(parts[0]), parts[1].strip()
+        if name and ip:
             out[ip] = name
     return out
 
@@ -80,10 +90,10 @@ def export_inventory_csv(session: Session, client_id: int) -> str:
 
 def import_inventory_csv(session: Session, client_id: int, text: str) -> int:
     names: dict[str, str] = {}
-    for row in csv.DictReader(io.StringIO(text)):
-        ip = (row.get("ip") or "").strip()
+    for row in csv.DictReader(io.StringIO(text.lstrip("﻿"))):
+        ip = _norm(row.get("ip") or "")
         name = (row.get("server_name") or "").strip()
-        if name and _valid_ip(ip):
+        if name and ip:
             names[ip] = name
     _upsert_inventory(session, client_id, names)
     session.flush()
