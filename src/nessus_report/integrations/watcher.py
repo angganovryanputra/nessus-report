@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from nessus_report.config import Settings
@@ -11,6 +11,9 @@ from nessus_report.integrations.nessus import NessusClient, NessusError
 from nessus_report.services.ingest import ingest_file
 
 log = logging.getLogger(__name__)
+
+# Nessus scan states that will never become "completed" on their own.
+_DEAD_STATUSES = frozenset({"canceled", "aborted", "stopped", "empty"})
 
 
 def _fail(session: Session, request_id: int, message: str) -> None:
@@ -50,7 +53,20 @@ def watch_once(
     for rid in waiting:
         try:
             request = session.get(Request, rid)
-            if status_by_id.get(request.nessus_scan_id) != "completed":
+            scan_status = status_by_id.get(request.nessus_scan_id)
+            if scan_status in _DEAD_STATUSES:
+                _fail(session, rid,
+                      f"Nessus scan {request.nessus_scan_id} ended with status '{scan_status}'")
+                continue
+            if scan_status != "completed":
+                continue
+            claimed = session.execute(
+                update(Request)
+                .where(Request.id == rid, Request.status == "waiting_scan")
+                .values(status="importing")
+            )
+            session.commit()
+            if claimed.rowcount == 0:
                 continue
             uploads.mkdir(parents=True, exist_ok=True)
             final = uploads / f"{rid}.nessus"
