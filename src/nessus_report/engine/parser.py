@@ -50,6 +50,25 @@ def _dt(value: str | None) -> datetime | None:
         return None
 
 
+class NessusParseError(ValueError):
+    """Raised when a .nessus file contains structurally invalid required data."""
+
+
+def _required_int(item, attr: str, host: str, lo: int | None = None, hi: int | None = None) -> int:
+    raw = item.attrib.get(attr)
+    pid = item.attrib.get("pluginID", "?")
+    where = f"host {host!r}, pluginID {pid!r}, attribute {attr!r}"
+    if raw is None:
+        raise NessusParseError(f"missing required attribute: {where}")
+    try:
+        v = int(raw)
+    except ValueError:
+        raise NessusParseError(f"non-integer value {raw!r}: {where}") from None
+    if (lo is not None and v < lo) or (hi is not None and v > hi):
+        raise NessusParseError(f"value {v} out of range: {where}")
+    return v
+
+
 def _int(value: str | None, default: int = 0) -> int:
     try:
         return int(value) if value is not None else default
@@ -57,14 +76,14 @@ def _int(value: str | None, default: int = 0) -> int:
         return default
 
 
-def _finding(item) -> Finding:
+def _finding(item, host: str = "?") -> Finding:
     a = item.attrib
     see = _text(item, "see_also")
     return Finding(
-        plugin_id=_int(a.get("pluginID")),
+        plugin_id=_required_int(item, "pluginID", host, lo=1),
         plugin_name=a.get("pluginName", ""),
         family=a.get("pluginFamily", ""),
-        severity=_int(a.get("severity")),
+        severity=_required_int(item, "severity", host, lo=0, hi=4),
         port=_int(a.get("port")),
         protocol=a.get("protocol", ""),
         svc_name=a.get("svc_name", ""),
@@ -109,7 +128,7 @@ def _host(rh) -> HostData:
         scan_end=_dt(props.get("HOST_END")),
     )
     for item in rh.findall("ReportItem"):
-        f = _finding(item)
+        f = _finding(item, name)
         host.raw_counts[f.severity] = host.raw_counts.get(f.severity, 0) + 1
         (host.services if f.severity == 0 else host.findings).append(f)
     return host
