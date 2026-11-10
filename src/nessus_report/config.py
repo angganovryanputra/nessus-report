@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     workers: int = 4
     max_upload_mb: int = 2048
     secret_key: str
+    # Tailscale/LAN is plain HTTP by default; set true behind TLS so the cookie is Secure.
+    session_https_only: bool = False
     nessus_url: str | None = None
     nessus_access_key: str | None = None
     nessus_secret_key: str | None = None

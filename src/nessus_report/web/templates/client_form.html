@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit client" if client else "Add client" }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ "Edit client" if client else "Add client" }}</h1>
+  <form method="post" action="{{ '/clients/%d' % client.id if client else '/clients' }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Name <input name="name" value="{{ values.name }}" maxlength="200" required></label>
+    <label>Brand colour <input name="brand_color" value="{{ values.brand_color }}" pattern="#[0-9A-Fa-f]{6}" placeholder="#0B6E79" required></label>
+    <fieldset>
+      <legend>Default cover</legend>
+      {% for cv in covers %}
+      <label class="check"><input type="radio" name="default_cover" value="{{ cv }}" {% if values.default_cover == cv %}checked{% endif %}> Cover {{ cv }}</label>
+      {% endfor %}
+    </fieldset>
+    {% if client and client.logo_path %}
+    <p><img class="logo" src="/assets/{{ client.logo_path }}" alt="Current logo"></p>
+    <label class="check"><input type="checkbox" name="remove_logo" value="true"> Remove the current logo</label>
+    {% endif %}
+    <label>Logo (PNG or JPG, up to 5 MB) <input type="file" name="logo" accept="image/png,image/jpeg"></label>
+    {% if client and client.cover_image_path %}
+    <p><img class="logo" src="/assets/{{ client.cover_image_path }}" alt="Current cover image"></p>
+    <label class="check"><input type="checkbox" name="remove_cover" value="true"> Remove the current cover image</label>
+    {% endif %}
+    <label>Cover image for cover C (PNG or JPG, up to 5 MB, optional) <input type="file" name="cover_image" accept="image/png,image/jpeg"></label>
+    <div class="buttons">
+      <button type="submit">Save client</button>
+      <a href="/clients">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,146 @@
+"""FastAPI application: lifespan (DB, workers, watcher, janitor), middleware, routers."""
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import sessionmaker
+from starlette.middleware.sessions import SessionMiddleware
+
+from nessus_report.config import Settings, get_settings
+from nessus_report.db.session import init_db, make_engine
+from nessus_report.integrations.nessus import NessusClient
+from nessus_report.integrations.watcher import watch_once
+from nessus_report.services.ingest import recover_interrupted_imports
+from nessus_report.services.storage import janitor
+from nessus_report.web.auth import LoginRequired, csrf_protect
+from nessus_report.web.routes import auth, clients, inventory
+from nessus_report.web.routes import settings as settings_routes
+from nessus_report.worker.runner import WorkerPool
+
+log = logging.getLogger(__name__)
+
+WATCH_INTERVAL = 60.0
+JANITOR_INTERVAL = 3600.0
+SESSION_MAX_AGE = 12 * 3600
+
+_SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; "
+        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+}
+
+
+def nessus_configured(settings: Settings) -> bool:
+    return bool(settings.nessus_url and settings.nessus_access_key and settings.nessus_secret_key)
+
+
+async def _every(interval: float, name: str, fn, *args) -> None:
+    """Run the blocking ``fn`` in a thread now and then every ``interval`` seconds."""
+    while True:
+        try:
+            await asyncio.to_thread(fn, *args)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - a failed tick must not end the loop
+            log.exception("%s failed", name)
+        await asyncio.sleep(interval)
+
+
+def _watch_tick(settings: Settings, factory: sessionmaker) -> None:
+    with factory() as session, NessusClient(
+        settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key,
+        verify=settings.nessus_verify_tls,
+    ) as client:
+        watch_once(session, settings, client)
+
+
+def _janitor_tick(settings: Settings, factory: sessionmaker) -> None:
+    with factory() as session:
+        janitor(session, settings, datetime.now(timezone.utc))
+
+
+def create_app(settings: Settings | None = None, start_background: bool = True) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
+        engine = make_engine(Path(settings.data_dir) / "app.db")
+        init_db(engine)
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        app.state.session_factory = factory
+        with factory() as session:
+            n = recover_interrupted_imports(session)
+            if n:
+                log.warning("recovered %d interrupted import(s)", n)
+        app.state.worker_pool = None
+        app.state.background_tasks = []
+        try:
+            if start_background:
+                pool = WorkerPool(settings, factory)
+                await pool.start()  # also requeues reports left `running`
+                app.state.worker_pool = pool
+                tasks = [asyncio.create_task(
+                    _every(JANITOR_INTERVAL, "janitor", _janitor_tick, settings, factory))]
+                if nessus_configured(settings):
+                    tasks.append(asyncio.create_task(
+                        _every(WATCH_INTERVAL, "watcher", _watch_tick, settings, factory)))
+                app.state.background_tasks = tasks
+            yield
+        finally:
+            for t in app.state.background_tasks:
+                t.cancel()
+            await asyncio.gather(*app.state.background_tasks, return_exceptions=True)
+            if app.state.worker_pool is not None:
+                await app.state.worker_pool.stop()
+            engine.dispose()
+
+    app = FastAPI(title="Nessus report generator", lifespan=lifespan, docs_url=None,
+                  redoc_url=None, openapi_url=None, dependencies=[Depends(csrf_protect)])
+    app.state.settings = settings
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        for k, v in _SECURITY_HEADERS.items():
+            response.headers.setdefault(k, v)
+        return response
+
+    # Added last so it wraps everything: the session is available to all handlers.
+    app.add_middleware(
+        SessionMiddleware, secret_key=settings.secret_key, session_cookie="nr_session",
+        max_age=SESSION_MAX_AGE, same_site="strict", https_only=settings.session_https_only,
+    )
+
+    @app.exception_handler(LoginRequired)
+    async def _login_required(request: Request, exc: LoginRequired):
+        return RedirectResponse("/login", status_code=303)
+
+    @app.get("/healthz")
+    def healthz():
+        return {"status": "ok"}
+
+    @app.get("/")
+    def index():
+        return RedirectResponse("/clients", status_code=303)
+
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+    for r in (auth.router, settings_routes.router, clients.router, inventory.router):
+        app.include_router(r)
+    return app
+
+
+def app_factory() -> FastAPI:
+    """Entry point for ``uvicorn nessus_report.web.app:app_factory --factory``."""
+    return create_app(get_settings())

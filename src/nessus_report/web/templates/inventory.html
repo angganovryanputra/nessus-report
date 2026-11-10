@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Host inventory · {{ client.name }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <h1>Host inventory: {{ client.name }}</h1>
+  <a class="button secondary" href="/clients/{{ client.id }}/inventory/export">Export CSV</a>
+</div>
+<p class="muted">Server names here are used for every new request for this client. Clear a name to remove the entry.</p>
+
+<section class="card">
+  <h2>Server names</h2>
+  <form method="post" action="/clients/{{ client.id }}/inventory">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <table>
+      <thead><tr><th>IP address</th><th>Server name</th><th>Updated</th></tr></thead>
+      <tbody>
+      {% for e in entries %}
+        <tr>
+          <td><code>{{ e.ip }}</code><input type="hidden" name="ip" value="{{ e.ip }}"></td>
+          <td><input name="server_name" value="{{ e.server_name or '' }}" maxlength="200" aria-label="Server name for {{ e.ip }}"></td>
+          <td class="muted">{{ e.updated_at.strftime("%d %b %Y") }}</td>
+        </tr>
+      {% endfor %}
+        <tr>
+          <td><input name="ip" placeholder="New IP address" aria-label="New IP address"></td>
+          <td><input name="server_name" placeholder="Server name" maxlength="200" aria-label="New server name"></td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+    <button type="submit">Save changes</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Paste from a spreadsheet</h2>
+  <p class="muted">One host per line: IP address, then server name, separated by a tab, comma or semicolon.</p>
+  <form method="post" action="/clients/{{ client.id }}/inventory/paste">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <textarea name="bulk" rows="6" placeholder="10.0.0.1 WEB-01"></textarea>
+    <button type="submit">Save pasted names</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Import CSV</h2>
+  <p class="muted">Use the columns <code>ip</code> and <code>server_name</code>, as in the export.</p>
+  <form method="post" action="/clients/{{ client.id }}/inventory/import" enctype="multipart/form-data" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="file" name="file" accept=".csv,text/csv" required>
+    <button type="submit">Import</button>
+  </form>
+</section>
+{% endblock %}

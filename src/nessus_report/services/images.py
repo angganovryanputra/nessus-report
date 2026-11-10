@@ -1,0 +1,72 @@
+"""Uploaded brand images (client logos, cover images, consultant logo).
+
+Only PNG and JPEG are accepted, decided by magic bytes rather than the filename or the
+browser's content type. Files are stored as ``data_dir/assets/<uuid hex>.<ext>`` and the
+database keeps only that bare file name.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import uuid
+from pathlib import Path
+
+from nessus_report.config import Settings
+
+log = logging.getLogger(__name__)
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+ASSET_NAME = re.compile(r"[0-9a-f]{32}\.(?:png|jpg)")
+_MAGIC = ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"))
+
+
+class ImageError(ValueError):
+    """The upload is not an acceptable image."""
+
+
+def sniff(data: bytes) -> str | None:
+    for magic, ext in _MAGIC:
+        if data.startswith(magic):
+            return ext
+    return None
+
+
+def validate_image(data: bytes) -> str:
+    """Return the file extension for an acceptable image, else raise ImageError."""
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ImageError("Images must be 5 MB or smaller.")
+    ext = sniff(data)
+    if ext is None:
+        raise ImageError("Images must be PNG or JPG files.")
+    return ext
+
+
+def assets_dir(settings: Settings) -> Path:
+    return Path(settings.data_dir) / "assets"
+
+
+def save_image(settings: Settings, data: bytes) -> str:
+    """Validate and store an image; returns the stored file name."""
+    ext = validate_image(data)
+    d = assets_dir(settings)
+    d.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4().hex}.{ext}"
+    (d / name).write_bytes(data)
+    return name
+
+
+def asset_path(settings: Settings, name: str | None) -> Path | None:
+    """Path of a stored asset, or None if the name is not one we generate."""
+    if not name or not ASSET_NAME.fullmatch(name):
+        return None
+    return assets_dir(settings) / name
+
+
+def delete_image(settings: Settings, name: str | None) -> None:
+    p = asset_path(settings, name)
+    if p is None:
+        return
+    try:
+        p.unlink(missing_ok=True)
+    except OSError:
+        log.warning("failed to remove asset %s", p, exc_info=True)
