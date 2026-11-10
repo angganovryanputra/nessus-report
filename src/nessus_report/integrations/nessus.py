@@ -47,6 +47,12 @@ class NessusClient:
     def close(self) -> None:
         self._client.close()
 
+    def __enter__(self) -> "NessusClient":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
     def _json(self, method: str, path: str, **kw) -> dict:
         try:
             resp = self._client.request(method, path, **kw)
@@ -63,22 +69,32 @@ class NessusClient:
     def list_scans(self) -> list[ScanInfo]:
         data = self._json("GET", "/scans")
         out = []
-        for s in data.get("scans") or []:
-            out.append(ScanInfo(
-                id=int(s["id"]),
-                name=s.get("name") or "",
-                status=s.get("status") or "",
-                folder_id=int(s.get("folder_id") or 0),
-                last_modified=datetime.fromtimestamp(
-                    int(s.get("last_modification_date") or 0), tz=timezone.utc
-                ),
-            ))
+        try:
+            for s in data.get("scans") or []:
+                out.append(ScanInfo(
+                    id=int(s["id"]),
+                    name=s.get("name") or "",
+                    status=s.get("status") or "",
+                    folder_id=int(s.get("folder_id") or 0),
+                    last_modified=datetime.fromtimestamp(
+                        int(s.get("last_modification_date") or 0), tz=timezone.utc
+                    ),
+                ))
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError):
+            raise NessusError("Nessus returned a malformed scan list") from None
         return out
 
     def export_nessus(
         self, scan_id: int, dest: Path, poll: float = 5.0, timeout: float = 1800
     ) -> Path:
         dest = Path(dest)
+        try:
+            return self._export(scan_id, dest, poll, timeout)
+        except BaseException:
+            dest.unlink(missing_ok=True)
+            raise
+
+    def _export(self, scan_id: int, dest: Path, poll: float, timeout: float) -> Path:
         data = self._json("POST", f"/scans/{scan_id}/export", json={"format": "nessus"})
         file_id = data.get("file")
         if file_id is None:

@@ -197,3 +197,82 @@ def test_watch_once_list_failure_does_not_raise(session, tmp_path):
     assert ids == []
     session.refresh(r)
     assert r.status == "waiting_scan"
+
+
+def test_watch_once_dead_scan_fails_request(session, tmp_path):
+    c = _setup(session)
+    reqs = {st: _req(session, c.id, i) for i, st in enumerate(["canceled", "aborted", "empty"], 1)}
+    paused = _req(session, c.id, 10)
+    scans = [
+        {"id": i, "name": "x", "status": st, "folder_id": 3, "last_modification_date": 1}
+        for i, st in enumerate(["canceled", "aborted", "empty"], 1)
+    ] + [{"id": 10, "name": "p", "status": "paused", "folder_id": 3, "last_modification_date": 1}]
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    assert watch_once(session, settings, _watch_client(scans), poll=0) == []
+    for st, r in reqs.items():
+        session.refresh(r)
+        assert r.status == "failed" and f"'{st}'" in r.error
+    session.refresh(paused)
+    assert paused.status == "waiting_scan"
+
+
+def test_watch_once_skips_already_claimed(session, tmp_path, monkeypatch):
+    c = _setup(session)
+    r = _req(session, c.id, 1, status="importing")
+    monkeypatch.setattr("nessus_report.integrations.watcher.ingest_file",
+                        lambda *a, **k: pytest.fail("must not ingest"))
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    scans = [{"id": 1, "name": "a", "status": "completed", "folder_id": 3,
+              "last_modification_date": 1}]
+    assert watch_once(session, settings, _watch_client(scans), poll=0) == []
+    session.refresh(r)
+    assert r.status == "importing"
+
+
+def test_watch_once_claim_lost_race(session, tmp_path, monkeypatch):
+    c = _setup(session)
+    r = _req(session, c.id, 1)
+    scans = [{"id": 1, "name": "a", "status": "completed", "folder_id": 3,
+              "last_modification_date": 1}]
+    client = _watch_client(scans)
+    orig = client.list_scans
+
+    def list_then_steal():
+        out = orig()
+        session.execute(Request.__table__.update().values(status="importing"))
+        session.commit()
+        return out
+
+    client.list_scans = list_then_steal
+    monkeypatch.setattr("nessus_report.integrations.watcher.ingest_file",
+                        lambda *a, **k: pytest.fail("must not ingest"))
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    assert watch_once(session, settings, client, poll=0) == []
+    assert not (tmp_path / "uploads" / f"{r.id}.nessus.part").exists()
+
+
+def test_list_scans_malformed():
+    c = make_client(lambda r: httpx.Response(200, json={"scans": [{"name": "no id"}]}))
+    with pytest.raises(NessusError):
+        c.list_scans()
+
+
+def test_context_manager_closes():
+    with make_client(lambda r: httpx.Response(200, json={"scans": None})) as c:
+        assert c.list_scans() == []
+    assert c._client.is_closed
+
+
+def test_download_5xx_leaves_no_partial(tmp_path):
+    def handler(req):
+        if req.method == "POST":
+            return httpx.Response(200, json={"token": "t", "file": 1})
+        if req.url.path.endswith("/status"):
+            return httpx.Response(200, json={"status": "ready"})
+        return httpx.Response(503)
+
+    dest = tmp_path / "1.nessus.part"
+    dest.write_bytes(b"stale")
+    with pytest.raises(NessusExportError):
+        make_client(handler).export_nessus(1, dest, poll=0, timeout=5)
+    assert not dest.exists()
