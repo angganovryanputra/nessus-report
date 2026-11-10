@@ -73,3 +73,15 @@ def test_complete_fail_and_requeue_stale(engine):
         assert ra.finished_at is not None
         assert (rb.status, rb.error) == ("failed", "boom")
         assert rc.status == "pending"
+
+
+def test_requeue_stale_caps_attempts(engine):
+    _seed(engine, 1)
+    with SessionLocal(bind=engine) as s:
+        r = s.query(Report).one()
+        r.status, r.attempts = "running", 3
+        s.commit()
+        assert q.requeue_stale(s) == 0
+        s.expire_all()
+        r = s.query(Report).one()
+        assert (r.status, r.error) == ("failed", "too many attempts")
