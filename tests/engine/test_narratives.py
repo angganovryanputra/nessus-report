@@ -60,7 +60,7 @@ def test_golden_texts():
         "666 findings (72%) were published more than one year ago. "
         "The median age of available but unapplied patches is 852 days.")
     assert cvss_text(s) == (
-        "Most findings fall within the 7.0–7.9 range (374 findings), "
+        "The largest share of findings falls within the 7.0–7.9 range (374 findings), "
         "and 133 findings score 9.0 or higher.")
     assert maturity_text(s) == "71 findings have an exploit rated Functional or High maturity."
     assert services_text(s) == "Nessus detected 13 open ports on this host."
@@ -74,3 +74,37 @@ def test_golden_packages_text():
     assert packages_text(s) == (
         "Updating the ten packages below resolves 344 of 926 findings (37%). "
         "Updating the Unbreakable Enterprise kernel alone resolves 104 findings covering 1,123 CVEs.")
+
+
+def test_no_priorities():
+    assert priorities_text(summ([F(1)])) == (
+        "No findings on this host have a Vulnerability Priority Rating (VPR).")
+
+
+def test_singular_grammar():
+    s = summ([F(1, 4, vpr=9.0, cvss3_base=9.5, exploit_available=True, exploit_maturity="High",
+                kev_date=date(2025, 1, 1), cves=["CVE-1"], age_of_vuln="730 days +",
+                patch_pub_date=date(2026, 11, 8), name="Oracle Linux 8 : polkit (ELSA-2022-0267)")])
+    assert indicators_text(s) == (
+        "Of 1 finding, 1 has a publicly available exploit and 1 is listed in the CISA Known "
+        "Exploited Vulnerabilities (KEV) catalog, indicating active exploitation in the wild. "
+        "Each indicator is counted independently.")
+    assert age_text(s) == (
+        "1 finding (100%) was published more than one year ago. "
+        "The median age of available but unapplied patches is 1 day.")
+    assert cvss_text(s) == (
+        "The largest share of findings falls within the 9.0–9.9 range (1 finding), "
+        "and 1 finding scores 9.0 or higher.")
+    assert maturity_text(s) == "1 finding has an exploit rated Functional or High maturity."
+    assert packages_text(s) == (
+        "Updating the one package below resolves 1 of 1 finding (100%). "
+        "Updating the polkit alone resolves 1 finding covering 1 CVE.")
+    assert priorities_text(s).endswith("One is listed in CISA KEV and should be remediated immediately.")
+
+
+def test_services_count_distinct_port_proto():
+    s = summ([])
+    s.services = [(80, "tcp", "www"), (80, "tcp", "http"), (53, "udp", "dns")]
+    assert services_text(s) == "Nessus detected 2 open ports on this host."
+    s.services = [(80, "tcp", "www")]
+    assert services_text(s) == "Nessus detected 1 open port on this host."
