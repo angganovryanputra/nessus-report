@@ -30,6 +30,9 @@ nessus-report = "nessus_report.cli:app"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"nessus_report.engine.render" = ["templates/*.j2", "templates/*.css", "templates/*/*.j2", "fonts/*.ttf", "fonts/OFL.txt"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]

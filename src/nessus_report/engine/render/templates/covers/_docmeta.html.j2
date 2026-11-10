@@ -1,0 +1,6 @@
+<dl class="cover-docmeta">
+  <dt>Date</dt><dd>{{ v.report_date }}</dd>
+  {% if ctx.doc_number %}<dt>Document No.</dt><dd>{{ ctx.doc_number }}</dd>{% endif %}
+  {% if ctx.assessor %}<dt>Assessor</dt><dd>{{ ctx.assessor }}</dd>{% endif %}
+  <dt>Classification</dt><dd>{{ ctx.classification }}</dd>
+</dl>

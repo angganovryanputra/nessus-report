@@ -1,0 +1,20 @@
+{% from "partials/_macros.html.j2" import logo %}
+{# Cover B — light tint of the client brand colour with the client logo (no dark block). #}
+<div class="cover cover-b">
+  <div class="band" style="background:{{ v.brand_tint }};border-right:3px solid {{ v.brand }}">
+    {{ logo(v.client_logo, ctx.client_name, "client") }}
+    <div class="client-name" style="color:{{ v.brand }}">{{ ctx.client_name }}</div>
+  </div>
+  <div class="body">
+    <div class="inner">
+      <div class="kicker">{{ v.title }}</div>
+      <div class="server">{{ v.server_name }}</div>
+      <div class="cover-ip" style="color:{{ v.brand }}">{{ ctx.host.ip }}</div>
+      <div class="fqdn mono">{{ v.fqdn }}</div>
+      <div class="rule"></div>
+      {% include "covers/_docmeta.html.j2" %}
+    </div>
+    {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
+    <div class="foot">{{ v.footer }}</div>
+  </div>
+</div>

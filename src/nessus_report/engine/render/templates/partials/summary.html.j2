@@ -1,0 +1,131 @@
+{% from "partials/_macros.html.j2" import run %}
+{# ===== Summary page 1: host card, totals, indicators, age, CVSS ===== #}
+<section class="major" id="summary">
+  <div class="run"><span>{{ ctx.consultant_name }} — {{ v.title }}</span><span>{{ ctx.client_name }}</span></div>
+
+  <div class="host">
+    <div class="ip mono">{{ ctx.host.ip }}</div>
+    <div>
+      <div class="nm">{{ v.server_name }}</div>
+      <div class="fq mono">{{ v.fqdn }}</div>
+    </div>
+    <div class="facts">
+      <b>{{ v.os }}</b><br>
+      Scanned {{ v.scan_text }}<br>
+      {{ v.credentialed }}
+    </div>
+  </div>
+  {% if ctx.out_of_initial_scope %}
+  <div class="note">This host was not part of the initial assessment scope.</div>
+  {% endif %}
+
+  <div class="tot">
+    {% for sev, label, n in v.severity_totals %}
+    <div><div class="n c{{ sev }}">{{ n | num }}</div><div class="l"><span class="sw bg{{ sev }}"></span>{{ label }}</div></div>
+    {% endfor %}
+    <div><div class="n" style="color:var(--mute)">{{ ctx.summary.unique_cves | num }}</div><div class="l">Unique CVEs</div></div>
+  </div>
+
+  <section class="sub">
+    <h3>Exploitability Indicators</h3>
+    <p class="cap">{{ v.captions.indicators }}</p>
+    <div class="ladder">
+      {% for r in v.ladder %}
+      <div class="lb">{{ r.label }}<small>{{ r.sub }}</small></div>
+      <div class="tr"><div class="fl" style="width:{{ r.pct }}%;background:{{ r.color }}"></div></div>
+      <div class="v{% if r.alert and r.value %} alert{% endif %}">{{ r.value | num }}</div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="sub two">
+    <div>
+      <h3>Vulnerability Age</h3>
+      <p class="cap">{{ v.captions.age }}</p>
+      <svg class="chart" viewBox="0 0 320 150" role="img" aria-label="Vulnerability age distribution">
+        <g font-size="9.5" fill="#5E6970">
+          <line x1="0" y1="118" x2="320" y2="118" stroke="#E2E7E6"/>
+          {% for b in v.age_bars %}
+          {% if b.h %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" fill="{{ b.color }}"/>
+          <text x="{{ b.cx }}" y="{{ b.y - 5 }}" text-anchor="middle" fill="#1E2328"{% if b.emphasis %} font-weight="700"{% endif %}>{{ b.value | num }}</text>{% endif %}
+          <text x="{{ b.cx }}" y="132" text-anchor="middle">{{ b.label }}</text>
+          {% endfor %}
+          <text x="0" y="147" font-size="9">Based on vulnerability publication date</text>
+        </g>
+      </svg>
+    </div>
+    <div>
+      <h3>CVSS v3 Score Distribution</h3>
+      <p class="cap">{{ v.captions.cvss }}</p>
+      {% if v.cvss_bars %}
+      <svg class="chart" viewBox="0 0 320 150" role="img" aria-label="CVSS v3 score histogram">
+        <g font-size="9.5" fill="#5E6970">
+          <line x1="0" y1="118" x2="320" y2="118" stroke="#E2E7E6"/>
+          {% for b in v.cvss_bars %}
+          {% if b.h %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" fill="{{ b.color }}"/>
+          <text x="{{ b.cx }}" y="{{ b.y - 5 }}" text-anchor="middle" fill="#1E2328"{% if b.emphasis %} font-weight="700"{% endif %}>{{ b.value | num }}</text>{% endif %}
+          <text x="{{ b.cx }}" y="132" text-anchor="middle">{{ b.label }}</text>
+          {% endfor %}
+          <text x="0" y="147" font-size="9">CVSS v3 base score per finding</text>
+        </g>
+      </svg>
+      {% endif %}
+    </div>
+  </section>
+</section>
+
+{# ===== Summary page 2: priorities, packages, services, maturity ===== #}
+<section class="major" id="priorities">
+  {{ run(ctx, v, "Remediation Priorities") }}
+
+  <section class="sub" style="margin-top:0">
+    <h3>Top Remediation Priorities</h3>
+    <p class="cap">{{ v.captions.priorities }}</p>
+    {% if v.priorities %}
+    <table class="t">
+      <thead><tr><th style="width:52%">Finding</th><th class="num">VPR</th><th class="num">EPSS</th><th class="num">CVSS</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for p in v.priorities %}
+      <tr><td>{{ p.name }}</td><td class="num"><b>{{ p.vpr }}</b></td><td class="num">{{ p.epss }}</td><td class="num">{{ p.cvss }}</td><td>{% if p.kev %}<span class="pill kev">CISA KEV</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+
+  <section class="sub">
+    <h3>Remediation by Package</h3>
+    <p class="cap">{{ v.captions.packages }}</p>
+    {% if v.packages %}
+    <table class="t">
+      <thead><tr><th style="width:32%">Package</th><th>Findings</th><th class="num">CVEs</th></tr></thead>
+      <tbody>
+      {% for p in v.packages %}
+      <tr><td>{{ p.title }}</td><td><span class="ibw"><span class="ib" style="width:{{ p.pct }}%"></span></span> <b>{{ p.findings | num }}</b></td><td class="num">{{ p.cves | num }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+
+  <section class="sub two">
+    <div>
+      <h3>Detected Services</h3>
+      <p class="cap">{{ v.captions.services }}</p>
+      <div class="ports">
+        {% for port, proto, svc in v.services %}<span><b>{{ port }}{% if proto != "tcp" %}/{{ proto }}{% endif %}</b>{{ svc }}</span>{% endfor %}
+        {% if v.services_more %}<span>+{{ v.services_more | num }} more</span>{% endif %}
+      </div>
+    </div>
+    <div>
+      <h3>Exploit Code Maturity</h3>
+      <p class="cap">{{ v.captions.maturity }}</p>
+      <div class="matbar">
+        {% for label, n, color in v.maturity if n %}<div style="flex:{{ n }};background:{{ color }}"></div>{% endfor %}
+      </div>
+      <div class="matlegend">
+        {% for label, n, color in v.maturity %}<span><i style="background:{{ color }}"></i>{{ label }} {{ n | num }}</span>{% endfor %}
+      </div>
+    </div>
+  </section>
+</section>
