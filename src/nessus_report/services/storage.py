@@ -1,0 +1,211 @@
+"""Local storage management: disk usage, file cleanup, deletion, janitor.
+
+Every deletion resolves the path and requires it to live under ``settings.data_dir``;
+DB-supplied paths outside it are logged and skipped. ``data_dir/assets`` is only
+touched by ``delete_client`` (that client's own logo/cover files).
+"""
+from __future__ import annotations
+
+import logging
+import shutil
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from nessus_report.config import Settings
+from nessus_report.db.models import Client, InventoryEntry, Report, Host, Request
+
+log = logging.getLogger(__name__)
+
+
+class HasRetestsError(Exception):
+    """The request still has retest requests referencing it."""
+
+
+class ClientHasRequestsError(Exception):
+    """The client still has requests."""
+
+
+@dataclass
+class DiskUsage:
+    total: int
+    used: int
+    free: int
+    data_dir_bytes: int
+
+
+def _safe(settings: Settings, p: str | Path | None) -> Path | None:
+    """Resolved path if it lies strictly inside data_dir, else None (logged)."""
+    if not p:
+        return None
+    try:
+        root = Path(settings.data_dir).resolve()
+        rp = Path(p).resolve()
+    except (OSError, RuntimeError):
+        log.warning("cannot resolve path %r; skipping", p)
+        return None
+    if rp == root or not rp.is_relative_to(root):
+        log.warning("refusing path outside data_dir: %s", p)
+        return None
+    return rp
+
+
+def _size(p: Path) -> int:
+    try:
+        if p.is_file():
+            return p.stat().st_size
+        if p.is_dir():
+            return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+    except OSError:
+        pass
+    return 0
+
+
+def _remove(p: Path) -> None:
+    try:
+        if p.is_dir():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            p.unlink(missing_ok=True)
+    except OSError:
+        log.warning("failed to remove %s", p, exc_info=True)
+
+
+def disk_usage(settings: Settings) -> DiskUsage:
+    d = Path(settings.data_dir)
+    probe = d
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    du = shutil.disk_usage(probe)
+    return DiskUsage(du.total, du.used, du.free, _size(d) if d.exists() else 0)
+
+
+def _request_paths(session: Session, settings: Settings, req: Request) -> list[Path]:
+    """Unique safe local file/dir paths belonging to a request."""
+    cands: list[Path | None] = [
+        _safe(settings, Path(settings.data_dir) / "output" / str(req.id)),
+        _safe(settings, Path(settings.data_dir) / "output" / f"{req.id}.zip"),
+        _safe(settings, req.zip_path),
+        _safe(settings, req.nessus_path),
+    ]
+    for (pdf,) in session.execute(
+        select(Report.pdf_path).join(Host, Report.host_id == Host.id)
+        .where(Host.request_id == req.id, Report.pdf_path.is_not(None))
+    ):
+        cands.append(_safe(settings, pdf))
+    out: list[Path] = []
+    for p in cands:
+        if p is not None and p not in out and p.exists():
+            out.append(p)
+    # drop paths nested in another listed path (avoid double counting)
+    return [p for p in out if not any(q != p and p.is_relative_to(q) for q in out)]
+
+
+def request_file_sizes(session: Session, settings: Settings) -> list[tuple[Request, int]]:
+    res = []
+    for req in session.scalars(select(Request)):
+        n = sum(_size(p) for p in _request_paths(session, settings, req))
+        if n > 0:
+            res.append((req, n))
+    res.sort(key=lambda t: t[1], reverse=True)
+    return res
+
+
+def delete_request_files(session: Session, settings: Settings, request_id: int) -> int:
+    """Remove a request's local files; keep DB rows and Host.data_gz. Returns bytes freed."""
+    req = session.get(Request, request_id)
+    if req is None:
+        raise LookupError(f"request {request_id} not found")
+    freed = 0
+    for p in _request_paths(session, settings, req):
+        freed += _size(p)
+        _remove(p)
+    req.zip_path = None
+    req.nessus_path = None
+    for rp in session.scalars(
+        select(Report).join(Host, Report.host_id == Host.id).where(Host.request_id == request_id)
+    ):
+        rp.pdf_path = None
+    req.status = "archived"
+    session.commit()
+    return freed
+
+
+def _children(session: Session, request_id: int) -> list[Request]:
+    return list(session.scalars(select(Request).where(Request.parent_id == request_id)))
+
+
+def delete_request(session: Session, settings: Settings, request_id: int, force: bool = False) -> None:
+    """Delete a request's files and rows. Retest children block it unless ``force``."""
+    req = session.get(Request, request_id)
+    if req is None:
+        raise LookupError(f"request {request_id} not found")
+    kids = _children(session, request_id)
+    if kids and not force:
+        raise HasRetestsError(f"request {request_id} has {len(kids)} retest(s)")
+    for kid in kids:
+        delete_request(session, settings, kid.id, force=True)
+    for p in _request_paths(session, settings, req):
+        _remove(p)
+    session.delete(req)
+    session.commit()
+
+
+def delete_client(session: Session, settings: Settings, client_id: int, force: bool = False) -> None:
+    client = session.get(Client, client_id)
+    if client is None:
+        raise LookupError(f"client {client_id} not found")
+    ids = list(session.scalars(select(Request.id).where(Request.client_id == client_id)))
+    if ids and not force:
+        raise ClientHasRequestsError(f"client {client_id} has {len(ids)} request(s)")
+    for rid in ids:
+        if session.get(Request, rid) is not None:  # may already be gone as a child
+            delete_request(session, settings, rid, force=True)
+    assets = Path(settings.data_dir) / "assets"
+    for rel in (client.logo_path, client.cover_image_path):
+        if not rel:
+            continue
+        p = Path(rel)
+        p = _safe(settings, p if p.is_absolute() else assets / p)
+        if p is None or not p.is_file():
+            continue
+        shared = session.scalar(
+            select(Client.id).where(
+                Client.id != client_id,
+                (Client.logo_path == rel) | (Client.cover_image_path == rel),
+            ).limit(1)
+        )
+        if shared is None:
+            _remove(p)
+    for e in session.scalars(select(InventoryEntry).where(InventoryEntry.client_id == client_id)):
+        session.delete(e)
+    session.delete(client)
+    session.commit()
+
+
+def janitor(session: Session, settings: Settings, now: datetime) -> None:
+    """Purge stale tmp entries; archive old generated requests when retention is on."""
+    cutoff = now.timestamp() - settings.tmp_ttl_days * 86400
+    tmp = Path(settings.data_dir) / "tmp"
+    if tmp.is_dir():
+        for entry in tmp.iterdir():
+            p = _safe(settings, entry)
+            if p is None:
+                continue
+            try:
+                if entry.lstat().st_mtime < cutoff:
+                    _remove(entry if entry.is_symlink() else p)
+            except OSError:
+                log.warning("janitor failed on %s", entry, exc_info=True)
+    if settings.retention_days > 0:
+        rcut = now.timestamp() - settings.retention_days * 86400
+        for req in session.scalars(select(Request).where(Request.status == "generated")):
+            z = _safe(settings, req.zip_path)
+            try:
+                if z is not None and z.is_file() and z.stat().st_mtime < rcut:
+                    delete_request_files(session, settings, req.id)
+            except OSError:
+                log.warning("janitor failed on request %s", req.id, exc_info=True)
