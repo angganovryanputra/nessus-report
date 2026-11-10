@@ -94,3 +94,38 @@ def test_bad_severity_fails(session, write_nessus):
     ingest_file(session, r.id, p, settings=_settings(True))
     session.refresh(r)
     assert r.status == "failed" and r.error and p.exists()
+
+
+def test_commit_failure_keeps_file(session, write_nessus, monkeypatch):
+    p = write_nessus(_hosts())
+    _, r = _req(session, p)
+    real = session.commit
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] == 2:  # the final import commit
+            raise RuntimeError("disk full")
+        return real()
+
+    monkeypatch.setattr(session, "commit", flaky)
+    ingest_file(session, r.id, p, settings=_settings(True))
+    monkeypatch.undo()
+    session.refresh(r)
+    assert p.exists() and r.status == "failed" and "disk full" in r.error
+    assert session.query(Host).count() == 0
+
+
+def test_unlink_failure_keeps_path(session, write_nessus, monkeypatch):
+    from pathlib import Path
+    p = write_nessus(_hosts())
+    _, r = _req(session, p)
+
+    def boom(self, missing_ok=False):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(Path, "unlink", boom)
+    res = ingest_file(session, r.id, p, settings=_settings(True))
+    monkeypatch.undo()
+    session.refresh(r)
+    assert res.hosts == 2 and r.status == "imported" and r.nessus_path == str(p) and p.exists()
