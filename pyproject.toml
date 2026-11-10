@@ -19,10 +19,11 @@ dependencies = [
   "itsdangerous",
   "python-multipart",
   "typer",
+  "pypdf",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio", "pypdf"]
+dev = ["pytest", "pytest-asyncio"]
 
 [project.scripts]
 nessus-report = "nessus_report.cli:app"

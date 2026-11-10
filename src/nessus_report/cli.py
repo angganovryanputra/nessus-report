@@ -87,8 +87,8 @@ async def _run(hosts, ctx_kw, out_dir: Path, names: dict[str, str], workers: int
             started.append(r)
         await asyncio.gather(*(worker(r) for r in renderers))
     finally:
-        for r in started:
-            await r.__aexit__(None, None, None)
+        await asyncio.gather(*(r.__aexit__(None, None, None) for r in started),
+                             return_exceptions=True)
     return failed
 
 
@@ -108,7 +108,8 @@ def generate(
     consultant_logo: Optional[Path] = typer.Option(None, "--consultant-logo"),
     hosts: Optional[str] = typer.Option(None, "--hosts", help="Comma-separated IPs to include"),
     names: Optional[Path] = typer.Option(None, "--names", help="CSV: ip,name"),
-    workers: int = typer.Option(2, "--workers", min=1),
+    classification: str = typer.Option("Confidential", "--classification"),
+    workers: int = typer.Option(4, "--workers", min=1),
 ) -> None:
     """Generate one PDF report per host."""
     cover = cover.upper()
@@ -122,7 +123,7 @@ def generate(
         client_name=client_name,
         client_logo=logo_data_uri(client_logo) if client_logo else None,
         brand_color=DEFAULT_BRAND, cover_image=None, cover=cover, doc_number=None,
-        assessor=None, classification="Confidential")
+        assessor=None, classification=classification)
     try:
         selected = [h for h in iter_hosts(file) if wanted is None or h.ip in wanted]
     except NessusParseError as e:
