@@ -75,6 +75,21 @@ def csrf_token(request: Request) -> str:
     return token
 
 
+DEFAULT_MAX_FIELDS = 1000
+
+
+def form_max_fields(request: Request) -> int:
+    """Field cap for parsing this request's form.
+
+    Starlette's default is 1000. Routes whose forms grow with data (the host review table)
+    register a sizing callable as ``app.state.form_max_fields``. It only matters for routes
+    that declare no ``Form`` parameters; for routes that do, FastAPI parses the body itself
+    with the default cap before any dependency runs.
+    """
+    fn = getattr(request.app.state, "form_max_fields", None)
+    return fn(request) if fn is not None else DEFAULT_MAX_FIELDS
+
+
 async def csrf_protect(request: Request) -> None:
     """App-wide dependency: every unsafe request must echo the session's CSRF token."""
     if request.method in ("GET", "HEAD", "OPTIONS"):
@@ -84,7 +99,8 @@ async def csrf_protect(request: Request) -> None:
     if sent is None:
         ctype = request.headers.get("content-type", "")
         if ctype.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
-            sent = (await request.form()).get(CSRF_FIELD)  # cached; handlers reuse it
+            form = await request.form(max_fields=form_max_fields(request))
+            sent = form.get(CSRF_FIELD)  # cached; handlers reuse it
     if not expected or not isinstance(sent, str) or not secrets.compare_digest(sent.encode(), expected.encode()):
         raise HTTPException(status_code=403, detail="Your session expired. Reload the page and try again.")
 

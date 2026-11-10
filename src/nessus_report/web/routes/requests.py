@@ -24,11 +24,11 @@ from nessus_report.integrations.nessus import NessusClient, NessusError
 from nessus_report.services.clients import COVERS
 from nessus_report.services.generate import enqueue_request, missing_in_retest, zip_request
 from nessus_report.services.ingest import ingest_file
-from nessus_report.services.inventory import parse_bulk_names, upsert_names
+from nessus_report.services.inventory import parse_bulk_names, set_client_names, upsert_names
 from nessus_report.services.storage import (
     HasRetestsError, RequestBusyError, delete_request, delete_request_files, disk_usage,
 )
-from nessus_report.web.auth import flash, get_session, require_user
+from nessus_report.web.auth import DEFAULT_MAX_FIELDS, flash, get_session, require_user
 from nessus_report.web.templating import render
 
 log = logging.getLogger(__name__)
@@ -143,14 +143,24 @@ async def _sniff(upload: UploadFile) -> None:
         raise FormError("This file is not a Nessus export. Export the scan as .nessus and try again.")
 
 
-def _copy(src: BinaryIO, dest: Path, cap: int) -> None:
-    """Stream ``src`` to ``dest`` in 1 MB chunks (``.part`` first, then rename)."""
+class UploadCancelled(Exception):
+    """The request handling the upload was cancelled; the copy thread stops."""
+
+
+def _copy(src: BinaryIO, dest: Path, cap: int, cancel: threading.Event | None = None) -> None:
+    """Stream ``src`` to ``dest`` in 1 MB chunks (``.part`` first, then rename).
+
+    ``cancel`` is checked per chunk: a cancelled ``await to_thread`` does not stop the thread,
+    so the caller sets it to make the copy give up and remove the ``.part`` file.
+    """
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     written = 0
     try:
         with part.open("wb") as out:
             while chunk := src.read(CHUNK):
+                if cancel is not None and cancel.is_set():
+                    raise UploadCancelled()
                 written += len(chunk)
                 if written > cap:
                     raise FormError("The file is larger than the upload limit.")
@@ -179,13 +189,23 @@ async def _store_upload(request: Request, session: Session, req: Req, upload: Up
     """Save the upload for ``req`` (already claimed as ``importing``) and queue the import."""
     settings = _settings(request)
     dest = Path(settings.data_dir) / "uploads" / f"{req.id}.nessus"
+    cancel = threading.Event()
     try:
-        await asyncio.to_thread(_copy, upload.file, dest, settings.max_upload_mb * CHUNK)
-    except (FormError, OSError) as e:
-        req.status, req.error = "failed", (str(e) if isinstance(e, FormError)
-                                           else "The upload could not be saved.")
+        await asyncio.to_thread(_copy, upload.file, dest, settings.max_upload_mb * CHUNK, cancel)
+    except BaseException as e:
+        cancel.set()  # stop the copy thread if it is still running; it removes the .part
+        if isinstance(e, FormError):
+            message = str(e)
+        elif isinstance(e, Exception):
+            message = "The upload could not be saved."
+        else:
+            message = "The upload was interrupted. Upload the file again."
+        session.rollback()
+        session.execute(update(Req).where(Req.id == req.id).values(status="failed", error=message))
         session.commit()
-        return
+        if isinstance(e, Exception):
+            return
+        raise  # cancellation and other BaseExceptions keep propagating
     req.nessus_path = str(dest)
     req.source_filename = filename
     req.error = None
@@ -418,27 +438,52 @@ def request_status(request_id: int, _: User = Depends(require_user),
             **report_counts(session, req.id)}
 
 
+_HOSTS_FORM = re.compile(r"/requests/(\d+)/hosts")
+
+
+def form_max_fields(request: Request) -> int:
+    """Field cap for form parsing: the host table grows with the scan (``app.state`` hook)."""
+    m = _HOSTS_FORM.fullmatch(request.url.path)
+    if m is None or request.method != "POST":
+        return DEFAULT_MAX_FIELDS
+    with request.app.state.session_factory() as session:
+        n = session.scalar(select(func.count()).select_from(Host).where(
+            Host.request_id == int(m.group(1)))) or 0
+    return n * 4 + 100  # host_id, server_name, selected per host, plus buttons and token
+
+
 @router.post("/requests/{request_id}/hosts")
-def save_hosts(request: Request, request_id: int, host_id: list[str] = Form([]),
-               server_name: list[str] = Form([]), selected: list[str] = Form([]),
-               action: str = Form("save"), regenerate: str = Form(""),
-               _: User = Depends(require_user), session: Session = Depends(get_session)):
+async def save_hosts(request: Request, request_id: int, _: User = Depends(require_user),
+                     session: Session = Depends(get_session)):
+    # No Form(...) parameters on purpose: FastAPI would parse the body itself with
+    # Starlette's 1000-field default. csrf_protect parses it with form_max_fields instead,
+    # and this call returns that cached form.
+    form = await request.form(max_fields=form_max_fields(request))
+    host_id, server_name = form.getlist("host_id"), form.getlist("server_name")
+    selected = form.getlist("selected")
+    action, regenerate = form.get("action", "save"), form.get("regenerate", "")
     req = _get(session, request_id)
-    ids = [_int(x) for x in host_id]
-    if len(ids) != len(server_name) or None in ids:
+    ids = [_int(x) if isinstance(x, str) else None for x in host_id]
+    if (len(ids) != len(server_name) or None in ids
+            or not all(isinstance(x, str) for x in [*server_name, *selected, action, regenerate])):
         return _detail(request, session, req, 400,
                        error="The host table could not be read. Reload the page and try again.")
     hosts = {h.id: h for h in session.scalars(
         select(Host).where(Host.request_id == req.id, Host.id.in_(ids)))}
     chosen = {_int(x) for x in selected}
-    names: dict[str, str] = {}
+    typed: dict[str, str] = {}
     for hid, name in zip(ids, server_name):
         host = hosts.get(hid)
         if host is None:
             continue
-        names[host.ip] = name.strip()[:200]
         host.selected = hid in chosen
-    upsert_names(session, req.id, names)
+        name = name.strip()[:200]
+        if name == (host.server_name or ""):
+            continue  # unchanged (incl. FQDN fallbacks): leave the inventory alone
+        host.server_name = name or None  # a blank cell clears this host only
+        if name:
+            typed[host.ip] = name
+    set_client_names(session, req.client_id, typed)  # only names the user typed
     session.commit()
 
     target = _int(regenerate)
@@ -454,6 +499,10 @@ def save_hosts(request: Request, request_id: int, host_id: list[str] = Form([]),
         n = enqueue_request(session, req.id, [target])
         flash(request, "The report for this host is being generated again." if n else
               "This host was not regenerated. Select it and make sure it passed validation.")
+    elif req.status == "generating":
+        flash(request, "Reports are already being generated. Wait until they finish, "
+                       "or regenerate single hosts.")
+        return _back(req.id)
     else:
         n = enqueue_request(session, req.id)
         flash(request, f"Generating {n} report{'s' if n != 1 else ''}." if n else

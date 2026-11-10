@@ -467,3 +467,134 @@ def test_status_json(admin, app, imported):
     assert st == {"status": "imported", "label": "Ready for review", "error": None,
                   "busy": False, "total": 0, "pending": 0, "running": 0, "done": 0, "failed": 0}
     assert admin.get("/requests/999/status").status_code == 404
+
+
+# --- fix round 1 ------------------------------------------------------------------
+
+def _inventory(app, cid) -> dict:
+    with _db(app) as s:
+        return {e.ip: e.server_name for e in s.scalars(
+            select(InventoryEntry).where(InventoryEntry.client_id == cid))}
+
+
+def test_stale_blank_row_does_not_delete_newer_inventory(admin, app, imported):
+    rid, cid = imported  # host 10.0.0.1 has no inventory name: FQDN fallback only
+    with _db(app) as s:
+        h = s.scalar(select(Host).where(Host.request_id == rid, Host.ip == "10.0.0.1"))
+        h.server_name = None  # stale old request: blank cell
+        s.add(InventoryEntry(client_id=cid, ip="10.0.0.1", server_name="NEWER"))
+        s.commit()
+    data = _host_form(admin, rid, {}, {"10.0.0.1"}, action="save")
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    assert _inventory(app, cid)["10.0.0.1"] == "NEWER"
+
+
+def test_unchanged_old_names_do_not_overwrite_newer_inventory(admin, app, imported):
+    rid, cid = imported
+    with _db(app) as s:
+        h = s.scalar(select(Host).where(Host.request_id == rid, Host.ip == "10.0.0.1"))
+        h.server_name = "OLD"
+        s.add(InventoryEntry(client_id=cid, ip="10.0.0.1", server_name="NEWER"))
+        s.commit()
+    data = _host_form(admin, rid, {}, {"10.0.0.1"}, action="save")  # submits "OLD" unchanged
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    assert _inventory(app, cid)["10.0.0.1"] == "NEWER"
+
+
+def test_fqdn_prefill_saved_unchanged_creates_no_inventory(admin, app, imported):
+    rid, cid = imported
+    assert {h.server_name for h in _hosts_of(app, rid)} == {"h1.example.com", "h2.example.com"}
+    data = _host_form(admin, rid, {}, {"10.0.0.1", "10.0.0.2"}, action="save")
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    assert _inventory(app, cid) == {}
+
+
+def test_blank_cell_clears_host_name_only(admin, app, imported):
+    rid, cid = imported
+    with _db(app) as s:
+        s.add(InventoryEntry(client_id=cid, ip="10.0.0.2", server_name="KEEP"))
+        s.commit()
+    data = _host_form(admin, rid, {"10.0.0.2": ""}, {"10.0.0.2"}, action="save")
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    hosts = {h.ip: h.server_name for h in _hosts_of(app, rid)}
+    assert hosts["10.0.0.2"] is None
+    assert _inventory(app, cid) == {"10.0.0.2": "KEEP"}
+
+
+def test_400_hosts_save(admin, app, write_nessus):
+    cid = _make_client(app)
+    content = write_nessus(_hosts(*range(1, 201)) + [
+        {**h, "name": h["name"].replace("10.0.0.", "10.0.1."),
+         "props": {**h["props"], "host-ip": h["props"]["host-ip"].replace("10.0.0.", "10.0.1.")}}
+        for h in _hosts(*range(1, 201))]).read_bytes()
+    rid = _rid(_create(admin, cid, content))
+    hosts = _hosts_of(app, rid)
+    assert len(hosts) == 400
+    names = {h.ip: f"SRV-{i}" for i, h in enumerate(hosts)}
+    data = _host_form(admin, rid, names, {h.ip for h in hosts}, action="save")
+    r = admin.post(f"/requests/{rid}/hosts", data=data)
+    assert r.status_code == 303, r.text[:300]
+    assert {h.ip: h.server_name for h in _hosts_of(app, rid)} == names
+    assert len(_inventory(app, cid)) == 400
+
+
+def test_host_form_field_limit_is_sized(admin, app, imported):
+    rid, _ = imported
+    data = _host_form(admin, rid, {}, set(), action="save")
+    data["junk"] = [str(i) for i in range(2 * 4 + 200)]
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 400
+
+
+def test_generate_refused_while_generating(admin, app, imported):
+    rid, _ = imported
+    with _db(app) as s:
+        s.get(Request, rid).status = "generating"
+        s.commit()
+    data = _host_form(admin, rid, {}, {"10.0.0.1", "10.0.0.2"}, action="generate")
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    with _db(app) as s:
+        assert s.scalar(select(Report.id)) is None
+    assert "already being generated" in admin.get(f"/requests/{rid}").text
+    h = _hosts_of(app, rid)[0]
+    data = _host_form(admin, rid, {}, {"10.0.0.1", "10.0.0.2"}, regenerate=str(h.id))
+    assert admin.post(f"/requests/{rid}/hosts", data=data).status_code == 303
+    with _db(app) as s:
+        assert [r.host_id for r in s.scalars(select(Report))] == [h.id]
+
+
+def test_cancelled_upload_marks_failed_and_cleans_part(app, admin, settings, monkeypatch):
+    import io
+    import threading
+    from types import SimpleNamespace
+    from fastapi import BackgroundTasks
+    from nessus_report.web.routes import requests as routes
+
+    dest = settings.data_dir / "uploads" / "x.nessus"
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(routes.UploadCancelled):
+        routes._copy(io.BytesIO(b"<?xml" + b"x" * 3 * 1024 * 1024), dest, 10 * 1024 * 1024, cancel)
+    assert not dest.exists() and not dest.with_name("x.nessus.part").exists()
+
+    cid = _make_client(app)
+    with _db(app) as s:
+        from datetime import date
+        req = Request(client_id=cid, kind="new", ticket_no="T", requester="a", assessor="b",
+                      report_date=date(2026, 1, 1), status="importing")
+        s.add(req)
+        s.commit()
+
+        async def boom(*a, **k):
+            raise asyncio.CancelledError()
+        monkeypatch.setattr(routes.asyncio, "to_thread", boom)
+        upload = SimpleNamespace(file=io.BytesIO(b"<?xml"))
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(routes._store_upload(SimpleNamespace(app=app), s, req, upload, "a.nessus",
+                                             BackgroundTasks()))
+    with _db(app) as s:
+        got = s.get(Request, req.id)
+        assert got.status == "failed" and got.error
+
+
+def test_tmp_dir_created_at_startup(admin, settings):
+    assert (settings.data_dir / "tmp").is_dir()
