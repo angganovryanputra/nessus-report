@@ -1,0 +1,93 @@
+import os
+from pathlib import Path
+
+import pytest
+from pypdf import PdfReader
+from typer.testing import CliRunner
+
+from nessus_report import cli
+from nessus_report.cli import app
+
+runner = CliRunner()
+
+
+def _host(ip):
+    return {"name": ip, "props": {"host-ip": ip, "operating-system": "Oracle Linux 8.4",
+                                   "HOST_START": "Mon Nov  9 13:56:00 2026"},
+            "items": [{"plugin_id": 1, "plugin_name": "Oracle Linux 8 : polkit (ELSA-1)",
+                       "family": "Oracle Linux Local Security Checks", "severity": 3,
+                       "solution": "Update polkit."}]}
+
+
+def _text(p: Path, page=0) -> str:
+    return PdfReader(str(p)).pages[page].extract_text()
+
+
+def test_generate_two_hosts(write_nessus, tmp_path):
+    f = write_nessus([_host("10.0.0.1"), _host("10.0.0.2")])
+    out = tmp_path / "out"
+    res = runner.invoke(app, ["generate", str(f), "--out", str(out), "--client-name", "ACME"])
+    assert res.exit_code == 0, res.output
+    pdfs = sorted(out.glob("*.pdf"))
+    assert len(pdfs) == 2
+    for p in pdfs:
+        assert p.read_bytes().startswith(b"%PDF")
+        t = _text(p)
+        assert p.stem in t and "Vulnerability Assessment Report" in t
+    assert res.output.count("OK ") == 2
+
+
+def test_names_csv_and_hosts_filter(write_nessus, tmp_path):
+    f = write_nessus([_host("10.0.0.1"), _host("10.0.0.2")])
+    names = tmp_path / "n.csv"
+    names.write_text("ip,name\n10.0.0.2,web 01\n", encoding="utf-8")
+    out = tmp_path / "out"
+    res = runner.invoke(app, ["generate", str(f), "--out", str(out), "--hosts", "10.0.0.2",
+                              "--names", str(names)])
+    assert res.exit_code == 0, res.output
+    assert [p.name for p in out.glob("*.pdf")] == ["10.0.0.2_web-01.pdf"]
+
+
+def test_failed_validation_no_pdf_exit_1(write_nessus, tmp_path, monkeypatch):
+    from nessus_report.engine.validate import ValidationResult
+    monkeypatch.setattr(cli, "reconcile", lambda h, s: ValidationResult(False, ["boom"]))
+    f = write_nessus([_host("10.0.0.1")])
+    out = tmp_path / "out"
+    res = runner.invoke(app, ["generate", str(f), "--out", str(out)])
+    assert res.exit_code == 1
+    assert "FAIL 10.0.0.1" in res.output and "boom" in res.output
+    assert not list(out.glob("*.pdf"))
+
+
+def test_parse_error_exit_2(tmp_path):
+    bad = tmp_path / "bad.nessus"
+    bad.write_text('<NessusClientData_v2><Report name="t"><ReportHost name="1.1.1.1">'
+                   '<ReportItem port="0" svc_name="g" protocol="tcp" severity="x" pluginID="1" '
+                   'pluginName="n" pluginFamily="f"/></ReportHost></Report></NessusClientData_v2>')
+    res = runner.invoke(app, ["generate", str(bad), "--out", str(tmp_path / "o")])
+    assert res.exit_code == 2
+    assert "Traceback" not in res.output
+
+
+def test_logo_to_data_uri(tmp_path):
+    png = tmp_path / "l.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\nxx")
+    uri = cli.logo_data_uri(png)
+    assert uri.startswith("data:image/png;base64,")
+    bad = tmp_path / "l.svg"
+    bad.write_text("<svg/>")
+    with pytest.raises(Exception):
+        cli.logo_data_uri(bad)
+
+
+GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
+
+
+@pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
+def test_golden_host(tmp_path):
+    res = runner.invoke(app, ["generate", GOLDEN, "--out", str(tmp_path), "--hosts", "10.0.10.30"])
+    assert res.exit_code == 0, res.output
+    (pdf,) = tmp_path.glob("10.0.10.30*.pdf")
+    text = "\n".join(p.extract_text() for p in PdfReader(str(pdf)).pages)
+    for needle in ("Exploitability Indicators", "926", "1,123"):
+        assert needle in text
