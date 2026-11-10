@@ -12,7 +12,7 @@ dependencies = [
   "jinja2",
   "sqlalchemy>=2",
   "pydantic-settings",
-  "playwright",
+  "playwright==1.64.1",  # keep in sync with the Dockerfile base image tag
   "defusedxml",
   "httpx",
   "argon2-cffi",
