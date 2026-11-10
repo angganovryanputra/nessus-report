@@ -1,0 +1,199 @@
+import json
+from datetime import date, datetime, timezone
+
+import httpx
+import pytest
+
+from nessus_report.config import Settings
+from nessus_report.db.models import Client, Request
+from nessus_report.db.session import SessionLocal, init_db, make_engine
+from nessus_report.integrations.nessus import (
+    NessusClient,
+    NessusError,
+    NessusExportError,
+)
+from nessus_report.integrations.watcher import watch_once
+
+KEY_HDR = "accessKey=AK; secretKey=SK"
+
+
+def make_client(handler):
+    return NessusClient("https://nessus:8834", "AK", "SK", transport=httpx.MockTransport(handler))
+
+
+def test_list_scans_and_header():
+    seen = {}
+
+    def handler(req):
+        seen["h"] = req.headers["X-ApiKeys"]
+        return httpx.Response(200, json={"scans": [
+            {"id": 117, "name": "CLIENT", "status": "completed", "folder_id": 3,
+             "last_modification_date": 1794279373}]})
+
+    scans = make_client(handler).list_scans()
+    assert seen["h"] == KEY_HDR
+    assert scans[0].id == 117 and scans[0].status == "completed" and scans[0].folder_id == 3
+    assert scans[0].last_modified == datetime.fromtimestamp(1794279373, tz=timezone.utc)
+    assert scans[0].last_modified.tzinfo is not None
+
+
+def test_list_scans_null():
+    assert make_client(lambda r: httpx.Response(200, json={"scans": None})).list_scans() == []
+
+
+def test_http_error_hides_keys():
+    c = make_client(lambda r: httpx.Response(401, json={"error": "no"}))
+    with pytest.raises(NessusError) as e:
+        c.list_scans()
+    assert "AK" not in str(e.value) and "SK" not in str(e.value)
+
+
+def _export_handler(statuses, body=b"<xml/>" * 1000):
+    it = iter(statuses)
+    calls = []
+
+    def handler(req):
+        calls.append((req.method, req.url.path))
+        if req.method == "POST":
+            assert json.loads(req.content) == {"format": "nessus"}
+            return httpx.Response(200, json={"token": "t", "file": 55})
+        if req.url.path.endswith("/status"):
+            return httpx.Response(200, json={"status": next(it)})
+        if req.url.path.endswith("/download"):
+            return httpx.Response(200, content=body)
+        return httpx.Response(404)
+
+    return handler, calls, body
+
+
+def test_export_polls_then_downloads(tmp_path):
+    handler, calls, body = _export_handler(["loading", "loading", "ready"])
+    dest = tmp_path / "7.nessus.part"
+    out = make_client(handler).export_nessus(9, dest, poll=0, timeout=10)
+    assert out == dest and dest.read_bytes() == body
+    assert sum(1 for m, p in calls if p.endswith("/status")) == 3
+
+
+def test_export_error_status(tmp_path):
+    handler, _, _ = _export_handler(["loading", "error"])
+    with pytest.raises(NessusExportError):
+        make_client(handler).export_nessus(9, tmp_path / "x", poll=0, timeout=10)
+
+
+def test_export_timeout(tmp_path):
+    handler, _, _ = _export_handler(["loading"] * 1000)
+    with pytest.raises(NessusExportError, match="timed out"):
+        make_client(handler).export_nessus(9, tmp_path / "x", poll=0, timeout=0)
+
+
+def test_export_missing_file_error(tmp_path):
+    def handler(req):
+        if req.method == "POST":
+            return httpx.Response(200, json={"token": "t", "file": 1})
+        return httpx.Response(200, json={"error": "The requested file was not found."})
+
+    with pytest.raises(NessusExportError):
+        make_client(handler).export_nessus(9, tmp_path / "x", poll=0, timeout=10)
+
+
+# ---- watcher ----
+
+@pytest.fixture
+def session(tmp_path):
+    engine = make_engine(tmp_path / "t.db")
+    init_db(engine)
+    with SessionLocal(bind=engine) as s:
+        yield s
+    engine.dispose()
+
+
+def _req(session, client_id, scan_id, status="waiting_scan"):
+    r = Request(client_id=client_id, kind="new", ticket_no="T", requester="a", assessor="b",
+                report_date=date(2026, 1, 1), status=status, nessus_scan_id=scan_id)
+    session.add(r)
+    session.commit()
+    return r
+
+
+def _setup(session):
+    c = Client(name="Acme")
+    session.add(c)
+    session.flush()
+    return c
+
+
+def _watch_client(scans, fail_scan=None):
+    def handler(req):
+        p = req.url.path
+        if p == "/scans":
+            return httpx.Response(200, json={"scans": scans})
+        if req.method == "POST":
+            sid = p.split("/")[2]
+            if sid == str(fail_scan):
+                return httpx.Response(200, json={"token": "t", "file": 1})
+            return httpx.Response(200, json={"token": "t", "file": 1})
+        if p.endswith("/status"):
+            if p.split("/")[2] == str(fail_scan):
+                return httpx.Response(200, json={"status": "error"})
+            return httpx.Response(200, json={"status": "ready"})
+        if p.endswith("/download"):
+            return httpx.Response(200, content=b"NESSUS")
+        return httpx.Response(404)
+
+    return make_client(handler)
+
+
+def test_watch_once_ingests_only_completed(session, tmp_path, monkeypatch):
+    c = _setup(session)
+    done = _req(session, c.id, 1)
+    running = _req(session, c.id, 2)
+    nolink = _req(session, c.id, None)
+    scans = [
+        {"id": 1, "name": "a", "status": "completed", "folder_id": 3, "last_modification_date": 1},
+        {"id": 2, "name": "b", "status": "running", "folder_id": 3, "last_modification_date": 1},
+    ]
+    calls = []
+
+    def fake_ingest(s, rid, path, settings=None):
+        calls.append((rid, path))
+
+    monkeypatch.setattr("nessus_report.integrations.watcher.ingest_file", fake_ingest)
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    ids = watch_once(session, settings, _watch_client(scans), poll=0, timeout=5)
+    assert ids == [done.id]
+    final = tmp_path / "uploads" / f"{done.id}.nessus"
+    assert calls == [(done.id, final)]
+    assert final.read_bytes() == b"NESSUS"
+    assert not (tmp_path / "uploads" / f"{done.id}.nessus.part").exists()
+    session.refresh(done)
+    assert done.nessus_path == str(final)
+    session.refresh(running)
+    assert running.status == "waiting_scan"
+    assert nolink.status == "waiting_scan"
+
+
+def test_watch_once_failure_isolated(session, tmp_path, monkeypatch):
+    c = _setup(session)
+    bad = _req(session, c.id, 1)
+    good = _req(session, c.id, 2)
+    scans = [
+        {"id": 1, "name": "a", "status": "completed", "folder_id": 3, "last_modification_date": 1},
+        {"id": 2, "name": "b", "status": "completed", "folder_id": 3, "last_modification_date": 1},
+    ]
+    monkeypatch.setattr("nessus_report.integrations.watcher.ingest_file", lambda *a, **k: None)
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    ids = watch_once(session, settings, _watch_client(scans, fail_scan=1), poll=0, timeout=5)
+    assert ids == [good.id]
+    session.refresh(bad)
+    assert bad.status == "failed" and bad.error
+    assert not (tmp_path / "uploads" / f"{bad.id}.nessus.part").exists()
+
+
+def test_watch_once_list_failure_does_not_raise(session, tmp_path):
+    c = _setup(session)
+    r = _req(session, c.id, 1)
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    ids = watch_once(session, settings, make_client(lambda q: httpx.Response(500)), poll=0)
+    assert ids == []
+    session.refresh(r)
+    assert r.status == "waiting_scan"

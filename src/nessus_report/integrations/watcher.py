@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from nessus_report.config import Settings
+from nessus_report.db.models import Request
+from nessus_report.integrations.nessus import NessusClient, NessusError
+from nessus_report.services.ingest import ingest_file
+
+log = logging.getLogger(__name__)
+
+
+def _fail(session: Session, request_id: int, message: str) -> None:
+    session.rollback()
+    request = session.get(Request, request_id)
+    if request is not None:
+        request.status = "failed"
+        request.error = message
+        session.commit()
+
+
+def watch_once(
+    session: Session,
+    settings: Settings,
+    client: NessusClient,
+    poll: float = 5.0,
+    timeout: float = 1800,
+) -> list[int]:
+    """Import every waiting request whose linked scan is completed.
+
+    Synchronous; callers run it in a thread. Returns the ids that were handed to ingest.
+    """
+    waiting = list(session.scalars(
+        select(Request.id).where(
+            Request.status == "waiting_scan", Request.nessus_scan_id.is_not(None)
+        )
+    ))
+    if not waiting:
+        return []
+    try:
+        status_by_id = {s.id: s.status for s in client.list_scans()}
+    except NessusError as e:
+        log.warning("Nessus scan listing failed: %s", e)
+        return []
+    uploads = settings.data_dir / "uploads"
+    ingested: list[int] = []
+    for rid in waiting:
+        try:
+            request = session.get(Request, rid)
+            if status_by_id.get(request.nessus_scan_id) != "completed":
+                continue
+            uploads.mkdir(parents=True, exist_ok=True)
+            final = uploads / f"{rid}.nessus"
+            part = uploads / f"{rid}.nessus.part"
+            try:
+                client.export_nessus(request.nessus_scan_id, part, poll=poll, timeout=timeout)
+                part.replace(final)
+            except BaseException:
+                part.unlink(missing_ok=True)
+                raise
+            request.nessus_path = str(final)
+            session.commit()
+            ingest_file(session, rid, final, settings=settings)
+            ingested.append(rid)
+        except NessusError as e:
+            _fail(session, rid, f"Nessus export failed: {e}")
+        except Exception as e:  # noqa: BLE001 - one request must not stop the others
+            _fail(session, rid, f"Nessus import failed: {type(e).__name__}: {e}")
+    return ingested
