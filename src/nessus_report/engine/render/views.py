@@ -121,6 +121,8 @@ class DetailBlock:
     advisories_more: int = 0
     output: str = ""
     output_more: int = 0
+    status_label: str = ""  # retest only: "Still Open", "Partially Fixed (x/y)", "New – …"
+    status_cls: str = ""
 
     @property
     def severity_label(self) -> str:

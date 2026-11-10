@@ -10,8 +10,8 @@
 <body>
 {% include "covers/" ~ (ctx.cover | lower) ~ ".html.j2" %}
 {% if ctx.retest is not none %}
-{# Retest pages (Task 11): comparison + status table slot in before the summary. #}
-{% include "partials/retest.html.j2" ignore missing %}
+{# Retest pages: comparison + status table come before the summary of the retest scan. #}
+{% include "partials/retest.html.j2" %}
 {% endif %}
 {% include "partials/summary.html.j2" %}
 {% include "partials/overview.html.j2" %}

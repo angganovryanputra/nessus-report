@@ -203,3 +203,23 @@ pre.out { font-family: 'IBM Plex Mono', monospace; font-size: 8.8px; line-height
 .apxb h4 small { color: var(--mute); font-weight: 400; }
 .apxb .adv { columns: 2; }
 .apxb .adv .meta { color: var(--mute); }
+
+/* ---------- retest ---------- */
+.remed { border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 3px;
+         padding: 12px 14px 2px; margin-top: 16px; background: var(--wash); }
+.remed .pct { font-size: 17px; font-weight: 700; font-stretch: 95%; margin-bottom: 6px; }
+table.cmp .sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 6px; }
+table.cmp tr.agg td { color: var(--mute); }
+.stack { display: grid; grid-template-columns: 54px minmax(0, 1fr) 24px; row-gap: 7px; column-gap: 10px;
+         align-items: center; font-size: 10.5px; }
+.stack .tr { height: 20px; background: var(--wash); border-radius: 2px; }
+.stack .fl { display: flex; height: 100%; border-radius: 2px; overflow: hidden; }
+.stack .fl span { display: flex; align-items: center; justify-content: center; font-size: 9px;
+                  font-weight: 700; overflow: hidden; white-space: nowrap; min-width: 0; }
+.stack .v { font-size: 15px; font-weight: 800; font-stretch: 85%; text-align: right;
+            font-variant-numeric: tabular-nums; }
+.st-fixed { background: #E3F2E8; color: #1D7A3E; }
+.st-partial { background: #FFF6D6; color: #7A5B00; }
+.st-open { background: #FBE4E5; color: #9A1C22; }
+.st-new { background: #E6EEFA; color: #2A5DA8; }
+.fb .tags { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; }

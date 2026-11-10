@@ -219,3 +219,80 @@ def test_golden_render():
         assert h in html
     assert "926" in html and "3,973" in html
     assert not re.search(r"""(src\s*=|url\()\s*["']?\s*https?://""", html, re.I)
+
+
+# ---------------------------------------------------------------- retest
+
+def make_retest_ctx(write_nessus, **over):
+    """Initial = the ITEMS host; retest drops polkit and kernel ELSA-2022-9709, adds two new."""
+    from dataclasses import replace
+
+    from nessus_report.engine.models import Finding
+    from nessus_report.engine.retest import compare
+
+    initial = make_ctx(write_nessus).host
+    kept = [f for f in initial.findings if f.plugin_id not in (157122, 200002)]
+    new_after = Finding(plugin_id=400001, plugin_name="Oracle Linux 8 : openssl (ELSA-2026-5555)",
+                        family="Oracle Linux Local Security Checks", severity=4, port=0,
+                        protocol="tcp", svc_name="general", vpr=9.0,
+                        vuln_pub_date=date(2026, 8, 1), solution="Update openssl.")
+    new_older = Finding(plugin_id=400002, plugin_name="Apache HTTP Server Old Issue",
+                        family="Web Servers", severity=3, port=80, protocol="tcp",
+                        svc_name="www", vpr=7.0, vuln_pub_date=date(2019, 1, 1))
+    retest_host = replace(initial, findings=kept + [new_after, new_older])
+    result = compare(initial, retest_host, date(2026, 5, 4))
+    kw = dict(host=retest_host, summary=build_summary(retest_host), retest=result)
+    kw.update(over)
+    return make_ctx(write_nessus, **kw)
+
+
+@pytest.mark.parametrize("cover", ["A", "B", "C"])
+def test_retest_title_on_cover_and_header(write_nessus, cover):
+    html = render_report_html(make_retest_ctx(write_nessus, cover=cover))
+    assert html.count("Vulnerability Assessment Report (Retest)") >= 3  # <title>, cover, header
+    cover_html = html[html.index('class="cover '):html.index('<section class="major')]
+    assert "Vulnerability Assessment Report (Retest)" in cover_html
+
+
+def test_retest_comparison_page(write_nessus):
+    html = render_report_html(make_retest_ctx(write_nessus))
+    comp = _section(html, "retest-comparison")
+    assert "Comparison with Initial Assessment" in comp
+    assert "40.0% of initial findings have been remediated." in comp  # 2 of 5
+    for label in ("Fixed", "Partially Fixed", "Still Open", "New"):
+        assert label in comp
+    # Comparison page comes before the summary of the retest scan.
+    assert html.index('id="retest-comparison"') < html.index('id="summary"')
+
+
+def test_retest_status_table(write_nessus):
+    html = render_report_html(make_retest_ctx(write_nessus))
+    st = _section(html, "retest-status")
+    assert "Partially Fixed (1/2)" in st
+    assert "Still Open" in st and "Fixed" in st
+    assert "polkit" in st and "libzzmedium" in st  # all initial groups, Medium included
+    assert "New – published after initial scan" in st
+    assert "New – not previously detected" in st
+
+
+def test_retest_details_only_open_partial_and_new(write_nessus):
+    html = render_report_html(make_retest_ctx(write_nessus))
+    d = _section(html, "finding-details")
+    assert "polkit" not in d  # fixed group: one line in the status table, no detail block
+    assert "ELSA-2022-9709" not in d  # fixed advisory of the partial group
+    assert "Unbreakable Enterprise kernel" in d and "Partially Fixed (1/2)" in d
+    assert "SSL Certificate Cannot Be Trusted" in d and "Still Open" in d
+    assert "openssl" in d and "New – published after initial scan" in d
+    assert "Apache HTTP Server Old Issue" in d and "New – not previously detected" in d
+    assert "libzzmedium" not in d
+
+
+def test_retest_zero_initial_findings_note(write_nessus):
+    from dataclasses import replace
+
+    from nessus_report.engine.retest import compare
+    ctx = make_retest_ctx(write_nessus)
+    empty = replace(ctx.host, findings=[])
+    ctx.retest = compare(empty, ctx.host, date(2026, 5, 4))
+    comp = _section(render_report_html(ctx), "retest-comparison")
+    assert "No findings were recorded in the initial assessment" in comp

@@ -1,0 +1,84 @@
+{% from "partials/_macros.html.j2" import run %}
+{# ===== Retest page 1: comparison with the initial assessment ===== #}
+<section class="major" id="retest-comparison">
+  <div class="run"><span>{{ ctx.consultant_name }} — {{ v.title }}</span><span>{{ ctx.client_name }}</span></div>
+  <h3>Comparison with Initial Assessment</h3>
+  <p class="cap">Retest of {{ ctx.host.ip }} ({{ v.server_name }}), scanned {{ v.scan_text }}, compared with the initial assessment of {{ r.initial_date }}.</p>
+
+  <div class="remed">
+    <div class="pct">{{ r.remediated }}</div>
+    {% if r.summary_text %}<p class="cap">{{ r.summary_text }}</p>{% endif %}
+  </div>
+
+  <section class="sub two">
+    <div>
+      <h3>Initial vs Retest</h3>
+      <p class="cap">Number of findings per severity in each scan.</p>
+      <table class="t cmp">
+        <thead><tr><th>Severity</th><th class="num">Initial</th><th class="num">Retest</th><th class="num">Change</th></tr></thead>
+        <tbody>
+        {% for x in r.compare_rows %}
+        <tr{% if x.sev is none %} class="agg"{% endif %}><td>{% if x.sev %}<span class="sw bg{{ x.sev }}"></span>{% endif %}{{ x.label }}</td><td class="num">{{ x.initial | num }}</td><td class="num"><b>{{ x.retest | num }}</b></td><td class="num">{{ x.change }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h3>Remediation Status by Severity</h3>
+      <p class="cap">Finding groups (one remediation action each) by status. Initial groups use their initial severity; New groups use their retest severity.</p>
+      <div class="stack">
+        {% for b in r.bars %}
+        <div class="lb">{{ b.label }}</div>
+        <div class="tr"><div class="fl" style="width:{{ b.width }}%">{% for s in b.segments %}<span style="flex:{{ s.n }};background:{{ s.color }};color:{{ s.ink }}" title="{{ s.label }}">{{ s.n | num }}</span>{% endfor %}</div></div>
+        <div class="v">{{ b.total | num }}</div>
+        {% endfor %}
+      </div>
+      <div class="matlegend">
+        {% for label, color in r.legend %}<span><i style="background:{{ color }}"></i>{{ label }}</span>{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="sub">
+    <h3>New Findings</h3>
+    <p class="cap">{{ r.new_text }}</p>
+  </section>
+</section>
+
+{# ===== Retest page 2: status of every initial finding group, then new findings ===== #}
+<section class="major" id="retest-status">
+  {{ run(ctx, v, "Status of Initial Findings") }}
+  <h3>Status of Initial Findings</h3>
+  <p class="cap">Every finding group from the initial assessment, in the same order as the initial report. "Remaining" counts the findings of the group still detected in the retest.</p>
+  {% if r.status_rows %}
+  <table class="t">
+    <thead><tr><th style="width:5%">#</th><th style="width:44%">Package / Finding</th><th>Severity</th><th class="num">Initial</th><th class="num">Remaining</th><th style="width:20%">Status</th></tr></thead>
+    <tbody>
+    {% for s in r.status_rows %}
+    <tr><td>{{ s.index }}</td><td>{{ s.title }}</td><td><span class="sev s{{ s.severity }}">{{ s.severity_label }}</span></td><td class="num">{{ s.findings | num }}</td><td class="num">{{ s.remaining | num }}</td><td><span class="pill {{ s.cls }}">{{ s.label }}</span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No findings were recorded in the initial assessment.</p>
+  {% endif %}
+
+  {% for sec in r.new_sections %}
+  <section class="sub">
+    <h3>{{ sec.label }}</h3>
+    <p class="cap">{{ sec.caption }}</p>
+    {% if sec.rows %}
+    <table class="t">
+      <thead><tr><th style="width:5%">#</th><th style="width:44%">Package / Finding</th><th>Severity</th><th class="num">Findings</th><th style="width:30%">Status</th></tr></thead>
+      <tbody>
+      {% for s in sec.rows %}
+      <tr><td>{{ s.index }}</td><td>{{ s.title }}</td><td><span class="sev s{{ s.severity }}">{{ s.severity_label }}</span></td><td class="num">{{ s.findings | num }}</td><td><span class="pill {{ s.cls }}">{{ s.label }}</span></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">None.</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</section>

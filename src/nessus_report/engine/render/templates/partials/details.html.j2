@@ -2,10 +2,14 @@
 <section class="major" id="finding-details">
   {{ run(ctx, v, "Finding Details") }}
   <h3>Finding Details</h3>
+  {% if r %}
+  <p class="cap">Critical and High findings that remain after the retest (Still Open or Partially Fixed, showing only what remains) and new Critical and High findings. Fixed findings are listed once in the status table.</p>
+  {% else %}
   <p class="cap">Critical and High findings, one block per remediation action. Medium and Low findings are summarised in Appendix A.</p>
-  {% for b in v.details %}
+  {% endif %}
+  {% for b in (r.details if r else v.details) %}
   <div class="fb sev{{ b.severity }}">
-    <div class="hd"><span class="ti">{{ b.title }}</span><span class="sev s{{ b.severity }}">{{ b.severity_label }}</span></div>
+    <div class="hd"><span class="ti">{{ b.title }}</span><span class="tags">{% if b.status_label %}<span class="pill {{ b.status_cls }}">{{ b.status_label }}</span>{% endif %}<span class="sev s{{ b.severity }}">{{ b.severity_label }}</span></span></div>
     <div class="id mono">{{ b.id_line }}</div>
     <div class="metrics">
       {% for m in b.metrics %}
@@ -49,6 +53,6 @@
     </dl>
   </div>
   {% else %}
-  <p class="empty">No Critical or High findings were identified on this host.</p>
+  <p class="empty">{% if r %}No Critical or High findings remain open and no new Critical or High findings were identified.{% else %}No Critical or High findings were identified on this host.{% endif %}</p>
   {% endfor %}
 </section>
