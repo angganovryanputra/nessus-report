@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit request" if req else "New request" }}{% endblock %}
+{% block content %}
+<section class="card">
+  {% if req %}
+  <h1>Edit request {{ req.ticket_no }}</h1>
+  <p class="muted">{{ kinds[req.kind] }} for {{ req.client.name }}. The client and request type cannot be changed.</p>
+  <form method="post" action="/requests/{{ req.id }}">
+  {% else %}
+  <h1>New request</h1>
+  {% if not clients %}
+  <p class="notice">Add a client first. <a href="/clients/new">Add client</a></p>
+  {% endif %}
+  <form method="post" action="/requests" enctype="multipart/form-data" id="request-form">
+    <fieldset>
+      <legend>Type</legend>
+      <label class="check"><input type="radio" name="kind" value="new" {% if values.kind != "retest" %}checked{% endif %}> New assessment</label>
+      <label class="check"><input type="radio" name="kind" value="retest" {% if values.kind == "retest" %}checked{% endif %}> Retest</label>
+    </fieldset>
+    <label>Client
+      <select name="client_id" id="client-select" required>
+        <option value="">Choose a client</option>
+        {% for c in clients %}
+        <option value="{{ c.id }}" {% if values.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label id="parent-field">Original request (retests only)
+      <select name="parent_id" id="parent-select">
+        <option value="">Choose the request this retest follows</option>
+        {% for p in parents %}
+        <option value="{{ p.id }}" data-client="{{ p.client_id }}" {% if values.parent_id == p.id %}selected{% endif %}>{{ p.client.name }} · {{ p.ticket_no }} · {{ p.report_date.strftime("%d %b %Y") }}</option>
+        {% endfor %}
+      </select>
+      <span class="hint">Only requests of the same client with an imported scan can be chosen.</span>
+    </label>
+  {% endif %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="grid">
+      <label>Ticket or document number <input name="ticket_no" value="{{ values.ticket_no }}" maxlength="100" required></label>
+      <label>Requested by <input name="requester" value="{{ values.requester }}" maxlength="200" required></label>
+      <label>Assessor <input name="assessor" value="{{ values.assessor }}" maxlength="200" required></label>
+      <label>Report date <input type="date" name="report_date" value="{{ values.report_date }}" required></label>
+      <label>Classification <input name="classification" value="{{ values.classification }}" maxlength="50"></label>
+      <label>Cover
+        <select name="cover">
+          <option value="">Client default</option>
+          {% for cv in covers %}<option value="{{ cv }}" {% if values.cover == cv %}selected{% endif %}>Cover {{ cv }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+  {% if not req %}
+    <fieldset>
+      <legend>Scan source</legend>
+      <label class="check"><input type="radio" name="source" value="upload" {% if values.source != "scan" %}checked{% endif %}> Upload a .nessus file</label>
+      {% if nessus_ok %}
+      <label class="check"><input type="radio" name="source" value="scan" {% if values.source == "scan" %}checked{% endif %}> Link a Nessus scan</label>
+      {% endif %}
+      <label id="upload-field">Nessus export (.nessus, up to {{ max_upload_mb }} MB)
+        <input type="file" name="nessus_file" accept=".nessus,.xml">
+      </label>
+      {% if nessus_ok %}
+      <label id="scan-field">Nessus scan
+        <select name="nessus_scan_id">
+          <option value="">Choose a scan</option>
+          {% for s in scans %}
+          <option value="{{ s.id }}" {% if values.nessus_scan_id == s.id %}selected{% endif %}>{{ s.name }} ({{ s.status }}, {{ s.last_modified.strftime("%d %b %Y %H:%M") }})</option>
+          {% endfor %}
+        </select>
+        <span class="hint">The scan is imported automatically once Nessus reports it as completed.</span>
+      </label>
+      {% if scan_error %}<p class="error">{{ scan_error }}</p>{% endif %}
+      {% endif %}
+    </fieldset>
+  {% endif %}
+    <div class="buttons">
+      <button type="submit">{{ "Save changes" if req else "Create request" }}</button>
+      <a href="{{ '/requests/%d' % req.id if req else '/' }}">Cancel</a>
+    </div>
+  </form>
+</section>
+<script src="/static/request.js"></script>
+{% endblock %}

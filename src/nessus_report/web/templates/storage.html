@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Storage{% endblock %}
+{% block content %}
+<h1>Storage</h1>
+
+<section class="card disk">
+  <h2>Disk usage</h2>
+  <meter min="0" max="{{ disk.total }}" value="{{ disk.used }}" high="{{ (disk.total * 0.85) | int }}" optimum="0">{{ disk.used | filesize }} used</meter>
+  <p class="muted">{{ disk.used | filesize }} of {{ disk.total | filesize }} used, {{ disk.free | filesize }} free. Report data takes {{ disk.data_dir_bytes | filesize }}.</p>
+</section>
+
+<section class="card">
+  <h2>Requests with local files</h2>
+  {% if rows %}
+  <p class="muted">Archive the PDFs to SharePoint first. Deleting local files keeps the findings, so reports can be generated again and retests still work.</p>
+  <form method="post" action="/storage/delete-files" data-confirm="Delete the local files of the selected requests? Make sure they are archived to SharePoint.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <table>
+      <thead><tr><th><input type="checkbox" id="select-all" aria-label="Select all requests"></th><th>Client</th><th>Ticket</th><th>Type</th><th>Status</th><th>Size</th></tr></thead>
+      <tbody>
+      {% for req, size in rows %}
+        <tr>
+          <td><input type="checkbox" name="request_id" value="{{ req.id }}" class="host-check" aria-label="Select {{ req.ticket_no }}"></td>
+          <td>{{ req.client.name }}</td>
+          <td><a href="/requests/{{ req.id }}">{{ req.ticket_no }}</a></td>
+          <td>{{ kinds[req.kind] }}</td>
+          <td><span class="status status-{{ req.status }}">{{ labels.get(req.status, req.status) }}</span></td>
+          <td>{{ size | filesize }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <button type="submit" class="danger">Delete local files</button>
+  </form>
+  {% else %}
+  <p class="muted">No request has local files.</p>
+  {% endif %}
+</section>
+<script src="/static/request.js"></script>
+{% endblock %}

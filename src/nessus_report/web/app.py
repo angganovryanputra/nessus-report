@@ -21,7 +21,7 @@ from nessus_report.services.ingest import recover_interrupted_imports
 from nessus_report.services.storage import janitor
 from nessus_report.web.auth import LoginRequired, csrf_protect
 from nessus_report.web.limits import MB, BodyLimitMiddleware, BodyLimits
-from nessus_report.web.routes import auth, clients, inventory
+from nessus_report.web.routes import auth, clients, inventory, requests, storage
 from nessus_report.web.routes import settings as settings_routes
 from nessus_report.worker.runner import WorkerPool
 
@@ -124,9 +124,9 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
             response.headers.setdefault(k, v)
         return response
 
-    # Body caps (POST bodies are parsed before auth/CSRF dependencies run). Task 16 adds
-    # its upload routes with app.state.body_limits.add(...).
+    # Body caps (POST bodies are parsed before auth/CSRF dependencies run).
     limits = BodyLimits(default=1 * MB)
+    limits.add(requests.UPLOAD_PATHS, settings.max_upload_mb * MB)  # .nessus uploads only
     limits.add(r"/clients(/\d+)?", 12 * MB)  # logo + cover image, 5 MB each
     limits.add(r"/clients/\d+/inventory/import", 6 * MB)
     limits.add(r"/settings", 6 * MB)
@@ -148,12 +148,9 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
     def healthz():
         return {"status": "ok"}
 
-    @app.get("/")
-    def index():
-        return RedirectResponse("/clients", status_code=303)
-
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
-    for r in (auth.router, settings_routes.router, clients.router, inventory.router):
+    for r in (auth.router, settings_routes.router, clients.router, inventory.router,
+              requests.router, storage.router):
         app.include_router(r)
     return app
 

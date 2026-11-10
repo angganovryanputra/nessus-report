@@ -13,6 +13,19 @@ _env = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "templates"),
     autoescape=select_autoescape(default=True, default_for_string=True),
 )
+
+
+def filesize(n: int | None) -> str:
+    """Human-readable byte count (1 decimal from KB up)."""
+    value, units = float(n or 0), ("bytes", "KB", "MB", "GB", "TB")
+    i = 0
+    while value >= 1024 and i < len(units) - 1:
+        value /= 1024
+        i += 1
+    return f"{int(value)} bytes" if i == 0 else f"{value:.1f} {units[i]}"
+
+
+_env.filters["filesize"] = filesize
 templates = Jinja2Templates(env=_env)
 
 

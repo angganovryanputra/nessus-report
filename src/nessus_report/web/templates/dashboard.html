@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Requests{% endblock %}
+{% block content %}
+<div class="heading">
+  <h1>Requests</h1>
+  <a class="button" href="/requests/new">New request</a>
+</div>
+
+<section class="card disk">
+  <div class="heading">
+    <h2>Disk usage</h2>
+    <a href="/storage">Manage storage</a>
+  </div>
+  <meter min="0" max="{{ disk.total }}" value="{{ disk.used }}" high="{{ (disk.total * 0.85) | int }}" optimum="0">{{ disk.used | filesize }} used</meter>
+  <p class="muted">{{ disk.used | filesize }} of {{ disk.total | filesize }} used, {{ disk.free | filesize }} free. Report data takes {{ disk.data_dir_bytes | filesize }}.</p>
+</section>
+
+{% if requests %}
+<table>
+  <thead><tr><th>Client</th><th>Type</th><th>Ticket</th><th>Status</th><th>Hosts</th><th>Created</th></tr></thead>
+  <tbody>
+  {% for r in requests %}
+    <tr>
+      <td>{{ r.client.name }}</td>
+      <td>{{ kinds[r.kind] }}</td>
+      <td><a href="/requests/{{ r.id }}">{{ r.ticket_no }}</a></td>
+      <td><span class="status status-{{ r.status }}">{{ labels.get(r.status, r.status) }}</span></td>
+      <td>{{ host_counts.get(r.id, 0) }}</td>
+      <td class="muted">{{ r.created_at.strftime("%d %b %Y %H:%M") }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No requests yet. Create one to import a Nessus scan.</p>
+{% endif %}
+{% endblock %}
