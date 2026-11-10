@@ -67,13 +67,10 @@ def test_golden_texts():
     assert priorities_text(s).startswith("The six findings with the highest")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Brief expects 341, but the brief's own top-10 package sizes "
-    "[104,79,32,26,22,20,17,15,15,14] sum to 344 (344/926 = 37% too). Discrepancy reported."))
 @pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
 def test_golden_packages_text():
     h = next(x for x in iter_hosts(Path(GOLDEN)) if x.ip == "10.0.10.30")
     s = build_summary(h, h.scan_start.date())
     assert packages_text(s) == (
-        "Updating the ten packages below resolves 341 of 926 findings (37%). "
+        "Updating the ten packages below resolves 344 of 926 findings (37%). "
         "Updating the Unbreakable Enterprise kernel alone resolves 104 findings covering 1,123 CVEs.")
