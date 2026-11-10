@@ -83,6 +83,8 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
+        # TMPDIR points here in the container, so large multipart uploads spool on /data.
+        (Path(settings.data_dir) / "tmp").mkdir(exist_ok=True)
         engine = make_engine(Path(settings.data_dir) / "app.db")
         init_db(engine)
         factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -116,6 +118,7 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
     app = FastAPI(title="Nessus report generator", lifespan=lifespan, docs_url=None,
                   redoc_url=None, openapi_url=None, dependencies=[Depends(csrf_protect)])
     app.state.settings = settings
+    app.state.form_max_fields = requests.form_max_fields  # host table grows with the scan
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
