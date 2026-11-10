@@ -22,16 +22,19 @@ def claim_next(session: Session) -> Report | None:
     return session.get(Report, row[0], populate_existing=True)
 
 
-def complete(session: Session, report_id: int, pdf_path: str, size: int) -> None:
+def complete(session: Session, report_id: int, pdf_path: str, size: int,
+             commit: bool = True) -> None:
     session.execute(update(Report).where(Report.id == report_id).values(
         status="done", pdf_path=pdf_path, size=size, error=None, finished_at=utcnow()))
-    session.commit()
+    if commit:
+        session.commit()
 
 
-def fail(session: Session, report_id: int, error: str) -> None:
+def fail(session: Session, report_id: int, error: str, commit: bool = True) -> None:
     session.execute(update(Report).where(Report.id == report_id).values(
         status="failed", error=error, finished_at=utcnow()))
-    session.commit()
+    if commit:
+        session.commit()
 
 
 MAX_ATTEMPTS = 3

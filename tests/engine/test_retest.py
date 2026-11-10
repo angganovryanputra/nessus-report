@@ -100,4 +100,21 @@ def test_remediated_text_never_rounds_to_100_while_findings_remain():
     g = FindingGroup("plugin:1", "x", False, [SSL] * 2000)
     st = GroupStatus(g, "partial", 1999, 2000, [SSL])
     res = RetestResult([st], [], {}, {}, 0, 0, 1999 * 100 / 2000, INITIAL_DATE)
-    assert _texts(res, "4 May 2026")[0] == "99.9% of initial findings have been remediated."
+    assert _texts(res, "4 May 2026")[0] == "99% of initial findings have been remediated."
+    assert res.remediated_pct == 99.95  # the stored value stays unrounded
+    low = RetestResult([GroupStatus(g, "partial", 1, 2000, [SSL])], [], {}, {}, 0, 0,
+                       100 / 2000, INITIAL_DATE)
+    assert _texts(low, "4 May 2026")[0] == "1% of initial findings have been remediated."
+    none = RetestResult([GroupStatus(g, "open", 0, 2000, [SSL])], [], {}, {}, 0, 0, 0.0,
+                        INITIAL_DATE)
+    assert _texts(none, "4 May 2026")[0] == "0% of initial findings have been remediated."
+
+
+def test_initial_scan_datetime_is_normalised_to_date():
+    from datetime import datetime as dt
+    rt = retest_host()
+    same_day = _f(400005, "Same Day Check", 3, vuln_pub_date=INITIAL_DATE)
+    rt.findings = [same_day, NEW_AFTER]
+    res = compare(initial_host(), rt, dt(2026, 5, 4, 9, 0))
+    assert {n.finding.plugin_id: n.reason for n in res.new} ==         {400005: "not_detected", 400001: "published_after"}
+    assert res.initial_scan_date == INITIAL_DATE and type(res.initial_scan_date) is date

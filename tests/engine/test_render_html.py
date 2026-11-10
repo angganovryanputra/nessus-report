@@ -258,7 +258,7 @@ def test_retest_comparison_page(write_nessus):
     html = render_report_html(make_retest_ctx(write_nessus))
     comp = _section(html, "retest-comparison")
     assert "Comparison with Initial Assessment" in comp
-    assert "40.0% of initial findings have been remediated." in comp  # 2 of 5
+    assert "40% of initial findings have been remediated." in comp  # 2 of 5
     for label in ("Fixed", "Partially Fixed", "Still Open", "New"):
         assert label in comp
     # Comparison page comes before the summary of the retest scan.
@@ -295,4 +295,4 @@ def test_retest_zero_initial_findings_note(write_nessus):
     empty = replace(ctx.host, findings=[])
     ctx.retest = compare(empty, ctx.host, date(2026, 5, 4))
     comp = _section(render_report_html(ctx), "retest-comparison")
-    assert "No findings were recorded in the initial assessment" in comp
+    assert "No findings were recorded in the initial assessment; there is nothing to compare." in comp

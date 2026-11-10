@@ -147,3 +147,80 @@ def test_colliding_filenames_get_host_suffix(engine, settings, write_nessus):
         assert len(paths) == 2 and any("_h" in Path(x).name for x in paths)
         z = generate.zip_request(s, rid, settings)
         assert len(zipfile.ZipFile(z).namelist()) == 2
+
+
+def test_request_finalized_in_same_commit_as_last_report(engine, settings, write_nessus,
+                                                         monkeypatch):
+    """Once no report is pending/running, the request must already be `generated`.
+
+    Regression: finalize_if_done used to run as a separate step after the report's own
+    commit, so `wait_idle()` + `stop()` (or a shutdown) could land in between and leave the
+    request stuck in `generating`. Pausing right after `queue.complete` returns makes
+    that window deterministic.
+    """
+    import asyncio
+    import time
+
+    from nessus_report.worker import queue
+
+    real = queue.complete
+
+    def slow_complete(*a, **kw):
+        out = real(*a, **kw)
+        time.sleep(1.0)  # the report row may already be committed as `done` here
+        return out
+
+    monkeypatch.setattr(queue, "complete", slow_complete)
+    p = write_nessus(_hosts())
+    with SessionLocal(bind=engine) as s:
+        r = _req(s, p)
+        ingest_file(s, r.id, p, settings=settings)
+        generate.enqueue_request(s, r.id)
+        rid = r.id
+
+    async def run():
+        pool = WorkerPool(settings, lambda: SessionLocal(bind=engine), idle_sleep=0.1)
+        await pool.start()
+        try:
+            await pool.wait_idle(timeout=120)
+        finally:
+            await pool.stop()
+
+    asyncio.run(run())
+    with SessionLocal(bind=engine) as s:
+        assert [x.status for x in s.query(Report).all()] == ["done", "done"]
+        assert s.get(Request, rid).status == "generated"
+
+
+def test_failed_report_still_finalizes_request(engine, settings, write_nessus, monkeypatch):
+    import asyncio
+
+    real = generate.build_context_for_host
+    with SessionLocal(bind=engine) as s:
+        p = write_nessus(_hosts())
+        r = _req(s, p)
+        ingest_file(s, r.id, p, settings=settings)
+        bad = s.query(Host).filter_by(request_id=r.id, ip="10.0.0.2").one().id
+        generate.enqueue_request(s, r.id)
+        rid = r.id
+
+    def ctx_or_boom(session, host_id, st):
+        if host_id == bad:
+            raise RuntimeError("boom")
+        return real(session, host_id, st)
+
+    monkeypatch.setattr(generate, "build_context_for_host", ctx_or_boom)
+
+    async def run():
+        pool = WorkerPool(settings, lambda: SessionLocal(bind=engine), idle_sleep=0.1)
+        await pool.start()
+        try:
+            await pool.wait_idle(timeout=120)
+        finally:
+            await pool.stop()
+
+    asyncio.run(run())
+    with SessionLocal(bind=engine) as s:
+        st = {x.host_id: (x.status, x.error) for x in s.query(Report).all()}
+        assert st[bad] == ("failed", "RuntimeError: boom")
+        assert s.get(Request, rid).status == "generated"

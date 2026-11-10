@@ -104,9 +104,14 @@ def output_path(settings: Settings, request: Request, host: Host, session: Sessi
     return settings.data_dir / "output" / str(request.id) / name
 
 
-def finalize_if_done(session: Session, request_id: int) -> bool:
-    """Request becomes `generated` once no report is pending/running (failures stay visible)."""
-    request = session.get(Request, request_id)
+def finalize_if_done(session: Session, request_id: int, commit: bool = True) -> bool:
+    """Request becomes `generated` once no report is pending/running (failures stay visible).
+
+    Workers call this with `commit=False` inside the transaction that finishes a report, so
+    the last report and the request status are committed together (no window in which no
+    report is open but the request is still `generating`).
+    """
+    request = session.get(Request, request_id, populate_existing=True)
     if request is None or request.status != "generating":
         return False
     open_n = session.scalar(
@@ -115,7 +120,8 @@ def finalize_if_done(session: Session, request_id: int) -> bool:
     if open_n:
         return False
     request.status = "generated"
-    session.commit()
+    if commit:
+        session.commit()
     return True
 
 

@@ -8,7 +8,7 @@ after the initial scan are not presented as something the client missed.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from .grouping import FindingGroup, group_findings
@@ -43,8 +43,9 @@ class RetestResult:
     retest_counts: dict[int, int]
     initial_kev: int
     retest_kev: int
-    # Fixed initial findings / initial findings, in percent. A host with no initial
-    # findings has nothing left to remediate: 100.0 (the report says so explicitly).
+    # Fixed initial findings / initial findings, in percent (unrounded). With no initial
+    # findings it is 100.0 (vacuous); the report then shows no percentage but states that
+    # there is nothing to compare.
     remediated_pct: float
     initial_scan_date: date | None = None
 
@@ -68,6 +69,8 @@ def _reason(f: Finding, initial_scan_date: date) -> Reason:
 
 
 def compare(initial: HostData, retest: HostData, initial_scan_date: date) -> RetestResult:
+    if isinstance(initial_scan_date, datetime):  # datetime is a date subclass; compare days
+        initial_scan_date = initial_scan_date.date()
     current: dict[tuple[int, int, str], Finding] = {}
     for f in retest.findings:
         current.setdefault(f.match_key, f)

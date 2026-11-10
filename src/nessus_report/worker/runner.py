@@ -94,13 +94,27 @@ class WorkerPool:
             request_id, ctx, out = await asyncio.to_thread(prepare)
             html = render_report_html(ctx)
             size = await renderer.render(html, out, ctx.classification)
-            await asyncio.to_thread(queue.complete, session, report_id, str(out), size)
+
+            def finish() -> None:
+                # Report status and request finalisation share one write transaction, so
+                # "no open report" never becomes visible before the request is finalised.
+                queue.complete(session, report_id, str(out), size, commit=False)
+                generate.finalize_if_done(session, request_id, commit=False)
+                session.commit()
+
+            await asyncio.to_thread(finish)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001 - one bad host must not stop the pool
             session.rollback()
-            await asyncio.to_thread(queue.fail, session, report_id, f"{type(e).__name__}: {e}")
-            if request_id is None:
-                request_id = session.scalar(select(Host.request_id).where(Host.id == host_id))
-        if request_id is not None:
-            await asyncio.to_thread(generate.finalize_if_done, session, request_id)
+            error = f"{type(e).__name__}: {e}"
+
+            def fail() -> None:
+                queue.fail(session, report_id, error, commit=False)
+                rid = request_id if request_id is not None else session.scalar(
+                    select(Host.request_id).where(Host.id == host_id))
+                if rid is not None:
+                    generate.finalize_if_done(session, rid, commit=False)
+                session.commit()
+
+            await asyncio.to_thread(fail)

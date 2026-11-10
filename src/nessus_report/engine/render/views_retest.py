@@ -80,10 +80,14 @@ def _texts(r: RetestResult, initial_date: str) -> tuple[str, str, str]:
     total = r.initial_total
     if total:
         fixed = sum(s.fixed for s in r.statuses)
-        # Never round up to 100.0% (or down to 0.0%) while that is not literally true.
-        pct = min(r.remediated_pct, 99.9) if fixed < total else r.remediated_pct
-        pct = max(pct, 0.1) if fixed else pct
-        remediated = f"{nv.fmt_pct(pct)} of initial findings have been remediated."
+        # Whole-number percentage (narrative rule); never round up to 100% (or down to 0%)
+        # while that is not literally true.
+        pct = int(r.remediated_pct + 0.5)
+        if fixed < total:
+            pct = min(pct, 99)
+        if fixed:
+            pct = max(pct, 1)
+        remediated = f"{pct}% of initial findings have been remediated."
         by = {k: sum(1 for s in r.statuses if s.status == k) for k in STATUS_CLS}
         summary = (f"{nv.fmt_int(fixed)} of {_plural(total, 'finding', 'findings')} from the "
                    f"initial assessment ({initial_date}) {'is' if fixed == 1 else 'are'} no longer "
@@ -92,8 +96,8 @@ def _texts(r: RetestResult, initial_date: str) -> tuple[str, str, str]:
                    f"{nv.fmt_int(by['partial'])} Partially Fixed and "
                    f"{nv.fmt_int(by['open'])} Still Open.")
     else:
-        remediated = ("No findings were recorded in the initial assessment, so there was nothing "
-                      "to remediate; the remediation rate is reported as 100.0%.")
+        remediated = ("No findings were recorded in the initial assessment; there is nothing "
+                      "to compare.")
         summary = ""
     after = sum(1 for n in r.new if n.reason == "published_after")
     older = len(r.new) - after
