@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import zipfile
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from nessus_report.config import Settings
+from nessus_report.db.models import Client, Host, Report, Request, Setting
+from nessus_report.engine.analytics import build_summary
+from nessus_report.engine.remediation import os_family
+from nessus_report.engine.render.assets import logo_data_uri
+from nessus_report.engine.render.context import (
+    CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext, build_filename)
+
+
+def enqueue_request(session: Session, request_id: int, host_ids: list[int] | None = None) -> int:
+    """One pending Report per selected, validation-ok host; older rows for them are replaced."""
+    request = session.get(Request, request_id)
+    q = select(Host).where(Host.request_id == request_id, Host.selected.is_(True),
+                           Host.validation_ok.is_(True))
+    if host_ids is not None:
+        q = q.where(Host.id.in_(host_ids))
+    hosts = session.scalars(q.order_by(Host.id)).all()
+    if hosts:
+        session.execute(delete(Report).where(Report.host_id.in_([h.id for h in hosts])))
+    for h in hosts:
+        session.add(Report(host_id=h.id, kind=request.kind, status="pending"))
+    request.status = "generating"
+    session.commit()
+    return len(hosts)
+
+
+def _setting(session: Session, key: str):
+    row = session.get(Setting, key)
+    return row.value if row else None
+
+
+def _logo(settings: Settings, rel: str | None) -> str | None:
+    if not rel:
+        return None
+    p = Path(rel)
+    if not p.is_absolute():
+        p = settings.data_dir / "assets" / p
+    try:
+        return logo_data_uri(p)
+    except (OSError, ValueError):
+        return None  # a missing/invalid logo must not fail the report
+
+
+def _retest_fields(session: Session, request: Request, host: Host) -> dict:
+    """Seam for Task 12: retest comparison fields (retest, out_of_initial_scope)."""
+    return {}
+
+
+def build_context_for_host(session: Session, host_id: int, settings: Settings) -> ReportContext:
+    host = session.get(Host, host_id)
+    request = session.get(Request, host.request_id)
+    client = session.get(Client, request.client_id)
+    hd = host.load()
+    summary = build_summary(hd)
+    return ReportContext(
+        consultant_name=_setting(session, "consultant_name") or CONSULTANT_DEFAULT,
+        consultant_logo=_logo(settings, _setting(session, "consultant_logo_path")),
+        client_name=client.name,
+        client_logo=_logo(settings, client.logo_path),
+        brand_color=client.brand_color or DEFAULT_BRAND,
+        cover_image=_logo(settings, client.cover_image_path),
+        cover=request.cover or client.default_cover or "A",
+        doc_number=request.ticket_no or None,
+        report_date=request.report_date or date.today(),
+        assessor=request.assessor or None,
+        classification=request.classification or "Confidential",
+        server_name=host.server_name,
+        host=hd,
+        summary=summary,
+        os_family=os_family(hd.os),
+        **_retest_fields(session, request, host),
+    )
+
+
+def output_path(settings: Settings, request: Request, host: Host) -> Path:
+    return (settings.data_dir / "output" / str(request.id)
+            / build_filename(host.ip, host.server_name, request.kind == "retest"))
+
+
+def finalize_if_done(session: Session, request_id: int) -> bool:
+    """Request becomes `generated` once no report is pending/running (failures stay visible)."""
+    request = session.get(Request, request_id)
+    if request is None or request.status != "generating":
+        return False
+    open_n = session.scalar(
+        select(func.count()).select_from(Report).join(Host, Host.id == Report.host_id)
+        .where(Host.request_id == request_id, Report.status.in_(("pending", "running"))))
+    if open_n:
+        return False
+    request.status = "generated"
+    session.commit()
+    return True
+
+
+def zip_request(session: Session, request_id: int, settings: Settings) -> Path:
+    request = session.get(Request, request_id)
+    reports = session.scalars(
+        select(Report).join(Host, Host.id == Report.host_id)
+        .where(Host.request_id == request_id, Report.status == "done").order_by(Report.id)).all()
+    out_dir = settings.data_dir / "output"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zpath = out_dir / f"{request_id}.zip"
+    tmp = zpath.with_suffix(".zip.tmp")
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+            for r in reports:
+                p = Path(r.pdf_path)
+                if p.is_file():
+                    zf.write(p, arcname=p.name)
+        tmp.replace(zpath)
+    finally:
+        tmp.unlink(missing_ok=True)
+    request.zip_path = str(zpath)
+    session.commit()
+    return zpath
