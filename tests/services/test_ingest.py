@@ -1,0 +1,96 @@
+from datetime import date
+
+import pytest
+
+from nessus_report.config import Settings
+from nessus_report.db.models import Client, Host, InventoryEntry, Request
+from nessus_report.db.session import SessionLocal, init_db, make_engine
+from nessus_report.services.ingest import ingest_file
+
+
+@pytest.fixture
+def session(tmp_path):
+    engine = make_engine(tmp_path / "t.db")
+    init_db(engine)
+    with SessionLocal(bind=engine) as s:
+        yield s
+    engine.dispose()
+
+
+def _req(session, path):
+    c = Client(name="Acme")
+    session.add(c)
+    session.flush()
+    r = Request(client_id=c.id, kind="new", ticket_no="T", requester="a", assessor="b",
+                report_date=date(2026, 1, 1), status="waiting_scan", nessus_path=str(path))
+    session.add(r)
+    session.commit()
+    return c, r
+
+
+def _hosts():
+    item = {"plugin_id": 10, "plugin_name": "P", "family": "F", "severity": 3, "port": 443}
+    return [
+        {"name": "10.0.0.1", "props": {"host-ip": "10.0.0.1", "host-fqdn": "a.local",
+                                        "operating-system": "Linux",
+                                        "HOST_START": "Mon Jan  5 10:00:00 2026"}, "items": [item]},
+        {"name": "10.0.0.2", "props": {"host-ip": "10.0.0.2",
+                                        "HOST_START": "Mon Jan  5 09:00:00 2026"}, "items": [item]},
+    ]
+
+
+def _settings(auto):
+    return Settings(secret_key="x", auto_delete_nessus=auto)
+
+
+def test_ingest_deletes_file_when_auto(session, write_nessus):
+    p = write_nessus(_hosts())
+    c, r = _req(session, p)
+    session.add(InventoryEntry(client_id=c.id, ip="10.0.0.1", server_name="Inv"))
+    session.commit()
+    res = ingest_file(session, r.id, p, settings=_settings(True))
+    assert res.hosts == 2 and res.failed == []
+    session.refresh(r)
+    assert r.status == "imported" and r.nessus_path is None and not p.exists()
+    assert r.scan_start is not None and r.scan_start.hour == 9
+    hosts = {h.ip: h for h in r.hosts}
+    assert all(h.validation_ok for h in hosts.values())
+    assert hosts["10.0.0.1"].server_name == "Inv"  # inventory beats fqdn
+    assert hosts["10.0.0.1"].fqdn == "a.local" and hosts["10.0.0.1"].os == "Linux"
+    assert hosts["10.0.0.2"].server_name is None
+    assert hosts["10.0.0.1"].load().ip == "10.0.0.1"
+
+
+def test_ingest_keeps_file_when_off(session, write_nessus):
+    p = write_nessus(_hosts())
+    _, r = _req(session, p)
+    ingest_file(session, r.id, p, settings=_settings(False))
+    session.refresh(r)
+    assert r.status == "imported" and p.exists() and r.nessus_path == str(p)
+
+
+def test_fqdn_fallback(session, write_nessus):
+    p = write_nessus(_hosts())
+    _, r = _req(session, p)
+    ingest_file(session, r.id, p, settings=_settings(False))
+    assert {h.ip: h.server_name for h in r.hosts}["10.0.0.1"] == "a.local"
+
+
+def test_corrupt_xml_fails_and_keeps_file(session, tmp_path):
+    p = tmp_path / "bad.nessus"
+    p.write_text("<NessusClientData_v2><Report><ReportHost", encoding="utf-8")
+    _, r = _req(session, p)
+    res = ingest_file(session, r.id, p, settings=_settings(True))
+    session.refresh(r)
+    assert r.status == "failed" and r.error and "Traceback" not in r.error
+    assert p.exists() and res.hosts == 0
+
+
+def test_bad_severity_fails(session, write_nessus):
+    h = _hosts()
+    h[0]["items"] = [{"plugin_id": 1, "plugin_name": "P", "family": "F", "severity": "x"}]
+    p = write_nessus(h)
+    _, r = _req(session, p)
+    ingest_file(session, r.id, p, settings=_settings(True))
+    session.refresh(r)
+    assert r.status == "failed" and r.error and p.exists()

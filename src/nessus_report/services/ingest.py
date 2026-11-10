@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
+
+from nessus_report.config import Settings, get_settings
+from nessus_report.db.models import Host, Request
+from nessus_report.engine.analytics import build_summary
+from nessus_report.engine.parser import NessusParseError, iter_hosts
+from nessus_report.engine.validate import reconcile
+from nessus_report.services.inventory import resolve_server_name
+
+
+@dataclass
+class IngestResult:
+    hosts: int = 0
+    failed: list[str] = field(default_factory=list)
+
+
+def _fail(session: Session, request_id: int, message: str) -> None:
+    session.rollback()
+    request = session.get(Request, request_id)
+    request.status = "failed"
+    request.error = message
+    session.commit()
+
+
+def ingest_file(
+    session: Session, request_id: int, path: Path, settings: Settings | None = None
+) -> IngestResult:
+    settings = settings or get_settings()
+    path = Path(path)
+    request = session.get(Request, request_id)
+    request.status = "importing"
+    request.error = None
+    session.commit()
+    result = IngestResult()
+    try:
+        session.execute(delete(Host).where(Host.request_id == request_id))
+        earliest = None
+        for hd in iter_hosts(path):
+            ref = hd.scan_start.date() if hd.scan_start else date.today()
+            summary = build_summary(hd, ref)
+            validation = reconcile(hd, summary)
+            host = Host(
+                request_id=request_id,
+                name=hd.name,
+                ip=hd.ip,
+                fqdn=hd.fqdn,
+                os=hd.os,
+                validation_ok=validation.ok,
+                validation_errors=list(validation.errors),
+                server_name=resolve_server_name(session, request.client_id, hd.ip, hd.fqdn),
+            )
+            host.store(hd)
+            session.add(host)
+            result.hosts += 1
+            if not validation.ok:
+                result.failed.append(hd.name)
+            if hd.scan_start and (earliest is None or hd.scan_start < earliest):
+                earliest = hd.scan_start
+        request.scan_start = earliest
+        request.status = "imported"
+        if settings.auto_delete_nessus and not result.failed:
+            path.unlink(missing_ok=True)
+            request.nessus_path = None
+        session.commit()
+    except NessusParseError as e:
+        _fail(session, request_id, f"Invalid Nessus file: {e}")
+        return IngestResult()
+    except Exception as e:  # noqa: BLE001 - any ingest failure must be recorded, not raised
+        _fail(session, request_id, f"Import failed: {type(e).__name__}: {e}")
+        return IngestResult()
+    return result
