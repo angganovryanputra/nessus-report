@@ -7,6 +7,7 @@ touched by ``delete_client`` (that client's own logo/cover files).
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 from dataclasses import dataclass
 from datetime import datetime
@@ -23,6 +24,13 @@ log = logging.getLogger(__name__)
 
 class HasRetestsError(Exception):
     """The request still has retest requests referencing it."""
+
+
+class RequestBusyError(Exception):
+    """The request is importing or generating; its files must not be touched."""
+
+
+_BUSY = ("generating", "importing")
 
 
 class ClientHasRequestsError(Exception):
@@ -54,14 +62,22 @@ def _safe(settings: Settings, p: str | Path | None) -> Path | None:
 
 
 def _size(p: Path) -> int:
-    try:
-        if p.is_file():
-            return p.stat().st_size
-        if p.is_dir():
-            return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
-    except OSError:
-        pass
-    return 0
+    """Total bytes under p; vanished/unreadable files are skipped, symlinks not followed."""
+    total = 0
+
+    def one(path) -> int:
+        try:
+            st = os.lstat(path)
+        except OSError:
+            return 0
+        return st.st_size if not os.path.isdir(path) or os.path.islink(path) else 0
+
+    if p.is_dir() and not p.is_symlink():
+        for dirpath, _dirs, files in os.walk(p, followlinks=False):
+            for name in files:
+                total += one(os.path.join(dirpath, name))
+        return total
+    return one(p)
 
 
 def _remove(p: Path) -> None:
@@ -85,17 +101,27 @@ def disk_usage(settings: Settings) -> DiskUsage:
 
 def _request_paths(session: Session, settings: Settings, req: Request) -> list[Path]:
     """Unique safe local file/dir paths belonging to a request."""
+    def safe(p):
+        rp = _safe(settings, p)
+        if rp is None:
+            return None
+        root = Path(settings.data_dir).resolve()
+        if not any(rp.is_relative_to(root / sub) and rp != root / sub for sub in ("output", "uploads")):
+            log.warning("refusing request path outside output/uploads: %s", p)
+            return None
+        return rp
+
     cands: list[Path | None] = [
-        _safe(settings, Path(settings.data_dir) / "output" / str(req.id)),
-        _safe(settings, Path(settings.data_dir) / "output" / f"{req.id}.zip"),
-        _safe(settings, req.zip_path),
-        _safe(settings, req.nessus_path),
+        safe(Path(settings.data_dir) / "output" / str(req.id)),
+        safe(Path(settings.data_dir) / "output" / f"{req.id}.zip"),
+        safe(req.zip_path),
+        safe(req.nessus_path),
     ]
     for (pdf,) in session.execute(
         select(Report.pdf_path).join(Host, Report.host_id == Host.id)
         .where(Host.request_id == req.id, Report.pdf_path.is_not(None))
     ):
-        cands.append(_safe(settings, pdf))
+        cands.append(safe(pdf))
     out: list[Path] = []
     for p in cands:
         if p is not None and p not in out and p.exists():
@@ -119,6 +145,8 @@ def delete_request_files(session: Session, settings: Settings, request_id: int) 
     req = session.get(Request, request_id)
     if req is None:
         raise LookupError(f"request {request_id} not found")
+    if req.status in _BUSY:
+        raise RequestBusyError(f"request {request_id} is {req.status}")
     freed = 0
     for p in _request_paths(session, settings, req):
         freed += _size(p)
@@ -143,15 +171,18 @@ def delete_request(session: Session, settings: Settings, request_id: int, force:
     req = session.get(Request, request_id)
     if req is None:
         raise LookupError(f"request {request_id} not found")
+    if req.status in _BUSY and not force:
+        raise RequestBusyError(f"request {request_id} is {req.status}")
     kids = _children(session, request_id)
     if kids and not force:
         raise HasRetestsError(f"request {request_id} has {len(kids)} retest(s)")
     for kid in kids:
         delete_request(session, settings, kid.id, force=True)
-    for p in _request_paths(session, settings, req):
-        _remove(p)
+    paths = _request_paths(session, settings, req)
     session.delete(req)
     session.commit()
+    for p in paths:  # files go only after the DB delete succeeded
+        _remove(p)
 
 
 def delete_client(session: Session, settings: Settings, client_id: int, force: bool = False) -> None:
