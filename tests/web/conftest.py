@@ -3,12 +3,12 @@ from fastapi.testclient import TestClient
 
 from nessus_report.config import Settings
 from nessus_report.web.app import create_app
-from webhelpers import do_setup
+from webhelpers import KEY, do_setup
 
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(secret_key="test-secret", data_dir=tmp_path / "data")
+    return Settings(secret_key=KEY, data_dir=tmp_path / "data")
 
 
 @pytest.fixture

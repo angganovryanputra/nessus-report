@@ -187,10 +187,14 @@ def test_inventory_csv_export_import_idempotent(admin, app):
     c = _client(app)
     url = f"/clients/{c.id}/inventory"
     token = csrf(admin, url)
-    admin.post(f"{url}/paste", data={"bulk": "10.0.0.1\tWEB-01\n10.0.0.2\tDB,01\n",
-                                     "csrf_token": token})
+    bulk = ("10.0.0.1\tWEB-01\n10.0.0.2\tDB,01\n10.0.0.3\t=cmd|' /C calc'!A0\n"
+            "10.0.0.4\t+SUM(1)\n10.0.0.5\t-x\n10.0.0.6\t@x\n")
+    admin.post(f"{url}/paste", data={"bulk": bulk, "csrf_token": token})
     first = admin.get(f"{url}/export")
     assert first.status_code == 200
+    rows = first.text.splitlines()
+    assert "10.0.0.3,'=cmd|' /C calc'!A0" in rows
+    assert {"10.0.0.4,'+SUM(1)", "10.0.0.5,'-x", "10.0.0.6,'@x"} <= set(rows)
     assert first.headers["content-type"].startswith("text/csv")
     assert "attachment" in first.headers["content-disposition"]
     r = admin.post(f"{url}/import", data={"csrf_token": token},
@@ -198,7 +202,9 @@ def test_inventory_csv_export_import_idempotent(admin, app):
     assert r.status_code == 303
     second = admin.get(f"{url}/export")
     assert second.content == first.content
-    assert _entries(app, c.id) == {"10.0.0.1": "WEB-01", "10.0.0.2": "DB,01"}
+    assert _entries(app, c.id) == {"10.0.0.1": "WEB-01", "10.0.0.2": "DB,01",
+                                   "10.0.0.3": "=cmd|' /C calc'!A0", "10.0.0.4": "+SUM(1)",
+                                   "10.0.0.5": "-x", "10.0.0.6": "@x"}
 
 
 def test_inventory_import_rejects_non_utf8(admin, app):

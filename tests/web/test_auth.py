@@ -9,7 +9,9 @@ from nessus_report.db.models import Client, Request, Setting, User
 from nessus_report.db.session import SessionLocal, init_db, make_engine
 from nessus_report.web import app as web_app
 from nessus_report.web.app import create_app
-from webhelpers import PNG, SVG, csrf, do_setup, login
+import pytest
+
+from webhelpers import KEY, PNG, SVG, csrf, do_setup, login
 
 
 def _db(app):
@@ -65,6 +67,33 @@ def test_setup_creates_admin_then_disappears(client, app):
     assert r.status_code == 404
     with _db(app) as s:
         assert s.scalar(select(User).where(User.username == "evil")) is None
+
+
+def test_setup_race_second_submission_loses(client, app, monkeypatch):
+    """Another setup commits between our pre-check and our commit: ours must roll back."""
+    from nessus_report.web.routes import auth as auth_routes
+
+    real = auth_routes.create_user
+
+    def racing_create_user(session, *a, **kw):
+        with app.state.session_factory() as other:
+            other.add(User(username="first", password_hash="$argon2id$x", is_admin=True))
+            other.commit()
+        return real(session, *a, **kw)
+
+    monkeypatch.setattr(auth_routes, "create_user", racing_create_user)
+    token = csrf(client, "/setup")
+    r = client.post("/setup", data={"username": "second", "password": "p" * 12,
+                                    "confirm": "p" * 12, "csrf_token": token})
+    assert r.status_code == 404
+    with _db(app) as s:
+        assert [u.username for u in s.scalars(select(User))] == ["first"]
+    assert client.get("/clients").status_code == 303  # not logged in
+
+
+def test_short_secret_key_refused(tmp_path):
+    with pytest.raises(ValueError, match="SECRET_KEY must be at least 32"):
+        create_app(Settings(secret_key="short", data_dir=tmp_path / "d"))
 
 
 def test_setup_rejects_mismatched_or_short_password(client, app):
@@ -132,7 +161,7 @@ def test_session_cookie_flags(client):
 
 
 def test_session_cookie_secure_when_configured(tmp_path):
-    s = Settings(secret_key="k", data_dir=tmp_path / "d", session_https_only=True)
+    s = Settings(secret_key=KEY, data_dir=tmp_path / "d", session_https_only=True)
     with TestClient(create_app(s, start_background=False), follow_redirects=False) as c:
         cookie = c.get("/setup").headers["set-cookie"].lower()
     assert "secure" in cookie
@@ -226,7 +255,7 @@ def test_consultant_name_and_logo(admin, app, settings):
 # --- lifespan ---------------------------------------------------------------
 
 def test_lifespan_recovers_interrupted_imports(tmp_path):
-    s = Settings(secret_key="k", data_dir=tmp_path / "d")
+    s = Settings(secret_key=KEY, data_dir=tmp_path / "d")
     s.data_dir.mkdir(parents=True)
     engine = make_engine(s.data_dir / "app.db")
     init_db(engine)
@@ -283,7 +312,7 @@ def test_background_tasks_start_and_stop(tmp_path, monkeypatch):
     monkeypatch.setattr(web_app, "NessusClient", FakeNessus)
     monkeypatch.setattr(web_app, "watch_once", lambda *a, **kw: events.append("watch") or [])
     monkeypatch.setattr(web_app, "janitor", lambda *a, **kw: events.append("janitor"))
-    s = Settings(secret_key="k", data_dir=tmp_path / "d", nessus_url="https://n:8834",
+    s = Settings(secret_key=KEY, data_dir=tmp_path / "d", nessus_url="https://n:8834",
                  nessus_access_key="a", nessus_secret_key="b")
     app = create_app(s)
     with TestClient(app):
@@ -310,7 +339,7 @@ def test_watcher_not_started_without_nessus_settings(tmp_path, monkeypatch):
 
     monkeypatch.setattr(web_app, "WorkerPool", FakePool)
     monkeypatch.setattr(web_app, "janitor", lambda *a, **kw: None)
-    s = Settings(secret_key="k", data_dir=tmp_path / "d", nessus_url="https://n:8834")
+    s = Settings(secret_key=KEY, data_dir=tmp_path / "d", nessus_url="https://n:8834")
     app = create_app(s)
     with TestClient(app):
         assert len(app.state.background_tasks) == 1  # janitor only

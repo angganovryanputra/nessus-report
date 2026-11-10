@@ -88,6 +88,21 @@ def parse_bulk_names(text: str) -> dict[str, str]:
     return out
 
 
+_FORMULA_START = ("=", "+", "-", "@")
+
+
+def _csv_safe(value: str) -> str:
+    """Neutralise spreadsheet formulas (CSV injection) with a leading apostrophe."""
+    return "'" + value if value.startswith(_FORMULA_START) else value
+
+
+def _csv_unsafe(value: str) -> str:
+    """Undo ``_csv_safe`` so export -> import round-trips exactly."""
+    if value.startswith("'") and value[1:].startswith(_FORMULA_START):
+        return value[1:]
+    return value
+
+
 def export_inventory_csv(session: Session, client_id: int) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
@@ -96,7 +111,7 @@ def export_inventory_csv(session: Session, client_id: int) -> str:
         select(InventoryEntry).where(InventoryEntry.client_id == client_id).order_by(InventoryEntry.id)
     )
     for e in rows:
-        w.writerow([e.ip, e.server_name or ""])
+        w.writerow([e.ip, _csv_safe(e.server_name or "")])
     return buf.getvalue()
 
 
@@ -104,7 +119,7 @@ def import_inventory_csv(session: Session, client_id: int, text: str) -> int:
     names: dict[str, str] = {}
     for row in csv.DictReader(io.StringIO(text.lstrip("﻿"))):
         ip = _norm(row.get("ip") or "")
-        name = (row.get("server_name") or "").strip()
+        name = _csv_unsafe((row.get("server_name") or "").strip())
         if name and ip:
             names[ip] = name
     _upsert_inventory(session, client_id, names)
