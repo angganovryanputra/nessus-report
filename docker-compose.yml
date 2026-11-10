@@ -1,0 +1,20 @@
+services:
+  nessus-report:
+    build: .
+    image: nessus-report:latest
+    platform: linux/amd64
+    ports: ["${BIND_ADDR:-0.0.0.0}:8080:8080"]
+    volumes: ["./data:/data"]
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      TMPDIR: /data/tmp
+    mem_limit: 12g
+    shm_size: 1gb
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=4).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

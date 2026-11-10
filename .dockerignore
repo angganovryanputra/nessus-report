@@ -1,0 +1,13 @@
+.venv
+.git
+.superpowers
+.pytest_cache
+.pytest_tmp
+__pycache__
+*.egg-info
+data/
+*.nessus
+*.pdf
+tests/
+docs/
+.env
