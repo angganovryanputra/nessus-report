@@ -9,7 +9,9 @@ from nessus_report.db.models import Client, Host, InventoryEntry, Report, Reques
 from nessus_report.db.session import SessionLocal, init_db, make_engine
 from nessus_report.engine.models import HostData
 from nessus_report.services import storage
-from nessus_report.services.storage import ClientHasRequestsError, HasRetestsError
+from nessus_report.services.storage import (
+    ClientHasRequestsError, HasRetestsError, RequestBusyError,
+)
 
 
 @pytest.fixture
@@ -189,3 +191,51 @@ def test_delete_client_without_requests(session, settings):
     c = _client(session)
     storage.delete_client(session, settings, c.id)
     assert session.get(Client, c.id) is None
+
+
+@pytest.mark.parametrize("status", ["generating", "importing"])
+def test_busy_request_guarded(session, settings, status):
+    c = _client(session)
+    r = _request(session, settings, c, status=status)
+    with pytest.raises(RequestBusyError):
+        storage.delete_request_files(session, settings, r.id)
+    with pytest.raises(RequestBusyError):
+        storage.delete_request(session, settings, r.id)
+    with pytest.raises(RequestBusyError):
+        storage.delete_request_files(session, settings, r.id)
+    assert (settings.data_dir / "output" / str(r.id)).exists()
+    storage.delete_request(session, settings, r.id, force=True)
+    assert session.get(Request, r.id) is None
+
+
+def test_size_survives_vanished_file(tmp_path, monkeypatch):
+    d = tmp_path / "d"
+    d.mkdir()
+    (d / "a").write_bytes(b"x" * 10)
+    (d / "gone").write_bytes(b"x" * 99)
+    (d / "b").write_bytes(b"x" * 5)
+    real = os.lstat
+
+    def fake(path, *a, **k):
+        if str(path).endswith("gone"):
+            raise FileNotFoundError(path)
+        return real(path, *a, **k)
+
+    monkeypatch.setattr(os, "lstat", fake)
+    assert storage._size(d) == 15
+
+
+def test_request_deletion_limited_to_output_and_uploads(session, settings):
+    c = _client(session)
+    r = _request(session, settings, c)
+    assets = settings.data_dir / "assets"
+    assets.mkdir(parents=True)
+    logo = assets / "logo.png"
+    logo.write_bytes(b"png")
+    rp = session.scalars(select(Report)).first()
+    rp.pdf_path = str(logo)
+    session.commit()
+    storage.delete_request_files(session, settings, r.id)
+    assert logo.exists()
+    storage.delete_request(session, settings, r.id)
+    assert logo.exists()
