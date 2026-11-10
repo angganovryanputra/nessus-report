@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -11,9 +12,11 @@ from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, Report, Request, Setting
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.remediation import os_family
+from nessus_report.engine.retest import compare
 from nessus_report.engine.render.assets import logo_data_uri
 from nessus_report.engine.render.context import (
     CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext, build_filename)
+from nessus_report.services.inventory import _norm
 
 
 def enqueue_request(session: Session, request_id: int, host_ids: list[int] | None = None) -> int:
@@ -62,9 +65,60 @@ def _logo(settings: Settings, rel: str | None) -> str | None:
         return None  # a missing/invalid logo must not fail the report
 
 
+def _key(ip: str) -> str:
+    return _norm(ip) or ip.strip()
+
+
+def _parent_scan_date(session: Session, parent: Request) -> date:
+    """Initial scan date: request.scan_start, else earliest host scan_start, else created_at."""
+    if parent.scan_start is not None:
+        return parent.scan_start.date()
+    starts = []
+    for h in session.scalars(select(Host).where(Host.request_id == parent.id)):
+        try:
+            sd = h.load().scan_start
+        except Exception:  # an unreadable parent host must not break the retest
+            continue
+        if sd is not None:
+            starts.append(sd)
+    if starts:
+        return min(starts).date()
+    return parent.created_at.date()
+
+
 def _retest_fields(session: Session, request: Request, host: Host) -> dict:
-    """Seam for Task 12: retest comparison fields (retest, out_of_initial_scope)."""
-    return {}
+    """Retest comparison fields: `retest` when the parent has this IP, else out-of-scope flag."""
+    if request.kind != "retest" or request.parent_id is None:
+        return {}
+    parent = session.get(Request, request.parent_id)
+    if parent is None:
+        return {"out_of_initial_scope": True}
+    want = _key(host.ip)
+    match = next((h for h in session.scalars(
+        select(Host).where(Host.request_id == parent.id).order_by(Host.id))
+        if _key(h.ip) == want), None)
+    if match is None:
+        return {"out_of_initial_scope": True}
+    return {"retest": compare(match.load(), host.load(), _parent_scan_date(session, parent))}
+
+
+def missing_in_retest(session: Session, request_id: int) -> list[str]:
+    """Parent IPs with no host in this retest request (sorted); [] for non-retest requests."""
+    request = session.get(Request, request_id)
+    if request is None or request.kind != "retest" or request.parent_id is None:
+        return []
+    have = {_key(ip) for ip in session.scalars(select(Host.ip).where(Host.request_id == request_id))}
+    parent_ips = {_key(ip) for ip in session.scalars(
+        select(Host.ip).where(Host.request_id == request.parent_id))}
+    return sorted(parent_ips - have, key=_ip_sort)
+
+
+def _ip_sort(ip: str):
+    try:
+        a = ipaddress.ip_address(ip)
+        return (a.version, int(a))
+    except ValueError:
+        return (9, 0, ip)
 
 
 def build_context_for_host(session: Session, host_id: int, settings: Settings) -> ReportContext:
