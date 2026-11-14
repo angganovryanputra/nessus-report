@@ -1,7 +1,5 @@
-import os
 import re
 from datetime import date
-from pathlib import Path
 
 import pytest
 
@@ -202,12 +200,8 @@ def test_filename():
     assert build_filename("10.1.1.5", "///", False) == "10.1.1.5.pdf"
 
 
-GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
-
-
-@pytest.mark.skipif(not GOLDEN or not Path(GOLDEN).exists(), reason="golden fixture not set")
-def test_golden_render():
-    host = next(h for h in iter_hosts(Path(GOLDEN)) if h.ip == "10.0.10.30")
+def test_golden_render(golden_host, golden):
+    host = golden_host
     ctx = ReportContext(
         consultant_name="PT. PGAS Telekomunikasi Nusantara", consultant_logo=None,
         client_name="Client", client_logo=None, brand_color="#0B6E79", cover_image=None,
@@ -217,7 +211,8 @@ def test_golden_render():
     html = render_report_html(ctx)
     for h in HEADINGS:
         assert h in html
-    assert "926" in html and "3,973" in html
+    for needle in golden["html_needles"]:
+        assert needle in html
     assert not re.search(r"""(src\s*=|url\()\s*["']?\s*https?://""", html, re.I)
 
 

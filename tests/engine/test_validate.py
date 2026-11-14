@@ -1,17 +1,11 @@
-import os
 from dataclasses import replace
 from datetime import datetime
-from pathlib import Path
-
-import pytest
 
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.grouping import FindingGroup
 from nessus_report.engine.models import Finding, HostData
 from nessus_report.engine.parser import iter_hosts
 from nessus_report.engine.validate import ValidationResult, reconcile
-
-GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
 
 
 def F(pid, sev=2):
@@ -78,19 +72,17 @@ def test_tampered_summary_counts_and_total():
     assert any("summary total" in e for e in r.errors)
 
 
-@pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
-def test_golden_all_hosts_reconcile():
+def test_golden_all_hosts_reconcile(golden):
     n = 0
-    for h in iter_hosts(Path(GOLDEN)):
+    for h in iter_hosts(golden["fixture"]):
         r = reconcile(h, build_summary(h))
         assert r.ok, (h.ip, r.errors)
         n += 1
-    assert n >= 1
+    assert n == golden["total_hosts"]
 
 
-@pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
-def test_golden_host_tampered_group():
-    h = next(x for x in iter_hosts(Path(GOLDEN)) if x.ip == "10.0.10.30")
+def test_golden_host_tampered_group(golden_host):
+    h = golden_host
     s = build_summary(h)
     assert reconcile(h, s).ok
     g = s.groups[0]

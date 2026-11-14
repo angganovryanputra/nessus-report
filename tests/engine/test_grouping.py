@@ -1,12 +1,9 @@
-import os
 from datetime import date
-from pathlib import Path
 
 import pytest
 
 from nessus_report.engine.grouping import FindingGroup, group_findings, package_key
 from nessus_report.engine.models import Finding
-from nessus_report.engine.parser import iter_hosts
 
 
 def F(pid, name=None, sev=2, **kw):
@@ -76,23 +73,21 @@ def test_aggregates():
     assert g.is_package and g.title == "x"
 
 
-GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
-
-
-@pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
-def test_golden():
-    host = next(h for h in iter_hosts(Path(GOLDEN)) if h.ip == "10.0.10.30")
+def test_golden(golden_host, golden):
+    exp = golden["groups"]
+    host = golden_host
     groups = group_findings(host.findings)
     assert sum(len(g.findings) for g in groups) == len(host.findings)
-    assert len(groups) == 225
-    assert groups[0].key == "pkg:polkit" and groups[0].max_vpr == 9.7
-    kernel = [g for g in groups if g.key == "pkg:Unbreakable Enterprise kernel"]
+    assert len(groups) == exp["count"]
+    assert groups[0].key == exp["first_key"] and groups[0].max_vpr == exp["first_max_vpr"]
+    kexp = exp["kernel"]
+    kernel = [g for g in groups if g.key == kexp["key"]]
     assert len(kernel) == 1
     k = kernel[0]
-    assert len(k.findings) == 104
-    assert len(k.unique_cves) == 1123
-    assert k.kev_count == 19 and k.metasploit_count == 11
+    assert len(k.findings) == kexp["findings"]
+    assert len(k.unique_cves) == kexp["unique_cves"]
+    assert k.kev_count == kexp["kev"] and k.metasploit_count == kexp["metasploit"]
     dist = {}
     for g in groups:
         dist[g.max_severity] = dist.get(g.max_severity, 0) + 1
-    assert dist == {4: 61, 3: 120, 2: 40, 1: 4}
+    assert dist == exp["max_severity_dist"]

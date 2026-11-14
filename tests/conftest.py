@@ -1,3 +1,6 @@
+import json
+import os
+from datetime import date
 from pathlib import Path
 from typing import Callable
 from xml.sax.saxutils import escape, quoteattr
@@ -44,3 +47,42 @@ def write_nessus(tmp_path) -> Callable[[list[dict]], Path]:
         p.write_text(nessus_xml(hosts), encoding="utf-8")
         return p
     return _write
+
+
+def _int_keys(d: dict) -> dict:
+    return {int(k): v for k, v in d.items()}
+
+
+@pytest.fixture(scope="session")
+def golden() -> dict:
+    """Golden expectations for the private reference scan.
+
+    The fixture path comes from NESSUS_GOLDEN_FIXTURE; the expected values from the
+    JSON at NESSUS_GOLDEN_EXPECTED (default: the fixture path with its suffix
+    replaced by ``.expected.json``, e.g. ``scan.nessus`` -> ``scan.expected.json``). Both files
+    hold client data and live outside the repo. Tests skip when either is missing.
+    """
+    fixture = os.environ.get("NESSUS_GOLDEN_FIXTURE")
+    if not fixture or not Path(fixture).is_file():
+        pytest.skip("NESSUS_GOLDEN_FIXTURE not set or missing")
+    expected = (os.environ.get("NESSUS_GOLDEN_EXPECTED")
+                or str(Path(fixture).with_suffix(".expected.json")))
+    if not Path(expected).is_file():
+        pytest.skip("golden expected JSON not found (NESSUS_GOLDEN_EXPECTED)")
+    g = json.loads(Path(expected).read_text(encoding="utf-8"))
+    g["fixture"] = Path(fixture)
+    g["host"]["raw_counts"] = _int_keys(g["host"]["raw_counts"])
+    g["host"]["scan_date"] = date.fromisoformat(g["host"]["scan_date"])
+    g["groups"]["max_severity_dist"] = _int_keys(g["groups"]["max_severity_dist"])
+    g["summary"]["severity_counts"] = _int_keys(g["summary"]["severity_counts"])
+    g["summary"]["cvss_bins"] = _int_keys(g["summary"]["cvss_bins"])
+    return g
+
+
+@pytest.fixture(scope="session")
+def golden_host(golden):
+    """The reference host parsed from the golden fixture (parsed once per session)."""
+    from nessus_report.engine.parser import iter_hosts
+
+    ip = golden["host"]["ip"]
+    return next(h for h in iter_hosts(golden["fixture"]) if h.ip == ip)

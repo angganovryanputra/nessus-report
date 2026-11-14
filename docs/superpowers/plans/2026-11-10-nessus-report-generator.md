@@ -9,8 +9,8 @@
 **Tech Stack:** Python 3.12, FastAPI, Jinja2, SQLAlchemy 2 + SQLite (WAL), Playwright (Chromium), defusedxml, httpx, argon2-cffi, itsdangerous, typer, pypdf (tests), pytest + pytest-asyncio.
 
 **Spec:** `docs/superpowers/specs/2026-11-10-nessus-report-generator-design.md`
-**Visual reference (approved mockups, contain client data — never copy into the repo):** `/path/to/client/.superpowers\brainstorm\512-1794284967\content\` — `cover-options.html` (covers A/B/C; B and C must be re-done with light backgrounds), `charts-v4.html` (summary pages, English copy), `workflow-detail.html` (findings overview + detail blocks).
-**Golden fixture (client data — never commit):** path from env `NESSUS_GOLDEN_FIXTURE`, currently `/path/to/client/fixtures\scan.nessus`. Golden tests are skipped when the env var is unset.
+**Visual reference (approved mockups, contain client data — never copy into the repo):** `<client folder>/.superpowers/brainstorm/<session>/content/` (outside the repo) — `cover-options.html` (covers A/B/C; B and C must be re-done with light backgrounds), `charts-v4.html` (summary pages, English copy), `workflow-detail.html` (findings overview + detail blocks).
+**Golden fixture (client data — never commit):** path from env `NESSUS_GOLDEN_FIXTURE` (a reference scan kept outside the repo). Expected values live in a git-ignored JSON next to it, path from env `NESSUS_GOLDEN_EXPECTED` (default: the fixture path with its suffix replaced by `.expected.json`). Golden tests are skipped when either file is missing.
 
 ## Global Constraints
 
@@ -110,7 +110,7 @@ tests/ (mirrors src; tests/conftest.py holds nessus_xml() builder)
   - `test_missing_host_props` (Review Focus 1): no `HostProperties` children → `ip == name`, `fqdn is None`, `scan_start is None`.
   - `test_rejects_entity_expansion`: billion-laughs DOCTYPE → raises `defusedxml.EntitiesForbidden`.
   - `test_roundtrip_dict`: `HostData.from_dict(h.to_dict()) == h`.
-  - `test_golden_host` (skip if no `NESSUS_GOLDEN_FIXTURE`): host `10.0.10.30` → `raw_counts == {0:71,1:11,2:215,3:567,4:133}`, `len(findings)==926`, unique CVEs `3973`, `fqdn == "host01.example.internal"`, `credentialed is True`, `scan_start.date() == date(2026,11,9)`; total hosts in file `177`.
+  - `test_golden_host` (skip if the golden fixture or expected JSON is missing): the reference host from the expected JSON → `raw_counts`, `len(findings)`, unique CVE count, `fqdn`, `credentialed`, `scan_start.date()` and the total host count in the file all equal the expected JSON values.
 - [ ] **Step 2:** `pytest tests/engine/test_parser.py -v` → FAIL.
 - [ ] **Step 3:** Implement with `defusedxml.ElementTree.iterparse(path, events=("end",))`, handling only `ReportHost` elements and calling `elem.clear()` after each. `HOST_START` format `"%a %b %d %H:%M:%S %Y"` (collapse double spaces first). Dates `%Y/%m/%d`. Bool fields true only for text `"true"`.
 - [ ] **Step 4:** `pytest tests/engine/test_parser.py -v` → PASS (golden runs in < 120 s).
@@ -137,7 +137,7 @@ tests/ (mirrors src; tests/conftest.py holds nessus_xml() builder)
   - `test_latest_advisory`: group with patch dates 2024/06/20 and 2026/11/02 → `latest` is the 2026 one.
   - versions: polkit output from spec §7 → `[("polkit-0.115-11.0.1.el8","polkit-0.115-13.0.1.el8_5.1"),("polkit-libs-0.115-11.0.1.el8","polkit-libs-0.115-13.0.1.el8_5.1")]`; `rpm_name("kernel-uek-5.4.17-2102.201.3.el8uek") == "kernel-uek"`.
   - remediation: `remediation_command("rhel", ["polkit","polkit-libs"], False) == "sudo dnf update polkit polkit-libs"`; kernel-uek → `"sudo dnf update kernel-uek && sudo reboot"`; windows → `None`.
-  - Golden: host 10.0.10.30 → 225 groups; first group key `pkg:polkit` (VPR 9.7); kernel group has 104 findings, 1,123 unique CVEs, kev_count 19, metasploit_count 11; group max-severity distribution `{4:61, 3:120, 2:40, 1:4}`.
+  - Golden: reference host → group count, first group key and its max VPR, the kernel group (findings, unique CVEs, kev_count, metasploit_count) and the group max-severity distribution all equal the expected JSON values.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement. **Step 4:** run → PASS.
 - [ ] **Step 5:** Commit `feat(engine): package grouping, version and remediation helpers`.
 
@@ -153,8 +153,8 @@ tests/ (mirrors src; tests/conftest.py holds nessus_xml() builder)
 - `narratives`: `fmt_int(n)->str`, `fmt_pct(x)->str` (one decimal, e.g. `"94.9%"`), `number_word(n)->str` (one…ten else digits), and one function per section returning the caption: `indicators_text(s)`, `age_text(s)`, `cvss_text(s)`, `priorities_text(s)`, `packages_text(s)`, `services_text(s)`, `maturity_text(s)`.
 
 - [ ] **Step 1: failing tests**
-  - Golden summary for 10.0.10.30: `severity_counts == {1:11,2:215,3:567,4:133}`, `unique_cves == 3973`, indicators `{total:926, exploit:406, epss_gt_10:106, kev:51, malware:31, metasploit:17}`, age bucket counts `7–30 d:17, 1–2 mo:40, 2–6 mo:111, 6–12 mo:91, 1–2 yr:130, > 2 yr:536`, `older_than_year == 666`, `median_patch_age_days == 852`, `cvss_bins` `{2:2,3:9,4:20,5:101,6:94,7:374,8:193,9:126,10:7}`, maturity `{Unproven:562, PoC:292, Functional:35, High:36}`, 13 services, top package sizes start `[104, 79, 32, 26, 22]`.
-  - Narratives, exact strings for golden: `indicators_text` == "Of 926 findings, 406 have a publicly available exploit and 51 are listed in the CISA Known Exploited Vulnerabilities (KEV) catalog, indicating active exploitation in the wild. Each indicator is counted independently."; `packages_text` == "Updating the ten packages below resolves 341 of 926 findings (37%). Updating the Unbreakable Enterprise kernel alone resolves 104 findings covering 1,123 CVEs."; `age_text` == "666 findings (72%) were published more than one year ago. The median age of available but unapplied patches is 852 days."; `cvss_text` == "Most findings fall within the 7.0–7.9 range (374 findings), and 133 findings score 9.0 or higher." (range = the fullest bin); `maturity_text` == "71 findings have an exploit rated Functional or High maturity."; `services_text` == "Nessus detected 13 open ports on this host."
+  - Golden summary for the reference host: `severity_counts`, `unique_cves`, indicators, age bucket counts, `older_than_year`, `median_patch_age_days`, `cvss_bins`, maturity, service count and the leading top-package sizes equal the expected JSON values.
+  - Narratives, exact strings for golden (stored in the expected JSON): `indicators_text`, `packages_text`, `age_text`, `cvss_text` (range = the fullest bin), `maturity_text`, `services_text`. Shapes: "Of N findings, X have a publicly available exploit and Y are listed in the CISA Known Exploited Vulnerabilities (KEV) catalog, indicating active exploitation in the wild. Each indicator is counted independently."; "Updating the ten packages below resolves A of N findings (P%). Updating the <package> alone resolves B findings covering C CVEs."; "A findings (P%) were published more than one year ago. The median age of available but unapplied patches is D days."; "M findings have an exploit rated Functional or High maturity."; "Nessus detected K open ports on this host."
   - Zero branches (synthetic): no KEV → indicators text contains "No findings on this host are listed in the CISA KEV catalog."; no findings → `packages_text` == "No package updates are required for this host."; no patch dates → age text omits the median sentence.
   - `priorities_text`: k KEV among top 6 → "The six findings with the highest Vulnerability Priority Rating (VPR). Three are listed in CISA KEV and should be remediated immediately." (k=0 → "None are listed in CISA KEV."; count word uses `number_word`, capitalised).
 - [ ] **Step 2:** FAIL → **Step 3:** implement → **Step 4:** PASS.
@@ -203,7 +203,7 @@ tests/ (mirrors src; tests/conftest.py holds nessus_xml() builder)
 - `PdfRenderer` async context manager: `async with PdfRenderer() as r: await r.render(html: str, out: Path) -> int` (returns bytes written). One browser per renderer, new page per render, `page.set_content(html, wait_until="load")`, `page.pdf(format="A4", print_background=True, display_header_footer=True, footer_template=<page X of Y + classification>, margin as CSS)`. Writes to `out.with_suffix(".tmp")` then renames (no half-written PDFs).
 - CLI: `nessus-report generate FILE.nessus --out DIR [--client-name TEXT] [--consultant-name TEXT] [--cover A|B|C] [--client-logo PATH] [--consultant-logo PATH] [--hosts IP,IP] [--names CSV]`. Runs parse → group/summary → reconcile → render with `asyncio.Semaphore(workers)` over a single `PdfRenderer` per worker; prints one line per host `OK|FAIL ip file|errors`; exit code 1 if any host failed validation (its PDF is not written).
 
-- [ ] **Step 1:** tests: synthetic 2-host file → 2 PDFs, each starts with `b"%PDF"`, `pypdf` text of page 1 contains the IP and "Vulnerability Assessment Report"; host with tampered counts (monkeypatch `reconcile` to return not ok) → no PDF, exit code 1. Golden (skippable): `--hosts 10.0.10.30` produces a PDF whose extracted text contains "Exploitability Indicators", "926", "1,123".
+- [ ] **Step 1:** tests: synthetic 2-host file → 2 PDFs, each starts with `b"%PDF"`, `pypdf` text of page 1 contains the IP and "Vulnerability Assessment Report"; host with tampered counts (monkeypatch `reconcile` to return not ok) → no PDF, exit code 1. Golden (skippable): `--hosts <reference ip>` produces a PDF whose extracted text contains the `pdf_needles` from the expected JSON.
 - [ ] **Step 2:** FAIL. **Step 3:** implement; `playwright install chromium` documented in README for local dev. **Step 4:** PASS.
 - [ ] **Step 5:** Commit `feat: PDF renderer and CLI`. (Milestone: engine usable from CLI.)
 
@@ -351,4 +351,4 @@ tests/ (mirrors src; tests/conftest.py holds nessus_xml() builder)
 ## Self-review notes
 
 - Spec coverage: §5 modules → Tasks 2–16; §6 report → Tasks 4, 6; §6a retest → Tasks 11–12; §7 accuracy → Tasks 2–5 (+ golden); §8 CRUD/flow → Tasks 9, 15, 16; §9 storage → Task 13; §10 security → Tasks 2 (defusedxml), 6 (escaping), 15 (auth/CSRF/uploads), 16 (path checks); §11 deploy → Task 17. Nessus pull → Task 14.
-- Golden values were computed from `scan.nessus` during design (median patch age 852 days relative to scan start 2026-11-09; kernel unique CVEs 1,123).
+- Golden values were computed from the reference scan during design (relative to its scan start date) and are kept only in the git-ignored expected JSON.
