@@ -118,3 +118,34 @@ def test_initial_scan_datetime_is_normalised_to_date():
     res = compare(initial_host(), rt, dt(2026, 5, 4, 9, 0))
     assert {n.finding.plugin_id: n.reason for n in res.new} ==         {400005: "not_detected", 400001: "published_after"}
     assert res.initial_scan_date == INITIAL_DATE and type(res.initial_scan_date) is date
+
+
+def test_duplicate_match_keys_are_paired_as_a_multiset():
+    """Duplicate ReportItems (same plugin/port/protocol) on either side pair one to one."""
+    dup_a = _f(51192, "SSL Certificate Cannot Be Trusted", 3, port=443, plugin_output="a")
+    dup_b = _f(51192, "SSL Certificate Cannot Be Trusted", 3, port=443, plugin_output="b")
+    dup_c = _f(51192, "SSL Certificate Cannot Be Trusted", 3, port=443, plugin_output="c")
+    initial = HostData(name="h", ip="10.1.1.5", findings=[POLKIT, dup_a, dup_b])
+
+    # Two initial duplicates, one left in the retest: one fixed, one remaining.
+    res = compare(initial, HostData(name="h", ip="10.1.1.5", findings=[dup_c]), INITIAL_DATE)
+    ssl = _by_title(res)["SSL Certificate Cannot Be Trusted"]
+    assert (ssl.status, ssl.fixed, ssl.total) == ("partial", 1, 2)
+    assert ssl.remaining == [dup_c]
+    assert res.new == []
+
+    # One more duplicate in the retest than initially: the extra one is new, not lost.
+    res = compare(initial, HostData(name="h", ip="10.1.1.5",
+                                    findings=[dup_a, dup_b, dup_c]), INITIAL_DATE)
+    ssl = _by_title(res)["SSL Certificate Cannot Be Trusted"]
+    assert (ssl.status, ssl.fixed, ssl.total) == ("open", 0, 2)
+    assert ssl.remaining == [dup_a, dup_b]
+    assert [n.finding for n in res.new] == [dup_c]
+    assert res.initial_total == 3
+    assert sum(s.fixed for s in res.statuses) == 1  # polkit only
+
+    # The very same object listed twice on both sides still pairs one to one.
+    res = compare(HostData(name="h", ip="1.1.1.1", findings=[SSL, SSL]),
+                  HostData(name="h", ip="1.1.1.1", findings=[SSL, SSL, SSL]), INITIAL_DATE)
+    assert res.statuses[0].total == 2 and res.statuses[0].fixed == 0
+    assert len(res.new) == 1
