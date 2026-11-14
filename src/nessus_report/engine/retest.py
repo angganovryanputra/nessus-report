@@ -1,12 +1,14 @@
 """Retest comparison: initial assessment vs retest scan of the same host (spec §6a).
 
-Matching is per finding by `Finding.match_key` (pluginID, port, protocol). Status is
+Matching is per finding by `Finding.match_key` (pluginID, port, protocol), as a multiset:
+duplicate keys are paired one to one. Status is
 assigned per initial finding group, so a package group with several advisories can be
 Partially Fixed. New findings are split by publication date so that advisories published
 after the initial scan are not presented as something the client missed.
 """
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
@@ -71,21 +73,29 @@ def _reason(f: Finding, initial_scan_date: date) -> Reason:
 def compare(initial: HostData, retest: HostData, initial_scan_date: date) -> RetestResult:
     if isinstance(initial_scan_date, datetime):  # datetime is a date subclass; compare days
         initial_scan_date = initial_scan_date.date()
-    current: dict[tuple[int, int, str], Finding] = {}
-    for f in retest.findings:
-        current.setdefault(f.match_key, f)
-    initial_keys = {f.match_key for f in initial.findings}
+    # Multiset matching: each retest finding answers for at most one initial finding with
+    # the same match_key, so duplicate ReportItems are neither double-counted nor lost.
+    current: dict[tuple[int, int, str], deque[int]] = {}  # key -> retest indices
+    for i, f in enumerate(retest.findings):
+        current.setdefault(f.match_key, deque()).append(i)
+    matched: set[int] = set()
 
     statuses = []
     for g in group_findings(initial.findings):
-        remaining = [current[f.match_key] for f in g.findings if f.match_key in current]
+        remaining = []
+        for f in g.findings:
+            pool = current.get(f.match_key)
+            if pool:
+                i = pool.popleft()
+                matched.add(i)
+                remaining.append(retest.findings[i])
         total = len(g.findings)
         fixed = total - len(remaining)
         status: Status = "fixed" if not remaining else "open" if fixed == 0 else "partial"
         statuses.append(GroupStatus(g, status, fixed, total, remaining))
 
     new = [NewFinding(f, _reason(f, initial_scan_date))
-           for f in retest.findings if f.match_key not in initial_keys]
+           for i, f in enumerate(retest.findings) if i not in matched]
 
     n_initial = len(initial.findings)
     n_fixed = sum(s.fixed for s in statuses)
