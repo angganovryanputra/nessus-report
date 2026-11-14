@@ -291,3 +291,10 @@ def test_retest_zero_initial_findings_note(write_nessus):
     ctx.retest = compare(empty, ctx.host, date(2026, 5, 4))
     comp = _section(render_report_html(ctx), "retest-comparison")
     assert "No findings were recorded in the initial assessment; there is nothing to compare." in comp
+
+
+def test_retest_view_skips_unused_initial_details(write_nessus):
+    from nessus_report.engine.render.views import build_view
+
+    assert build_view(make_ctx(write_nessus)).details  # initial report: detail blocks built
+    assert build_view(make_retest_ctx(write_nessus)).details == []  # retest uses r.details
