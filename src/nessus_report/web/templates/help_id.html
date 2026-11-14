@@ -58,6 +58,7 @@
     <h3>Linux / Git Bash</h3>
     {{ api_bash() }}
     <h3>Windows PowerShell</h3>
+    <p>Perintah ini ditulis untuk Windows PowerShell 5.1; di PowerShell 7 pakai <code>-d $body</code>.</p>
     {{ api_ps() }}
     <h3>Alternatif: token</h3>
     <p>Respons export juga berisi <code>token</code>. Dengan token, Anda bisa cek status dan mengunduh tanpa mengirim key:</p>
@@ -118,9 +119,9 @@
       <li><strong>Still Open</strong>: masih ditemukan seperti sebelumnya.</li>
       <li><strong>New</strong>: tidak ada di scan awal.</li>
     </ul>
-    <p>Host yang ada di scan awal tetapi tidak muncul di retest ditampilkan di <strong>Not scanned in retest</strong>. Host ini tidak mendapat laporan retest dan tidak dihitung sebagai fixed.</p>
+    <p>Host yang ada di scan awal tetapi tidak muncul di retest ditampilkan di <strong>Not scanned in retest</strong>. Host ini tidak mendapat laporan retest dan tidak dihitung sebagai fixed. Host yang tidak ada di scan awal mendapat laporan biasa dengan catatan "not part of the initial assessment scope".</p>
     <h3>Arsip</h3>
-    <p>Setelah PDF disalin ke SharePoint, pakai <strong>Delete local files</strong> pada request (atau di halaman Storage). Ini mengosongkan disk, tetapi temuan tetap tersimpan sehingga retest masih bisa dibuat. <strong>Delete</strong> pada request menghapus request beserta datanya.</p>
+    <p>Setelah PDF disalin ke penyimpanan dokumen Anda (mis. SharePoint), pakai <strong>Delete local files</strong> pada request (atau di halaman Storage). Ini mengosongkan disk, tetapi temuan tetap tersimpan sehingga retest masih bisa dibuat. <strong>Delete</strong> pada request menghapus request beserta datanya. Kalau request punya retest, Anda diminta konfirmasi dan retest itu ikut terhapus.</p>
     <h3>Host dengan validasi merah</h3>
     <p>Sebelum generate, aplikasi memeriksa apakah angka yang dihitungnya untuk sebuah host cocok dengan data mentah scan. Host yang gagal diperiksa ditampilkan merah beserta alasannya, dan tidak mendapat PDF, karena laporan dengan angka salah lebih berbahaya daripada tidak ada laporan. Baca alasannya dulu dan, kalau perlu, export ulang scan dari Nessus.</p>
   </section>
@@ -133,19 +134,19 @@
     {{ names_csv() }}
     <h3>Di dalam Docker</h3>
     {{ cli_docker() }}
-    <p>Hapus scan yang tadi disalin dari <code>/data/uploads</code> kalau sudah selesai.</p>
+    <p>File yang disalin ditaruh di <code>/data/tmp</code>. File itu dihapus otomatis setelah <code>TMP_TTL_DAYS</code>, dan boleh dihapus manual setelah dipakai.</p>
     <h3>Exit code</h3>
     <ul>
-      <li><code>0</code>: semua laporan berhasil dibuat.</li>
+      <li><code>0</code>: selesai. Kalau <code>--hosts</code> tidak cocok dengan host mana pun, tidak ada PDF yang dibuat.</li>
       <li><code>1</code>: minimal satu host gagal validasi atau render (host itu tidak mendapat PDF).</li>
-      <li><code>2</code>: file tidak valid atau tidak bisa dibaca.</li>
+      <li><code>2</code>: file tidak valid atau argumen tidak valid.</li>
     </ul>
   </section>
 
   <section class="card" id="troubleshooting">
     <h2>Troubleshooting</h2>
     <ul>
-      <li><strong>413 saat unggah</strong>: ukuran file melebihi batas. Naikkan <code>MAX_UPLOAD_MB</code> di <code>.env</code> lalu restart.</li>
+      <li><strong>413 saat unggah</strong>: ukuran file melebihi batas. Unggah file <code>.nessus</code> mengikuti <code>MAX_UPLOAD_MB</code>; naikkan di <code>.env</code> lalu restart. Logo dan form Settings punya batas tetap yang tidak berubah oleh setting ini.</li>
       <li><strong>Request macet di "importing" setelah restart</strong>: aplikasi memperbaikinya saat start. Scan yang ditautkan kembali ke waiting; file unggahan ditandai failed, jadi unggah ulang.</li>
       <li><strong>Laporan gagal dengan "too many attempts"</strong>: laporan terhenti tiga kali, biasanya karena crash atau kehabisan memori. Turunkan <code>WORKERS</code> lalu generate ulang host itu.</li>
       <li><strong>Aplikasi tidak bisa diakses dari jauh</strong>: <code>BIND_ADDR</code> harus berisi IP Tailscale host (<code>tailscale ip -4</code>). Default-nya, <code>127.0.0.1</code>, hanya lokal. Jangan pakai <code>0.0.0.0</code>.</li>

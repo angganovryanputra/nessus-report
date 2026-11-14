@@ -1,12 +1,12 @@
 {# Shared command blocks for help_id.html and help_en.html (identical in both languages). #}
 {% macro api_bash() %}<pre><code># Set these once per shell
-H="X-ApiKeys: accessKey=&lt;ACCESS_KEY&gt;; secretKey=&lt;SECRET_KEY&gt;"
-NESSUS=&lt;NESSUS_URL&gt;          # e.g. https://nessus.example:8834
+export H="X-ApiKeys: accessKey=&lt;ACCESS_KEY&gt;; secretKey=&lt;SECRET_KEY&gt;"
+export NESSUS=&lt;NESSUS_URL&gt;   # e.g. https://nessus.example:8834
 
 # 1. List scans (find the id)
 curl -sk -H "$H" "$NESSUS/scans"
 
-# 2. Start the export; the answer is {"token":"...","file":&lt;FILE_ID&gt;}
+# 2. Start the export; the answer is {"file":&lt;FILE_ID&gt;,"token":"..."}
 curl -sk -H "$H" -H "Content-Type: application/json" -X POST \
   "$NESSUS/scans/&lt;SCAN_ID&gt;/export" -d '{"format":"nessus"}'
 
@@ -16,7 +16,8 @@ curl -sk -H "$H" "$NESSUS/scans/&lt;SCAN_ID&gt;/export/&lt;FILE_ID&gt;/status"
 # 4. Download
 curl -sk -H "$H" "$NESSUS/scans/&lt;SCAN_ID&gt;/export/&lt;FILE_ID&gt;/download" -o scan.nessus</code></pre>{% endmacro %}
 
-{% macro api_ps() %}<pre><code># Windows PowerShell: use curl.exe (plain "curl" is an alias of Invoke-WebRequest)
+{% macro api_ps() %}<pre><code># Windows PowerShell 5.1; on PowerShell 7 use -d $body instead of the -replace form.
+# Use curl.exe (plain "curl" is an alias of Invoke-WebRequest)
 $H = "X-ApiKeys: accessKey=&lt;ACCESS_KEY&gt;; secretKey=&lt;SECRET_KEY&gt;"
 $Nessus = "&lt;NESSUS_URL&gt;"      # e.g. https://nessus.example:8834
 
@@ -25,7 +26,7 @@ curl.exe -sk -H $H "$Nessus/scans"
 
 # 2. Start the export
 $body = '{"format":"nessus"}'
-curl.exe -sk -H $H -H "Content-Type: application/json" -X POST `
+curl.exe -sk -H $H -H "Content-Type: application/json" `
   -d ($body -replace '"','\"') "$Nessus/scans/&lt;SCAN_ID&gt;/export"
 
 # 3. Poll until status is ready
@@ -43,10 +44,16 @@ set -euo pipefail
 SCAN="$1"
 FILE=$(curl -sk -H "$H" -H "Content-Type: application/json" -X POST \
   "$NESSUS/scans/$SCAN/export" -d '{"format":"nessus"}' \
-  | sed -n 's/.*"file":\([0-9]*\).*/\1/p')
-[ -n "$FILE" ] || { echo "export request failed (check H and the scan id)"; exit 1; }
-until curl -sk -H "$H" "$NESSUS/scans/$SCAN/export/$FILE/status" | grep -q '"status":"ready"'; do
-  echo "waiting for export..."; sleep 5
+  | sed -n 's/.*"file":\([0-9]*\).*/\1/p') || FILE=""
+[ -n "$FILE" ] || { echo "export request failed (check H, NESSUS and the scan id)"; exit 1; }
+for i in $(seq 1 360); do   # 360 x 5 s = 30 minutes
+  ST=$(curl -sk -H "$H" "$NESSUS/scans/$SCAN/export/$FILE/status")
+  case "$ST" in
+    *'"status":"ready"'*) break ;;
+    *'"status":"error"'*) echo "export failed on the Nessus side; export again"; exit 1 ;;
+  esac
+  echo "waiting for export ($i)..."; sleep 5
+  [ "$i" -lt 360 ] || { echo "timeout after 30 minutes"; exit 1; }
 done
 curl -sk -H "$H" "$NESSUS/scans/$SCAN/export/$FILE/download" -o "scan-$SCAN.nessus"
 echo "saved scan-$SCAN.nessus"</code></pre>{% endmacro %}
@@ -54,14 +61,18 @@ echo "saved scan-$SCAN.nessus"</code></pre>{% endmacro %}
 {% macro loop_ps() %}<pre><code># usage: .\export.ps1 -Scan &lt;SCAN_ID&gt;   (set $H and $Nessus first, see above)
 param([Parameter(Mandatory)][int]$Scan)
 $body = '{"format":"nessus"}'
-$r = curl.exe -sk -H $H -H "Content-Type: application/json" -X POST `
+$r = curl.exe -sk -H $H -H "Content-Type: application/json" `
   -d ($body -replace '"','\"') "$Nessus/scans/$Scan/export" | ConvertFrom-Json
 if (-not $r.file) { throw "export request failed (check `$H and the scan id)" }
-do {
+$ready = $false
+for ($i = 1; $i -le 360; $i++) {   # 360 x 5 s = 30 minutes
   Start-Sleep 5
   $s = curl.exe -sk -H $H "$Nessus/scans/$Scan/export/$($r.file)/status" | ConvertFrom-Json
   "status: $($s.status)"
-} until ($s.status -eq 'ready')
+  if ($s.status -eq 'ready') { $ready = $true; break }
+  if ($s.status -eq 'error') { throw "export failed on the Nessus side; export again" }
+}
+if (-not $ready) { throw "timeout after 30 minutes" }
 curl.exe -sk -H $H "$Nessus/scans/$Scan/export/$($r.file)/download" -o "scan-$Scan.nessus"</code></pre>{% endmacro %}
 
 {% macro cli_generate() %}<pre><code>nessus-report generate scan.nessus --out out/ \
@@ -75,10 +86,10 @@ curl.exe -sk -H $H "$Nessus/scans/$Scan/export/$($r.file)/download" -o "scan-$Sc
 10.0.0.6,DB-01</code></pre>{% endmacro %}
 
 {% macro cli_docker() %}<pre><code># copy the scan into the container's data volume
-docker compose cp scan.nessus nessus-report:/data/uploads/scan.nessus
+docker compose cp scan.nessus nessus-report:/data/tmp/scan.nessus
 
 # generate inside the container
-docker compose exec nessus-report nessus-report generate /data/uploads/scan.nessus \
+docker compose exec nessus-report nessus-report generate /data/tmp/scan.nessus \
   --out /data/output/cli --client-name "&lt;Client&gt;" --cover A --workers 4
 
 # copy the results back out
