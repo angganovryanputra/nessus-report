@@ -189,6 +189,24 @@ def test_watch_once_failure_isolated(session, tmp_path, monkeypatch):
     assert not (tmp_path / "uploads" / f"{bad.id}.nessus.part").exists()
 
 
+def test_watch_once_unexpected_error_is_generic(session, tmp_path, monkeypatch):
+    from nessus_report.services.ingest import IMPORT_FAILED
+
+    c = _setup(session)
+    r = _req(session, c.id, 1)
+    scans = [{"id": 1, "name": "a", "status": "completed", "folder_id": 3,
+              "last_modification_date": 1}]
+
+    def boom(*a, **k):
+        raise RuntimeError("C:/internal/path secret")
+
+    monkeypatch.setattr("nessus_report.integrations.watcher.ingest_file", boom)
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    watch_once(session, settings, _watch_client(scans), poll=0, timeout=5)
+    session.refresh(r)
+    assert r.status == "failed" and r.error == IMPORT_FAILED
+
+
 def test_watch_once_list_failure_does_not_raise(session, tmp_path):
     c = _setup(session)
     r = _req(session, c.id, 1)

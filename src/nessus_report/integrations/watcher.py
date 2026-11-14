@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from nessus_report.config import Settings
 from nessus_report.db.models import Request
 from nessus_report.integrations.nessus import NessusClient, NessusError
-from nessus_report.services.ingest import ingest_file
+from nessus_report.services.ingest import IMPORT_FAILED, ingest_file
 
 log = logging.getLogger(__name__)
 
@@ -81,8 +81,10 @@ def watch_once(
             session.commit()
             ingest_file(session, rid, final, settings=settings)
             ingested.append(rid)
-        except NessusError as e:
+        except NessusError as e:  # messages carry no secrets (method, path, status only)
+            log.warning("request %s: Nessus export failed: %s", rid, e)
             _fail(session, rid, f"Nessus export failed: {e}")
-        except Exception as e:  # noqa: BLE001 - one request must not stop the others
-            _fail(session, rid, f"Nessus import failed: {type(e).__name__}: {e}")
+        except Exception:  # noqa: BLE001 - one request must not stop the others
+            log.exception("request %s: Nessus import failed", rid)
+            _fail(session, rid, IMPORT_FAILED)
     return ingested

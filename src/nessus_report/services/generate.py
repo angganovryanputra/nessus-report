@@ -13,10 +13,15 @@ from nessus_report.db.models import Client, Host, Report, Request, Setting
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.remediation import os_family
 from nessus_report.engine.retest import compare
+from nessus_report.engine.validate import reconcile
 from nessus_report.engine.render.assets import logo_data_uri
 from nessus_report.engine.render.context import (
     CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext, build_filename)
 from nessus_report.services.inventory import _norm
+
+
+class ReportValidationError(Exception):
+    """The host data no longer reconciles with its computed summary: no PDF is produced."""
 
 
 def enqueue_request(session: Session, request_id: int, host_ids: list[int] | None = None) -> int:
@@ -127,6 +132,11 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
     client = session.get(Client, request.client_id)
     hd = host.load()
     summary = build_summary(hd)
+    check = reconcile(hd, summary)
+    if not check.ok:
+        raise ReportValidationError(
+            "Report not generated: host data failed validation (" + "; ".join(check.errors)
+            + ").")
     return ReportContext(
         consultant_name=_setting(session, "consultant_name") or CONSULTANT_DEFAULT,
         consultant_logo=_logo(settings, _setting(session, "consultant_logo_path")),

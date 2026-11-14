@@ -217,6 +217,25 @@ def delete_client(session: Session, settings: Settings, client_id: int, force: b
     session.commit()
 
 
+def remove_orphaned_parts(settings: Settings) -> int:
+    """Delete ``uploads/*.part`` left by an upload or Nessus export cut short by a crash.
+
+    Only called on startup, before any upload can be in progress.
+    """
+    uploads = Path(settings.data_dir) / "uploads"
+    n = 0
+    if not uploads.is_dir():
+        return 0
+    for entry in uploads.glob("*.part"):
+        try:
+            if entry.is_file() or entry.is_symlink():
+                entry.unlink()
+                n += 1
+        except OSError:
+            log.warning("could not remove orphaned upload %s", entry, exc_info=True)
+    return n
+
+
 def janitor(session: Session, settings: Settings, now: datetime) -> None:
     """Purge stale tmp entries; archive old generated requests when retention is on."""
     cutoff = now.timestamp() - settings.tmp_ttl_days * 86400

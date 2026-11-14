@@ -18,17 +18,19 @@ from nessus_report.db.session import init_db, make_engine
 from nessus_report.integrations.nessus import NessusClient
 from nessus_report.integrations.watcher import watch_once
 from nessus_report.services.ingest import recover_interrupted_imports
-from nessus_report.services.storage import janitor
+from nessus_report.services.storage import janitor, remove_orphaned_parts
 from nessus_report.web.auth import LoginRequired, csrf_protect
 from nessus_report.web.limits import MB, BodyLimitMiddleware, BodyLimits
 from nessus_report.web.routes import auth, clients, inventory, requests, storage
 from nessus_report.web.routes import settings as settings_routes
+from nessus_report.worker import queue
 from nessus_report.worker.runner import WorkerPool
 
 log = logging.getLogger(__name__)
 
 WATCH_INTERVAL = 60.0
 JANITOR_INTERVAL = 3600.0
+STALE_SWEEP_INTERVAL = 300.0  # reports `running` > queue.STALE_RUNNING_AFTER are requeued
 SESSION_MAX_AGE = 12 * 3600
 MIN_SECRET_KEY = 32
 
@@ -72,6 +74,13 @@ def _janitor_tick(settings: Settings, factory: sessionmaker) -> None:
         janitor(session, settings, datetime.now(timezone.utc))
 
 
+def _stale_tick(factory: sessionmaker) -> None:
+    with factory() as session:
+        n = queue.requeue_stuck(session)
+        if n:
+            log.warning("requeued %d report(s) stuck in running", n)
+
+
 def create_app(settings: Settings | None = None, start_background: bool = True) -> FastAPI:
     settings = settings or get_settings()
     if len(settings.secret_key or "") < MIN_SECRET_KEY:
@@ -93,6 +102,9 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
             n = recover_interrupted_imports(session)
             if n:
                 log.warning("recovered %d interrupted import(s)", n)
+        n = remove_orphaned_parts(settings)
+        if n:
+            log.warning("removed %d orphaned partial upload(s)", n)
         app.state.worker_pool = None
         app.state.background_tasks = []
         try:
@@ -101,7 +113,9 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
                 await pool.start()  # also requeues reports left `running`
                 app.state.worker_pool = pool
                 tasks = [asyncio.create_task(
-                    _every(JANITOR_INTERVAL, "janitor", _janitor_tick, settings, factory))]
+                    _every(JANITOR_INTERVAL, "janitor", _janitor_tick, settings, factory)),
+                    asyncio.create_task(
+                        _every(STALE_SWEEP_INTERVAL, "stale sweep", _stale_tick, factory))]
                 if nessus_configured(settings):
                     tasks.append(asyncio.create_task(
                         _every(WATCH_INTERVAL, "watcher", _watch_tick, settings, factory)))

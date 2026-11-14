@@ -118,6 +118,25 @@ def test_rejects_entity_expansion(tmp_path):
         list(iter_hosts(p))
 
 
+@pytest.mark.parametrize("xml", [
+    "<NessusClientData_v2><Report><ReportHost",
+    "<NessusClientData_v2><Report name='r'></Reprt></NessusClientData_v2>",
+    "not xml at all",
+])
+def test_malformed_xml_is_parse_error(tmp_path, xml):
+    p = tmp_path / "m.nessus"
+    p.write_text(xml, encoding="utf-8")
+    with pytest.raises(NessusParseError, match="malformed XML"):
+        list(iter_hosts(p))
+
+
+def test_report_name_malformed_is_parse_error(tmp_path):
+    p = tmp_path / "m.nessus"
+    p.write_text("not xml at all", encoding="utf-8")
+    with pytest.raises(NessusParseError):
+        report_name(p)
+
+
 def test_roundtrip_dict(write_nessus):
     h = _one(write_nessus, [
         _item(1, 3, cve=["C1"], vpr_score="5.5", see_also="x\ny",

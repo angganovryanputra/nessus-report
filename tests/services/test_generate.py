@@ -224,3 +224,49 @@ def test_failed_report_still_finalizes_request(engine, settings, write_nessus, m
         st = {x.host_id: (x.status, x.error) for x in s.query(Report).all()}
         assert st[bad] == ("failed", "RuntimeError: boom")
         assert s.get(Request, rid).status == "generated"
+
+
+def test_generation_time_reconcile_failure_fails_report(engine, settings, write_nessus,
+                                                        monkeypatch):
+    """Host data that no longer reconciles at generation time produces no PDF."""
+    import asyncio
+
+    from nessus_report.engine import analytics
+
+    p = write_nessus(_hosts())
+    with SessionLocal(bind=engine) as s:
+        r = _req(s, p)
+        ingest_file(s, r.id, p, settings=settings)
+        assert generate.enqueue_request(s, r.id) == 2
+        rid = r.id
+        hid = s.query(Host).filter_by(request_id=rid).first().id
+
+    real = analytics.group_findings
+
+    def lossy(findings):
+        groups = real(findings)
+        g = groups[0]
+        return [type(g)(g.key, g.title, g.is_package, g.findings[1:])] + groups[1:]
+
+    monkeypatch.setattr(analytics, "group_findings", lossy)
+    with SessionLocal(bind=engine) as s:
+        with pytest.raises(generate.ReportValidationError, match="failed validation"):
+            generate.build_context_for_host(s, hid, settings)
+
+    async def run():
+        pool = WorkerPool(settings, lambda: SessionLocal(bind=engine), idle_sleep=0.1)
+        await pool.start()
+        try:
+            await pool.wait_idle(timeout=120)
+        finally:
+            await pool.stop()
+
+    asyncio.run(run())
+    with SessionLocal(bind=engine) as s:
+        reps = s.query(Report).all()
+        assert [x.status for x in reps] == ["failed", "failed"]
+        for x in reps:
+            assert x.error.startswith("Report not generated: host data failed validation")
+            assert x.pdf_path is None
+        assert not list((settings.data_dir / "output").rglob("*.pdf"))
+        assert s.get(Request, rid).status == "generated"

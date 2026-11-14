@@ -4,6 +4,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Iterator
 
+from xml.etree.ElementTree import ParseError
+
 from defusedxml.ElementTree import iterparse
 
 from .models import Finding, HostData
@@ -134,10 +136,27 @@ def _host(rh) -> HostData:
     return host
 
 
+def _iterparse(path: Path, events: tuple[str, ...]):
+    """``defusedxml`` iterparse that reports malformed XML as :class:`NessusParseError`.
+
+    defusedxml's own errors (e.g. ``EntitiesForbidden``) are not ParseErrors and pass
+    through unchanged.
+    """
+    it = iterparse(str(path), events=events)
+    while True:
+        try:
+            item = next(it)
+        except StopIteration:
+            return
+        except ParseError as e:
+            raise NessusParseError(f"malformed XML: {e}") from None
+        yield item
+
+
 def iter_hosts(path: Path) -> Iterator[HostData]:
     """Stream HostData from a .nessus file with bounded memory."""
     report = None
-    for event, elem in iterparse(str(path), events=("start", "end")):
+    for event, elem in _iterparse(path, ("start", "end")):
         if event == "start":
             if elem.tag == "Report":
                 report = elem
@@ -152,7 +171,7 @@ def iter_hosts(path: Path) -> Iterator[HostData]:
 
 
 def report_name(path: Path) -> str | None:
-    for _event, elem in iterparse(str(path), events=("start",)):
+    for _event, elem in _iterparse(path, ("start",)):
         if elem.tag == "Report":
             return elem.get("name")
     return None

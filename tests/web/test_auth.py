@@ -279,6 +279,47 @@ def test_lifespan_recovers_interrupted_imports(tmp_path):
     assert rows[1].error == "Import was interrupted; please upload the file again."
 
 
+def test_lifespan_removes_orphaned_part_files(tmp_path):
+    s = Settings(secret_key=KEY, data_dir=tmp_path / "d")
+    uploads = s.data_dir / "uploads"
+    uploads.mkdir(parents=True)
+    (uploads / "3.nessus.part").write_bytes(b"partial")
+    (uploads / "upload-abc.nessus.part").write_bytes(b"partial")
+    (uploads / "4.nessus").write_bytes(b"complete")
+    app = create_app(s, start_background=False)
+    with TestClient(app):
+        assert sorted(p.name for p in uploads.iterdir()) == ["4.nessus"]
+
+
+def test_stale_tick_requeues_stuck_reports(tmp_path):
+    from datetime import timedelta
+
+    from nessus_report.db.models import Host, Report
+    from nessus_report.worker import queue
+
+    s = Settings(secret_key=KEY, data_dir=tmp_path / "d")
+    app = create_app(s, start_background=False)
+    with TestClient(app):
+        with app.state.session_factory() as db:
+            c = Client(name="Acme")
+            db.add(c)
+            db.flush()
+            r = Request(client_id=c.id, kind="new", ticket_no="T", requester="r",
+                        assessor="a", report_date=date(2026, 1, 1), status="generating")
+            db.add(r)
+            db.flush()
+            h = Host(request_id=r.id, name="h", ip="10.0.0.1")
+            db.add(h)
+            db.flush()
+            old = queue.utcnow() - queue.STALE_RUNNING_AFTER - timedelta(minutes=1)
+            db.add(Report(host_id=h.id, kind="new", status="running", attempts=1,
+                          started_at=old))
+            db.commit()
+        web_app._stale_tick(app.state.session_factory)
+        with app.state.session_factory() as db:
+            assert db.scalar(select(Report.status)) == "pending"
+
+
 def test_no_background_tasks_when_disabled(app):
     with TestClient(app):
         assert app.state.worker_pool is None
@@ -312,16 +353,17 @@ def test_background_tasks_start_and_stop(tmp_path, monkeypatch):
     monkeypatch.setattr(web_app, "NessusClient", FakeNessus)
     monkeypatch.setattr(web_app, "watch_once", lambda *a, **kw: events.append("watch") or [])
     monkeypatch.setattr(web_app, "janitor", lambda *a, **kw: events.append("janitor"))
+    monkeypatch.setattr(web_app, "_stale_tick", lambda *a, **kw: events.append("stale"))
     s = Settings(secret_key=KEY, data_dir=tmp_path / "d", nessus_url="https://n:8834",
                  nessus_access_key="a", nessus_secret_key="b")
     app = create_app(s)
     with TestClient(app):
         deadline = time.monotonic() + 5
-        while not {"watch", "janitor"} <= set(events) and time.monotonic() < deadline:
+        while not {"watch", "janitor", "stale"} <= set(events) and time.monotonic() < deadline:
             time.sleep(0.02)
-        assert len(app.state.background_tasks) == 2
+        assert len(app.state.background_tasks) == 3
     assert events[0] == "pool.start"
-    assert {"watch", "janitor"} <= set(events)
+    assert {"watch", "janitor", "stale"} <= set(events)
     assert events[-1] == "pool.stop"
     assert all(t.done() for t in app.state.background_tasks)
 
@@ -339,7 +381,8 @@ def test_watcher_not_started_without_nessus_settings(tmp_path, monkeypatch):
 
     monkeypatch.setattr(web_app, "WorkerPool", FakePool)
     monkeypatch.setattr(web_app, "janitor", lambda *a, **kw: None)
+    monkeypatch.setattr(web_app, "_stale_tick", lambda *a, **kw: None)
     s = Settings(secret_key=KEY, data_dir=tmp_path / "d", nessus_url="https://n:8834")
     app = create_app(s)
     with TestClient(app):
-        assert len(app.state.background_tasks) == 1  # janitor only
+        assert len(app.state.background_tasks) == 2  # janitor + stale sweep only
