@@ -7,22 +7,25 @@ Turns Nessus `.nessus` XML into branded per-IP English PDF reports. Web app (Fas
 1. Pastikan Docker dan Docker Compose terpasang di Mini PC (x86_64).
 2. Salin konfigurasi: `cp .env.example .env`.
 3. Isi `SECRET_KEY` di `.env` (min. 32 karakter): `python -c "import secrets;print(secrets.token_urlsafe(48))"`.
-4. Agar hanya bisa diakses lewat Tailscale, isi `BIND_ADDR` dengan IP Tailscale (`tailscale ip -4`).
+4. **Wajib:** isi `BIND_ADDR` di `.env` dengan IP Tailscale Mini PC (`tailscale ip -4`). Default-nya `127.0.0.1` (hanya bisa diakses dari Mini PC itu sendiri). Jangan pakai `0.0.0.0`: aplikasi akan terbuka ke semua jaringan yang terhubung ke Mini PC, tanpa TLS.
 5. Siapkan folder data: `mkdir -p data && sudo chown -R 1001:1001 data`.
 6. Jalankan: `docker compose up -d --build`.
-7. Buka `http://<ip-mini-pc>:8080/setup` dan buat akun admin pertama.
+7. Buka `http://<ip-tailscale>:8080/setup` dan buat akun admin pertama.
 8. Update: `git pull && docker compose up -d --build`. Backup: salin folder `./data`.
 
 ## Deploy
 
 Requires Docker with Compose on an x86_64 host. The image is built on the official Playwright image (Ubuntu 24.04, Python 3.12, Chromium preinstalled).
 
+1. `cp .env.example .env`
+2. In `.env`, set `SECRET_KEY` (at least 32 characters).
+3. **Required:** in `.env`, set `BIND_ADDR` to the Mini PC's Tailscale IP (`tailscale ip -4`). The default, `127.0.0.1`, is reachable only from the Mini PC itself. Never use `0.0.0.0`: it publishes the app to every network the Mini PC is on (LAN, Wi-Fi, anything else), and there is no TLS.
+4. Start it:
+
 ```
-cp .env.example .env
-# edit .env: set SECRET_KEY (>= 32 chars) and, ideally, BIND_ADDR
 mkdir -p data && sudo chown -R 1001:1001 data
 docker compose up -d --build
-curl -fsS http://localhost:8080/healthz
+curl -fsS http://<tailscale-ip>:8080/healthz   # or http://127.0.0.1:8080 with the default
 ```
 
 The container runs as the non-root `pwuser` (uid 1001). The bind-mounted `./data` must be writable by uid 1001, hence the `chown` above (if Docker creates `./data` for you it will be owned by root and the app fails to start). `./data` holds the SQLite database, uploads, logos and generated PDFs; `TMPDIR=/data/tmp` is set so large (up to 2 GB) multipart uploads spool on the data volume rather than in the container. The container is capped at 12 GB RAM with a 1 GB `/dev/shm` for Chromium.
@@ -51,11 +54,11 @@ docker compose stop && cp -a data data-backup-$(date +%F) && docker compose star
 
 ## Restricting access
 
-There is no TLS and the app is meant for a trusted network. Bind it to the Tailscale interface only by setting `BIND_ADDR` in `.env` to the host's Tailscale address (`tailscale ip -4`), then `docker compose up -d`. The port is then unreachable from the LAN. If you put it behind an HTTPS reverse proxy, set `SESSION_HTTPS_ONLY=true`.
+There is no TLS and the app is meant for a trusted network. The published port binds to `BIND_ADDR`, which defaults to `127.0.0.1` (local only). Set it in `.env` to the host's Tailscale address (`tailscale ip -4`), then `docker compose up -d`; the port is then unreachable from the LAN. Do not set `0.0.0.0`, which exposes the app on every interface. If you put it behind an HTTPS reverse proxy, set `SESSION_HTTPS_ONLY=true`.
 
 ## Configuration
 
-All settings are environment variables; see `.env.example` for the full annotated list (`SECRET_KEY`, `DATA_DIR`, `WORKERS`, `MAX_UPLOAD_MB`, `AUTO_DELETE_NESSUS`, `RETENTION_DAYS`, `TMP_TTL_DAYS`, `SESSION_HTTPS_ONLY`, `NESSUS_URL`, `NESSUS_ACCESS_KEY`, `NESSUS_SECRET_KEY`, `NESSUS_VERIFY_TLS`, `BIND_ADDR`).
+All settings are environment variables; see `.env.example` for the full annotated list (`SECRET_KEY`, `DATA_DIR`, `WORKERS`, `MAX_UPLOAD_MB`, `AUTO_DELETE_NESSUS`, `RETENTION_DAYS`, `TMP_TTL_DAYS`, `SESSION_HTTPS_ONLY`, `NESSUS_URL`, `NESSUS_ACCESS_KEY`, `NESSUS_SECRET_KEY`, `NESSUS_VERIFY_TLS`, `BIND_ADDR`, `DISPLAY_TZ`). Timestamps are stored in UTC and shown in `DISPLAY_TZ` (default `Asia/Jakarta`, labelled WIB).
 
 **Security note:** rotate (revoke and regenerate) any Nessus API key that has ever been pasted into a chat, ticket or log, including those used while this tool was designed.
 
