@@ -82,3 +82,15 @@ td.nowrap { white-space: nowrap; }
 ul.errors { margin: 4px 0 0; padding-left: 18px; font-size: .85rem; color: var(--danger); }
 .offscreen { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 [hidden] { display: none !important; }
+pre { background: #1d2430; color: #e8ecf2; padding: 12px 14px; border-radius: 6px; overflow-x: auto;
+  margin: 8px 0 16px; line-height: 1.4; }
+pre code { font-size: .85rem; color: inherit; white-space: pre; }
+.help h2 { margin-top: 8px; padding-top: 4px; }
+.help ul, .help ol { margin: 8px 0 12px; padding-left: 22px; }
+.help li { margin-bottom: 4px; }
+.lang-switch { display: flex; gap: 8px; margin: 0 0 16px; }
+.lang-switch a { padding: 4px 12px; border: 1px solid var(--accent); border-radius: 6px; text-decoration: none; }
+.lang-switch a[aria-current] { background: var(--accent); color: #fff; }
+ol.toc { columns: 2; column-gap: 32px; margin: 8px 0 0; padding-left: 22px; }
+ol.toc li { margin-bottom: 4px; }
+.warn { padding: 10px 14px; border-radius: 6px; background: #fff8e1; border: 1px solid #e0a800; margin: 8px 0 12px; }

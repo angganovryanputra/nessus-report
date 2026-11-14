@@ -21,7 +21,7 @@ from nessus_report.services.ingest import recover_interrupted_imports
 from nessus_report.services.storage import janitor, remove_orphaned_parts
 from nessus_report.web.auth import LoginRequired, csrf_protect
 from nessus_report.web.limits import MB, BodyLimitMiddleware, BodyLimits
-from nessus_report.web.routes import auth, clients, inventory, requests, storage
+from nessus_report.web.routes import auth, clients, help, inventory, requests, storage
 from nessus_report.web.routes import settings as settings_routes
 from nessus_report.web.templating import set_display_tz
 from nessus_report.worker import queue
@@ -174,7 +174,7 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
 
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
     for r in (auth.router, settings_routes.router, clients.router, inventory.router,
-              requests.router, storage.router):
+              requests.router, storage.router, help.router):
         app.include_router(r)
     return app
 
