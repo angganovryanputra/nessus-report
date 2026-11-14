@@ -64,7 +64,7 @@
         <select name="nessus_scan_id">
           <option value="">Choose a scan</option>
           {% for s in scans %}
-          <option value="{{ s.id }}" {% if values.nessus_scan_id == s.id %}selected{% endif %}>{{ s.name }} ({{ s.status }}, {{ s.last_modified.strftime("%d %b %Y %H:%M") }})</option>
+          <option value="{{ s.id }}" {% if values.nessus_scan_id == s.id %}selected{% endif %}>{{ s.name }} ({{ s.status }}, {{ s.last_modified | localtime }})</option>
           {% endfor %}
         </select>
         <span class="hint">The scan is imported automatically once Nessus reports it as completed.</span>

@@ -448,6 +448,38 @@ def test_dashboard_lists_requests_and_disk_usage(admin, app, imported):
     assert "<meter" in page
 
 
+def test_dashboard_shows_times_in_display_zone(admin, app, imported):
+    from datetime import datetime, timezone
+
+    rid, _ = imported
+    with _db(app) as s:
+        s.get(Request, rid).created_at = datetime(2026, 11, 10, 23, 30, tzinfo=timezone.utc)
+        s.commit()
+    page = admin.get("/").text
+    assert "11 Nov 2026 06:30 WIB" in page  # default DISPLAY_TZ Asia/Jakarta = UTC+7
+
+
+def test_localtime_filter_and_invalid_zone():
+    from datetime import datetime, timezone
+
+    from nessus_report.web import templating
+    from nessus_report.web.app import create_app
+
+    try:
+        templating.set_display_tz("UTC")
+        assert templating.localtime(datetime(2026, 1, 2, 3, 4)) == "02 Jan 2026 03:04 UTC"
+        templating.set_display_tz("Asia/Jakarta")
+        dt = datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc)
+        assert templating.localtime(dt, "%d %b %Y", label=False) == "02 Jan 2026"
+        assert templating.localtime(None) == ""
+        templating.set_display_tz("Europe/Amsterdam")
+        assert templating.localtime(dt).endswith(" CET")
+        with pytest.raises(ValueError, match="DISPLAY_TZ"):
+            create_app(Settings(secret_key=KEY, display_tz="Mars/Base"))
+    finally:
+        templating.set_display_tz("Asia/Jakarta")
+
+
 def test_storage_page_and_bulk_delete(admin, app, imported, settings):
     rid, _ = imported
     _fake_done_report(app, settings, rid)

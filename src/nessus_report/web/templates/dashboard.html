@@ -26,7 +26,7 @@
       <td><a href="/requests/{{ r.id }}">{{ r.ticket_no }}</a></td>
       <td><span class="status status-{{ r.status }}">{{ labels.get(r.status, r.status) }}</span></td>
       <td>{{ host_counts.get(r.id, 0) }}</td>
-      <td class="muted">{{ r.created_at.strftime("%d %b %Y %H:%M") }}</td>
+      <td class="muted">{{ r.created_at | localtime }}</td>
     </tr>
   {% endfor %}
   </tbody>

@@ -23,6 +23,7 @@ from nessus_report.web.auth import LoginRequired, csrf_protect
 from nessus_report.web.limits import MB, BodyLimitMiddleware, BodyLimits
 from nessus_report.web.routes import auth, clients, inventory, requests, storage
 from nessus_report.web.routes import settings as settings_routes
+from nessus_report.web.templating import set_display_tz
 from nessus_report.worker import queue
 from nessus_report.worker.runner import WorkerPool
 
@@ -88,6 +89,12 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
             f"SECRET_KEY must be at least {MIN_SECRET_KEY} characters; generate one with "
             "`python -c \"import secrets; print(secrets.token_urlsafe(48))\"`."
         )
+
+    try:
+        set_display_tz(settings.display_tz)
+    except (ValueError, KeyError) as e:  # ZoneInfoNotFoundError is a KeyError
+        raise ValueError(f"DISPLAY_TZ {settings.display_tz!r} is not a valid IANA time zone "
+                         "(e.g. Asia/Jakarta, UTC).") from e
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import Request, UploadFile
 from fastapi.templating import Jinja2Templates
@@ -25,7 +27,36 @@ def filesize(n: int | None) -> str:
     return f"{int(value)} bytes" if i == 0 else f"{value:.1f} {units[i]}"
 
 
+# Short labels for zones whose tzname() is only a numeric offset ("+07").
+_ZONE_LABELS = {"Asia/Jakarta": "WIB", "Asia/Pontianak": "WIB", "Asia/Makassar": "WITA",
+                "Asia/Jayapura": "WIT", "UTC": "UTC", "Etc/UTC": "UTC"}
+_display_tz: ZoneInfo = ZoneInfo("UTC")
+
+
+def set_display_tz(name: str) -> None:
+    """Zone used by the ``localtime`` filter; raises if ``name`` is not a valid IANA zone."""
+    global _display_tz
+    _display_tz = ZoneInfo(name)
+
+
+def localtime(value: datetime | None, fmt: str = "%d %b %Y %H:%M", label: bool = True) -> str:
+    """Format a stored (UTC) timestamp in the display zone, e.g. ``10 Nov 2026 14:05 WIB``.
+
+    Naive values are taken as UTC, which is how the database stores them.
+    """
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    local = value.astimezone(_display_tz)
+    text = local.strftime(fmt)
+    if label:
+        text += " " + (_ZONE_LABELS.get(_display_tz.key) or local.tzname() or _display_tz.key)
+    return text
+
+
 _env.filters["filesize"] = filesize
+_env.filters["localtime"] = localtime
 templates = Jinja2Templates(env=_env)
 
 

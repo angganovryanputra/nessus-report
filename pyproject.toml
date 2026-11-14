@@ -20,6 +20,7 @@ dependencies = [
   "python-multipart",
   "typer",
   "pypdf",
+  "tzdata",  # IANA zones for DISPLAY_TZ where the OS has none (Windows, slim images)
 ]
 
 [project.optional-dependencies]
