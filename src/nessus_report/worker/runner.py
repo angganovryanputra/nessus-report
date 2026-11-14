@@ -5,6 +5,7 @@ import logging
 from typing import Callable
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from nessus_report.config import Settings
@@ -16,13 +17,29 @@ from nessus_report.worker import queue
 
 log = logging.getLogger(__name__)
 
+# Pauses between the attempts of a result write that hit "database is locked":
+# five attempts over about ten seconds (plus SQLite's own busy timeout per attempt).
+LOCK_RETRY_DELAYS = (0.5, 1.5, 3.0, 5.0)
+
+
+def _is_locked(exc: BaseException) -> bool:
+    return isinstance(exc, OperationalError) and "database is locked" in str(exc).lower()
+
+
+def _error_text(exc: BaseException) -> str:
+    if isinstance(exc, generate.ReportValidationError):
+        return str(exc)
+    return f"{type(exc).__name__}: {exc}"
+
 
 class WorkerPool:
     def __init__(self, settings: Settings, session_factory: Callable[[], Session],
-                 idle_sleep: float = 1.0) -> None:
+                 idle_sleep: float = 1.0,
+                 lock_retry_delays: tuple[float, ...] = LOCK_RETRY_DELAYS) -> None:
         self.settings = settings
         self.session_factory = session_factory
         self.idle_sleep = idle_sleep
+        self.lock_retry_delays = tuple(lock_retry_delays)
         self._tasks: list[asyncio.Task] = []
         self._renderers: list[PdfRenderer] = []
         self._stopping = False
@@ -78,6 +95,26 @@ class WorkerPool:
                     session.rollback()
                     await asyncio.sleep(self.idle_sleep)
 
+    async def _write(self, session: Session, fn: Callable[[], object], what: str) -> bool:
+        """Run the committing write ``fn`` in a thread, retrying while SQLite is locked.
+
+        Returns False when every attempt hit "database is locked"; other errors propagate.
+        """
+        delays = (0.0, *self.lock_retry_delays)
+        for attempt, delay in enumerate(delays, 1):
+            if delay:
+                await asyncio.sleep(delay)
+            try:
+                await asyncio.to_thread(fn)
+                return True
+            except OperationalError as e:
+                await asyncio.to_thread(session.rollback)
+                if not _is_locked(e):
+                    raise
+                log.warning("database locked while %s (attempt %d/%d)", what, attempt,
+                            len(delays))
+        return False
+
     async def _process(self, session: Session, renderer: PdfRenderer, report_id: int,
                        host_id: int) -> None:
         request_id = None
@@ -92,7 +129,7 @@ class WorkerPool:
                 return rid, ctx, out
 
             request_id, ctx, out = await asyncio.to_thread(prepare)
-            html = render_report_html(ctx)
+            html = await asyncio.to_thread(render_report_html, ctx)
             size = await renderer.render(html, out, ctx.classification)
 
             def finish() -> None:
@@ -102,19 +139,46 @@ class WorkerPool:
                 generate.finalize_if_done(session, request_id, commit=False)
                 session.commit()
 
-            await asyncio.to_thread(finish)
+            if await self._write(session, finish, f"completing report {report_id}"):
+                return
+            error = "Could not save the finished report: database is locked."
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001 - one bad host must not stop the pool
-            session.rollback()
-            error = f"{type(e).__name__}: {e}"
+            await asyncio.to_thread(session.rollback)
+            log.warning("report %d failed: %s", report_id, _error_text(e))
+            error = _error_text(e)
+        await self._record_failure(session, report_id, host_id, request_id, error)
 
-            def fail() -> None:
-                queue.fail(session, report_id, error, commit=False)
-                rid = request_id if request_id is not None else session.scalar(
-                    select(Host.request_id).where(Host.id == host_id))
-                if rid is not None:
-                    generate.finalize_if_done(session, rid, commit=False)
-                session.commit()
+    async def _record_failure(self, session: Session, report_id: int, host_id: int,
+                              request_id: int | None, error: str) -> None:
+        """Mark the report failed (and finalise its request); if even that cannot be
+        written, put the report back to `pending`. A report left `running` by a failure
+        here is picked up by the periodic stale sweep."""
+        def fail() -> None:
+            queue.fail(session, report_id, error, commit=False)
+            rid = request_id if request_id is not None else session.scalar(
+                select(Host.request_id).where(Host.id == host_id))
+            if rid is not None:
+                generate.finalize_if_done(session, rid, commit=False)
+            session.commit()
 
-            await asyncio.to_thread(fail)
+        try:
+            if await self._write(session, fail, f"failing report {report_id}"):
+                return
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - fall through to the best-effort reset
+            await asyncio.to_thread(session.rollback)
+            log.exception("could not mark report %d failed", report_id)
+        try:
+            if await self._write(session, lambda: queue.reset_pending(session, report_id),
+                                 f"resetting report {report_id}"):
+                log.error("report %d could not be finished or failed; reset to pending",
+                          report_id)
+                return
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            await asyncio.to_thread(session.rollback)
+        log.error("report %d left running; the stale sweep will requeue it", report_id)

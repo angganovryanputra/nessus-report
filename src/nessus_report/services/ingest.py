@@ -1,18 +1,21 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from nessus_report.config import Settings, get_settings
-from nessus_report.db.models import Host, Request
+from nessus_report.db.models import Host, Request, compress_host
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.parser import NessusParseError, iter_hosts
 from nessus_report.engine.validate import reconcile
 from nessus_report.services.inventory import resolve_server_name
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -47,50 +50,91 @@ def _fail(session: Session, request_id: int, message: str) -> None:
     session.commit()
 
 
+@dataclass
+class _StagedHost:
+    """What phase 1 keeps per host: the compressed blob plus small metadata."""
+    name: str
+    ip: str
+    fqdn: str | None
+    os: str | None
+    validation_ok: bool
+    validation_errors: list[str]
+    data_gz: bytes
+
+
+IMPORT_FAILED = "Import failed. See server logs for details."
+
+
+def _parse(path: Path, result: IngestResult) -> tuple[list[_StagedHost], datetime | None]:
+    """Phase 1: parse, summarise, reconcile and compress every host. Touches no database."""
+    staged: list[_StagedHost] = []
+    earliest = None
+    for hd in iter_hosts(path):
+        ref = hd.scan_start.date() if hd.scan_start else date.today()
+        validation = reconcile(hd, build_summary(hd, ref))
+        staged.append(_StagedHost(
+            name=hd.name, ip=hd.ip, fqdn=hd.fqdn, os=hd.os, validation_ok=validation.ok,
+            validation_errors=list(validation.errors), data_gz=compress_host(hd)))
+        result.hosts += 1
+        if not validation.ok:
+            result.failed.append(hd.name)
+        if hd.scan_start and (earliest is None or hd.scan_start < earliest):
+            earliest = hd.scan_start
+        del hd  # only the compressed blob is kept between hosts
+    return staged, earliest
+
+
 def ingest_file(
     session: Session, request_id: int, path: Path, settings: Settings | None = None
 ) -> IngestResult:
+    """Import a .nessus file into ``request_id`` (all-or-nothing).
+
+    Phase 1 parses and compresses every host with no write transaction open, so the
+    SQLite write lock is not held while a large file is parsed. Phase 2 replaces the
+    request's hosts and updates the request in one short transaction.
+    """
     settings = settings or get_settings()
     path = Path(path)
     request = session.get(Request, request_id)
     request.status = "importing"
     request.error = None
+    client_id = request.client_id
     session.commit()
     result = IngestResult()
     try:
+        staged, earliest = _parse(path, result)
+        session.rollback()  # make sure phase 2 starts a fresh, short transaction
         session.execute(delete(Host).where(Host.request_id == request_id))
-        earliest = None
-        for hd in iter_hosts(path):
-            ref = hd.scan_start.date() if hd.scan_start else date.today()
-            summary = build_summary(hd, ref)
-            validation = reconcile(hd, summary)
+        added = []
+        for st in staged:
             host = Host(
                 request_id=request_id,
-                name=hd.name,
-                ip=hd.ip,
-                fqdn=hd.fqdn,
-                os=hd.os,
-                validation_ok=validation.ok,
-                validation_errors=list(validation.errors),
-                server_name=resolve_server_name(session, request.client_id, hd.ip, hd.fqdn),
+                name=st.name,
+                ip=st.ip,
+                fqdn=st.fqdn,
+                os=st.os,
+                validation_ok=st.validation_ok,
+                validation_errors=st.validation_errors,
+                server_name=resolve_server_name(session, client_id, st.ip, st.fqdn),
+                data_gz=st.data_gz,
             )
-            host.store(hd)
             session.add(host)
-            session.flush()
-            session.expunge(host)  # keep memory bounded; transaction stays open
-            result.hosts += 1
-            if not validation.ok:
-                result.failed.append(hd.name)
-            if hd.scan_start and (earliest is None or hd.scan_start < earliest):
-                earliest = hd.scan_start
+            added.append(host)
+        del staged
+        request = session.get(Request, request_id)
         request.scan_start = earliest
         request.status = "imported"
         session.commit()
+        for host in added:
+            session.expunge(host)  # the blobs are not needed after the commit
+        del added
     except NessusParseError as e:
+        log.warning("request %s: invalid Nessus file: %s", request_id, e)
         _fail(session, request_id, f"Invalid Nessus file: {e}")
         return IngestResult()
-    except Exception as e:  # noqa: BLE001 - any ingest failure must be recorded, not raised
-        _fail(session, request_id, f"Import failed: {type(e).__name__}: {e}")
+    except Exception:  # noqa: BLE001 - any ingest failure must be recorded, not raised
+        log.exception("request %s: import failed", request_id)
+        _fail(session, request_id, IMPORT_FAILED)
         return IngestResult()
     # Only after the import is durably committed is the upload removed.
     if settings.auto_delete_nessus and not result.failed:

@@ -5,7 +5,7 @@ import pytest
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, InventoryEntry, Request
 from nessus_report.db.session import SessionLocal, init_db, make_engine
-from nessus_report.services.ingest import ingest_file
+from nessus_report.services.ingest import IMPORT_FAILED, ingest_file
 
 
 @pytest.fixture
@@ -83,6 +83,7 @@ def test_corrupt_xml_fails_and_keeps_file(session, tmp_path):
     res = ingest_file(session, r.id, p, settings=_settings(True))
     session.refresh(r)
     assert r.status == "failed" and r.error and "Traceback" not in r.error
+    assert r.error.startswith("Invalid Nessus file: malformed XML")
     assert p.exists() and res.hosts == 0
 
 
@@ -112,7 +113,8 @@ def test_commit_failure_keeps_file(session, write_nessus, monkeypatch):
     ingest_file(session, r.id, p, settings=_settings(True))
     monkeypatch.undo()
     session.refresh(r)
-    assert p.exists() and r.status == "failed" and "disk full" in r.error
+    assert p.exists() and r.status == "failed"
+    assert r.error == IMPORT_FAILED and "disk full" not in r.error  # details go to the log
     assert session.query(Host).count() == 0
 
 
@@ -129,3 +131,67 @@ def test_unlink_failure_keeps_path(session, write_nessus, monkeypatch):
     monkeypatch.undo()
     session.refresh(r)
     assert res.hosts == 2 and r.status == "imported" and r.nessus_path == str(p) and p.exists()
+
+
+def test_parse_phase_holds_no_write_lock(session, write_nessus, monkeypatch):
+    """While hosts are parsed, another connection can still write (no lock is held)."""
+    import sqlite3
+
+    from nessus_report.services import ingest
+
+    p = write_nessus(_hosts())
+    _, r = _req(session, p)
+    db = session.get_bind().url.database
+    real = ingest.iter_hosts
+    writable = []
+
+    def probing(path):
+        for hd in real(path):
+            con = sqlite3.connect(db, timeout=0)
+            try:
+                con.execute("BEGIN IMMEDIATE")  # fails at once if a write lock is held
+                con.execute("ROLLBACK")
+                writable.append(True)
+            except sqlite3.OperationalError:
+                writable.append(False)
+            finally:
+                con.close()
+            yield hd
+
+    monkeypatch.setattr(ingest, "iter_hosts", probing)
+    res = ingest_file(session, r.id, p, settings=_settings(False))
+    assert res.hosts == 2 and writable == [True, True]
+    session.refresh(r)
+    assert r.status == "imported" and len(r.hosts) == 2
+
+
+def test_parse_failure_midway_keeps_previous_hosts(session, write_nessus, monkeypatch):
+    """All-or-nothing: an error on a later host leaves the earlier import untouched."""
+    from nessus_report.services import ingest
+
+    p = write_nessus(_hosts())
+    _, r = _req(session, p)
+    ingest_file(session, r.id, p, settings=_settings(False))
+    real = ingest.iter_hosts
+
+    def broken(path):
+        it = real(path)
+        yield next(it)
+        raise ValueError("secret detail")
+
+    monkeypatch.setattr(ingest, "iter_hosts", broken)
+    ingest_file(session, r.id, p, settings=_settings(True))
+    session.refresh(r)
+    assert r.status == "failed" and r.error == IMPORT_FAILED and p.exists()
+    assert session.query(Host).filter_by(request_id=r.id).count() == 2
+
+
+def test_ip_normalised_for_inventory_prefill(session, write_nessus):
+    h = _hosts()
+    h[0]["props"]["host-ip"] = "2001:0db8::0001"
+    p = write_nessus(h)
+    c, r = _req(session, p)
+    session.add(InventoryEntry(client_id=c.id, ip="2001:db8::1", server_name="V6"))
+    session.commit()
+    ingest_file(session, r.id, p, settings=_settings(False))
+    assert {h.name: h.server_name for h in r.hosts}["10.0.0.1"] == "V6"

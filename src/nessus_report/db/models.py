@@ -19,6 +19,11 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def compress_host(h: HostData) -> bytes:
+    """The ``Host.data_gz`` encoding of a parsed host (zlib-compressed JSON)."""
+    return zlib.compress(json.dumps(h.to_dict()).encode("utf-8"))
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -139,7 +144,7 @@ class Host(Base):
     )
 
     def store(self, h: HostData) -> None:
-        self.data_gz = zlib.compress(json.dumps(h.to_dict()).encode("utf-8"))
+        self.data_gz = compress_host(h)
 
     def load(self) -> HostData:
         return HostData.from_dict(json.loads(zlib.decompress(self.data_gz).decode("utf-8")))
@@ -156,6 +161,7 @@ class Report(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _dt()
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # set when claimed
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     host: Mapped[Host] = relationship(back_populates="reports")

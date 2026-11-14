@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import asyncio
+import io
 from html import escape
 from pathlib import Path
-
-import io
 
 from pypdf import PdfReader, PdfWriter
 from playwright.async_api import Browser, Playwright, async_playwright
@@ -19,6 +19,18 @@ def footer_template(classification: str) -> str:
         '<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>'
         '</div>'
     )
+
+
+def _merge(parts: tuple[bytes, ...], tmp: Path, out: Path) -> int:
+    """Concatenate PDF ``parts`` into ``out`` (written via ``tmp``); returns its size."""
+    w = PdfWriter()
+    for data in parts:
+        for pg in PdfReader(io.BytesIO(data)).pages:
+            w.add_page(pg)
+    with tmp.open("wb") as fh:
+        w.write(fh)
+    tmp.replace(out)
+    return out.stat().st_size
 
 
 class PdfRenderer:
@@ -53,14 +65,8 @@ class PdfRenderer:
         try:
             cover = await self._pdf(html, ".cover", classification, cover=True)
             body = await self._pdf(html, ".cover", classification, cover=False)
-            w = PdfWriter()
-            for data in (cover, body):
-                for pg in PdfReader(io.BytesIO(data)).pages:
-                    w.add_page(pg)
-            with tmp.open("wb") as fh:
-                w.write(fh)
-            tmp.replace(out)
-            return out.stat().st_size
+            # pypdf is CPU-bound: merge off the event loop so other workers keep running.
+            return await asyncio.to_thread(_merge, (cover, body), tmp, out)
         finally:
             tmp.unlink(missing_ok=True)
 
