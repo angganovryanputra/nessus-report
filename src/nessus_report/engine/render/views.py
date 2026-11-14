@@ -442,7 +442,9 @@ def build_view(ctx: ReportContext) -> ReportView:
         overview=[_group_row(i, g) for i, g in enumerate(major, 1)],
         overview_rest=dict(medium=sum(1 for g in minor if g.max_severity == 2),
                            low=sum(1 for g in minor if g.max_severity == 1)),
-        details=[build_detail_block(g, ctx.os_family, reference) for g in major],
+        # Retest reports render the retest view's own detail blocks (r.details) instead.
+        details=[] if retest else [build_detail_block(g, ctx.os_family, reference)
+                                   for g in major],
         appendix_a=[_group_row(i, g) for i, g in enumerate(minor, 1)],
         appendix_b=appendix_b,
     )
