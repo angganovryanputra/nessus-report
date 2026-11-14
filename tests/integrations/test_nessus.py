@@ -27,12 +27,12 @@ def test_list_scans_and_header():
     def handler(req):
         seen["h"] = req.headers["X-ApiKeys"]
         return httpx.Response(200, json={"scans": [
-            {"id": 117, "name": "CLIENT", "status": "completed", "folder_id": 3,
+            {"id": 42, "name": "Example scan", "status": "completed", "folder_id": 3,
              "last_modification_date": 1794279373}]})
 
     scans = make_client(handler).list_scans()
     assert seen["h"] == KEY_HDR
-    assert scans[0].id == 117 and scans[0].status == "completed" and scans[0].folder_id == 3
+    assert scans[0].id == 42 and scans[0].status == "completed" and scans[0].folder_id == 3
     assert scans[0].last_modified == datetime.fromtimestamp(1794279373, tz=timezone.utc)
     assert scans[0].last_modified.tzinfo is not None
 

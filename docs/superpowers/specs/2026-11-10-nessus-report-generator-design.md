@@ -6,7 +6,7 @@ Status: draft, menunggu persetujuan
 
 ## 1. Intent
 
-Tim VA menjalankan assessment Nessus berskala besar (contoh: scan "Client Production", 177 host). Hasil yang diserahkan ke klien adalah **satu laporan PDF per IP**. Ekspor bawaan Nessus tidak memadai:
+Tim VA menjalankan assessment Nessus berskala besar (contoh: reference scan, 177 host). Hasil yang diserahkan ke klien adalah **satu laporan PDF per IP**. Ekspor bawaan Nessus tidak memadai:
 
 - Ekspor PDF Nessus Professional 10.12.6 via API **gagal** (`status: error`) untuk scan besar.
 - Ekspor HTML berhasil tapi 77 MB, tampilannya generik, dan tidak menampilkan data threat intel (VPR, EPSS, CISA KEV, Metasploit) yang sebenarnya ada di data.
@@ -44,7 +44,7 @@ Tool ini mengubah file `.nessus` (XML) menjadi PDF per IP yang bermerek (logo PG
 ## 3. Constraints
 
 - Host: Mini PC AMD (x86_64), RAM 32 GB, Docker, akses remote via Tailscale (tidak diekspos ke internet publik). Default 4 worker render (±0,5–1 GB per Chromium), bisa diubah lewat env; image untuk linux/amd64.
-- Sumber data: Nessus Professional 10.12.6 (API ekspor `format: nessus` terverifikasi bekerja; file scan = 165 MB, siap dalam ±20 detik).
+- Sumber data: Nessus Professional 10.12.6 (API ekspor `format: nessus` terverifikasi bekerja; file reference scan = 165 MB, siap dalam ±20 detik).
 - `.nessus` bisa sangat besar (165 MB+) → parsing streaming, tidak dimuat utuh ke memori.
 - Bahasa isi laporan: **Inggris**, nada formal dan faktual. UI aplikasi: Indonesia atau Inggris (keputusan builder; default Inggris sederhana).
 - Tanpa koneksi SharePoint/Graph; pemindahan arsip manual.
@@ -136,13 +136,13 @@ Narasi berupa template dengan cabang kondisi (mis. tanpa KEV → "No findings on
 
 - Parse streaming dengan `defusedxml` (aman dari XXE/entity expansion), satu kali per file; hasil disimpan di SQLite.
 - Satu "finding" = satu `ReportItem` dengan severity ≥ 1. Severity 0 hanya dipakai untuk Detected Services/info host.
-- CVE unik dihitung sebagai himpunan, bukan dijumlah (koreksi: kernel = 1,123 CVE unik, bukan 1,206).
+- CVE unik dihitung sebagai himpunan, bukan dijumlah (koreksi: kernel di reference scan dihitung ulang sebagai himpunan CVE unik, bukan jumlah per advisory).
 - **Pengelompokan paket**: regex nama plugin untuk advisory distro (ELSA, RHSA, CESA, ALSA, RLSA, USN, DSA, DLA, SUSE, ALAS, dst.) → nama paket. Tidak cocok → grup sendiri berdasarkan nama plugin. Invarian: setiap finding masuk tepat satu grup.
 - **Versi yang dibutuhkan**: dari baris `Should be :` pada `plugin_output` advisory dengan `patch_publication_date` terbaru di grup itu. Bila tidak ada → tampilkan solusi teks Nessus.
 - **Perintah remediasi** dari keluarga OS: Oracle/RHEL/CentOS/Rocky/Alma → `dnf`/`yum`; Ubuntu/Debian → `apt`; Windows → rujukan KB; lainnya → solusi teks saja. Paket kernel → tambahkan reboot.
 - **Rekonsiliasi per host** (wajib lulus sebelum render): jumlah ReportItem per severity di XML = di DB = di laporan; jumlah anggota semua grup = total finding. Gagal → host ditandai merah, PDF tidak dibuat, detail muncul di laporan validasi.
 - Field opsional yang kosong (VPR, EPSS, CVSS) tidak boleh menjadi 0 diam-diam; tampil "—" dan dikecualikan dari statistik.
-- **Golden tests**: angka scan host 10.0.10.30 (926 finding, 133/567/215/11, 225 grup paket, 51 KEV, 406 exploit, 3,973 CVE unik). Fixture asli berisi data klien, jadi disimpan di luar repo (path lewat env) dan tidak di-commit. Repo hanya berisi fixture sintetis kecil.
+- **Golden tests**: angka-angka satu host dari reference scan (jumlah finding per severity, grup paket, KEV, exploit, CVE unik, narasi). Fixture asli dan nilai ekspektasinya (`*.expected.json`) berisi data klien, jadi disimpan di luar repo (path lewat env `NESSUS_GOLDEN_FIXTURE` / `NESSUS_GOLDEN_EXPECTED`) dan tidak di-commit. Repo hanya berisi fixture sintetis kecil.
 
 ## 8. Alur aplikasi & CRUD
 

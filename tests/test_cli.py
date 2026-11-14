@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 import pytest
@@ -80,16 +79,14 @@ def test_logo_to_data_uri(tmp_path):
         cli.logo_data_uri(bad)
 
 
-GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
-
-
-@pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
-def test_golden_host(tmp_path):
-    res = runner.invoke(app, ["generate", GOLDEN, "--out", str(tmp_path), "--hosts", "10.0.10.30"])
+def test_golden_host(tmp_path, golden):
+    ip = golden["host"]["ip"]
+    res = runner.invoke(app, ["generate", str(golden["fixture"]), "--out", str(tmp_path),
+                              "--hosts", ip])
     assert res.exit_code == 0, res.output
-    (pdf,) = tmp_path.glob("10.0.10.30*.pdf")
+    (pdf,) = tmp_path.glob(f"{ip}*.pdf")
     text = "\n".join(p.extract_text() for p in PdfReader(str(pdf)).pages)
-    for needle in ("Exploitability Indicators", "926", "1,123"):
+    for needle in golden["pdf_needles"]:
         assert needle in text
 
 

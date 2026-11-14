@@ -1,14 +1,7 @@
-import os
 from datetime import date, datetime
-from pathlib import Path
-
-import pytest
 
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.models import Finding, HostData
-from nessus_report.engine.parser import iter_hosts
-
-GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
 
 
 def F(pid, sev=2, **kw):
@@ -55,23 +48,20 @@ def test_no_patch_dates_median_none():
     assert s.median_patch_age_days is None
 
 
-@pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
-def test_golden():
-    h = next(x for x in iter_hosts(Path(GOLDEN)) if x.ip == "10.0.10.30")
+def test_golden(golden_host, golden):
+    exp = golden["summary"]
+    h = golden_host
     s = build_summary(h, h.scan_start.date())
-    assert s.severity_counts == {1: 11, 2: 215, 3: 567, 4: 133}
-    assert s.unique_cves == 3973
-    assert s.indicators == {"total": 926, "exploit": 406, "epss_gt_10": 106,
-                            "kev": 51, "malware": 31, "metasploit": 17}
+    assert s.severity_counts == exp["severity_counts"]
+    assert s.unique_cves == golden["host"]["unique_cves"]
+    assert s.indicators == exp["indicators"]
     ab = dict(s.age_buckets)
-    for k, v in {"7–30 d": 17, "1–2 mo": 40, "2–6 mo": 111, "6–12 mo": 91,
-                 "1–2 yr": 130, "> 2 yr": 536}.items():
+    for k, v in exp["age_buckets"].items():
         assert ab[k] == v
-    assert s.older_than_year == 666
-    assert s.median_patch_age_days == 852
-    assert {k: v for k, v in s.cvss_bins.items() if v} == {
-        2: 2, 3: 9, 4: 20, 5: 101, 6: 94, 7: 374, 8: 193, 9: 126, 10: 7}
-    assert s.maturity == {"Unproven": 562, "PoC": 292, "Functional": 35, "High": 36}
-    assert len(s.services) == 13
-    assert [len(g.findings) for g in s.top_packages][:5] == [104, 79, 32, 26, 22]
-    assert len(s.top_priorities) == 6
+    assert s.older_than_year == exp["older_than_year"]
+    assert s.median_patch_age_days == exp["median_patch_age_days"]
+    assert {k: v for k, v in s.cvss_bins.items() if v} == exp["cvss_bins"]
+    assert s.maturity == exp["maturity"]
+    assert len(s.services) == golden["host"]["services"]
+    assert [len(g.findings) for g in s.top_packages][:5] == exp["top_package_sizes"]
+    assert len(s.top_priorities) == exp["top_priorities"]

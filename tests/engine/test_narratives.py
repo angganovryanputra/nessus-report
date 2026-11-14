@@ -1,8 +1,4 @@
-import os
 from datetime import date, datetime
-from pathlib import Path
-
-import pytest
 
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.models import Finding, HostData
@@ -10,9 +6,6 @@ from nessus_report.engine.narratives import (
     age_text, cvss_text, fmt_int, fmt_pct, indicators_text, maturity_text,
     number_word, packages_text, priorities_text, services_text,
 )
-from nessus_report.engine.parser import iter_hosts
-
-GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
 
 
 def F(pid, sev=2, **kw):
@@ -48,32 +41,22 @@ def test_priorities_text():
     assert priorities_text(summ(fs)).endswith("None are listed in CISA KEV.")
 
 
-@pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
-def test_golden_texts():
-    h = next(x for x in iter_hosts(Path(GOLDEN)) if x.ip == "10.0.10.30")
+def test_golden_texts(golden_host, golden):
+    exp = golden["narratives"]
+    h = golden_host
     s = build_summary(h, h.scan_start.date())
-    assert indicators_text(s) == (
-        "Of 926 findings, 406 have a publicly available exploit and 51 are listed in the "
-        "CISA Known Exploited Vulnerabilities (KEV) catalog, indicating active exploitation "
-        "in the wild. Each indicator is counted independently.")
-    assert age_text(s) == (
-        "666 findings (72%) were published more than one year ago. "
-        "The median age of available but unapplied patches is 852 days.")
-    assert cvss_text(s) == (
-        "The largest share of findings falls within the 7.0–7.9 range (374 findings), "
-        "and 133 findings score 9.0 or higher.")
-    assert maturity_text(s) == "71 findings have an exploit rated Functional or High maturity."
-    assert services_text(s) == "Nessus detected 13 open ports on this host."
+    assert indicators_text(s) == exp["indicators"]
+    assert age_text(s) == exp["age"]
+    assert cvss_text(s) == exp["cvss"]
+    assert maturity_text(s) == exp["maturity"]
+    assert services_text(s) == exp["services"]
     assert priorities_text(s).startswith("The six findings with the highest")
 
 
-@pytest.mark.skipif(not GOLDEN, reason="NESSUS_GOLDEN_FIXTURE not set")
-def test_golden_packages_text():
-    h = next(x for x in iter_hosts(Path(GOLDEN)) if x.ip == "10.0.10.30")
+def test_golden_packages_text(golden_host, golden):
+    h = golden_host
     s = build_summary(h, h.scan_start.date())
-    assert packages_text(s) == (
-        "Updating the ten packages below resolves 344 of 926 findings (37%). "
-        "Updating the Unbreakable Enterprise kernel alone resolves 104 findings covering 1,123 CVEs.")
+    assert packages_text(s) == golden["narratives"]["packages"]
 
 
 def test_no_priorities():

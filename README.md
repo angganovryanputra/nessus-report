@@ -84,11 +84,15 @@ validation (no PDF written for it); exit code 2: the file could not be parsed.
 .venv/Scripts/python -m pytest
 ```
 
-Golden tests check computed figures against a real scan and are skipped unless you point them at one (client data, never commit it):
+### Golden tests
+
+Golden tests check computed figures against a real scan. Both the scan and its expected values are client data and live outside the repo (never commit them). Put `scan.expected.json` next to the fixture and set both env vars; the tests are skipped when either file is missing:
 
 ```
-NESSUS_GOLDEN_FIXTURE=/path/to/scan.nessus .venv/Scripts/python -m pytest tests/engine
+NESSUS_GOLDEN_FIXTURE=/path/to/scan.nessus NESSUS_GOLDEN_EXPECTED=/path/to/scan.expected.json .venv/Scripts/python -m pytest
 ```
+
+`NESSUS_GOLDEN_EXPECTED` defaults to the fixture path with `.expected.json` in place of `.nessus`. All expected values are read through the `golden` fixture in `tests/conftest.py`.
 
 ## Performance (reference)
 

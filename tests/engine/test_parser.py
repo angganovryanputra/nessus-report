@@ -1,6 +1,4 @@
-import os
 from datetime import date, datetime
-from pathlib import Path
 
 import defusedxml
 import pytest
@@ -129,22 +127,18 @@ def test_roundtrip_dict(write_nessus):
     assert HostData.from_dict(h.to_dict()) == h
 
 
-GOLDEN = os.environ.get("NESSUS_GOLDEN_FIXTURE")
-
-
-def test_golden_host():
-    if not GOLDEN:
-        pytest.skip("NESSUS_GOLDEN_FIXTURE not set")
+def test_golden_host(golden):
+    exp = golden["host"]
     total, target = 0, None
-    for h in iter_hosts(Path(GOLDEN)):
+    for h in iter_hosts(golden["fixture"]):
         total += 1
-        if h.ip == "10.0.10.30":
+        if h.ip == exp["ip"]:
             target = h
-    assert total == 177
+    assert total == golden["total_hosts"]
     assert target is not None
-    assert target.raw_counts == {0: 71, 1: 11, 2: 215, 3: 567, 4: 133}
-    assert len(target.findings) == 926
-    assert len({c for f in target.findings for c in f.cves}) == 3973
-    assert target.fqdn == "host01.example.internal"
-    assert target.credentialed is True
-    assert target.scan_start.date() == date(2026, 11, 9)
+    assert target.raw_counts == exp["raw_counts"]
+    assert len(target.findings) == exp["findings"]
+    assert len({c for f in target.findings for c in f.cves}) == exp["unique_cves"]
+    assert target.fqdn == exp["fqdn"]
+    assert target.credentialed is exp["credentialed"]
+    assert target.scan_start.date() == exp["scan_date"]
