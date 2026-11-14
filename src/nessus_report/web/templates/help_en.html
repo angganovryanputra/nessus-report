@@ -58,6 +58,7 @@
     <h3>Linux / Git Bash</h3>
     {{ api_bash() }}
     <h3>Windows PowerShell</h3>
+    <p>These commands are written for Windows PowerShell 5.1; on PowerShell 7 use <code>-d $body</code>.</p>
     {{ api_ps() }}
     <h3>Alternative: the token</h3>
     <p>The export response also contains a <code>token</code>. With it you can check and download without sending the keys:</p>
@@ -118,9 +119,9 @@
       <li><strong>Still Open</strong>: found as before.</li>
       <li><strong>New</strong>: not in the original scan.</li>
     </ul>
-    <p>Hosts that were in the original scan but are missing from the retest appear under <strong>Not scanned in retest</strong>. They get no retest report and are not counted as fixed.</p>
+    <p>Hosts that were in the original scan but are missing from the retest appear under <strong>Not scanned in retest</strong>. They get no retest report and are not counted as fixed. Hosts that were not in the initial scan get a normal report with the note "not part of the initial assessment scope".</p>
     <h3>Archive</h3>
-    <p>After you have copied the PDFs to SharePoint, use <strong>Delete local files</strong> on the request (or on the Storage page). This frees disk space, but the findings stay, so retests still work. <strong>Delete</strong> on a request removes the request together with its data.</p>
+    <p>After you have copied the PDFs to your document store (e.g. SharePoint), use <strong>Delete local files</strong> on the request (or on the Storage page). This frees disk space, but the findings stay, so retests still work. <strong>Delete</strong> on a request removes the request together with its data. If the request has retests, you are asked to confirm, and those retests are deleted too.</p>
     <h3>Hosts with red validation</h3>
     <p>Before generating, the app checks that the figures it computed for a host match the raw scan data. A host whose check fails is shown in red with the reason, and gets no PDF, because a report with wrong numbers is worse than no report. Check the reason first and, if needed, export the scan again from Nessus.</p>
   </section>
@@ -133,19 +134,19 @@
     {{ names_csv() }}
     <h3>Inside Docker</h3>
     {{ cli_docker() }}
-    <p>Delete the copied scan from <code>/data/uploads</code> when you are done.</p>
+    <p>The copied file goes in <code>/data/tmp</code>. It is purged after <code>TMP_TTL_DAYS</code>, and you can delete it by hand after use.</p>
     <h3>Exit codes</h3>
     <ul>
-      <li><code>0</code>: all reports were generated.</li>
+      <li><code>0</code>: finished. If <code>--hosts</code> matches nothing, no PDFs are written.</li>
       <li><code>1</code>: at least one host failed validation or rendering (no PDF for that host).</li>
-      <li><code>2</code>: the file is invalid or cannot be read.</li>
+      <li><code>2</code>: invalid file or invalid arguments.</li>
     </ul>
   </section>
 
   <section class="card" id="troubleshooting">
     <h2>Troubleshooting</h2>
     <ul>
-      <li><strong>413 on upload</strong>: the file is bigger than the limit. Raise <code>MAX_UPLOAD_MB</code> in <code>.env</code> and restart.</li>
+      <li><strong>413 on upload</strong>: the file is bigger than the limit. Uploading a <code>.nessus</code> file follows <code>MAX_UPLOAD_MB</code>; raise it in <code>.env</code> and restart. Logos and the Settings form have fixed caps that this setting does not change.</li>
       <li><strong>A request is stuck in "importing" after a restart</strong>: the app fixes this on start. A linked scan goes back to waiting; an uploaded file is marked failed, so upload it again.</li>
       <li><strong>A report failed with "too many attempts"</strong>: the report was interrupted three times, usually by a crash or running out of memory. Lower <code>WORKERS</code> and generate that host again.</li>
       <li><strong>The app cannot be reached remotely</strong>: <code>BIND_ADDR</code> must be the Tailscale IP of the host (<code>tailscale ip -4</code>). The default, <code>127.0.0.1</code>, is local only. Do not use <code>0.0.0.0</code>.</li>

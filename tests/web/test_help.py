@@ -60,3 +60,35 @@ def test_same_anchors_in_both(admin):
     ids = lambda t: re.findall(r'id="([a-z-]+)"', t)
     assert ids(admin.get("/help").text) == ids(admin.get("/help?lang=en").text)
     assert len(ids(admin.get("/help").text)) >= 9
+
+
+# --- guards: documented facts must match the code ---------------------------------
+
+def _snippet(name):
+    from nessus_report.web.templating import _env
+    mod = _env.get_template("help_snippets.html").module
+    return getattr(mod, name)()
+
+
+def test_export_h_is_exported():
+    assert 'export H="X-ApiKeys:' in _snippet("api_bash")
+    assert "export NESSUS=" in _snippet("api_bash")
+
+
+def test_documented_cli_flags_exist():
+    import inspect
+    from nessus_report import cli
+    src = inspect.getsource(cli.generate)
+    flags = set(re.findall(r"--[a-z][a-z-]*", _snippet("cli_generate") + _snippet("cli_docker")))
+    assert flags >= {"--out", "--client-name", "--cover", "--hosts", "--names", "--workers"}
+    for f in flags:
+        assert f'"{f}"' in src, f
+
+
+def test_documented_watcher_facts_match_code(admin):
+    from nessus_report.integrations.watcher import _DEAD_STATUSES
+    from nessus_report.web.app import WATCH_INTERVAL
+    text = admin.get("/help?lang=en").text
+    assert f"every {int(WATCH_INTERVAL)} seconds" in text
+    for s in _DEAD_STATUSES:
+        assert f"<code>{s}</code>" in text, s
