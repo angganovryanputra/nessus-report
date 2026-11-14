@@ -2,6 +2,8 @@
 
 Turns Nessus `.nessus` XML into branded per-IP English PDF reports. Web app (FastAPI + Playwright/Chromium) with a CLI.
 
+A bilingual (Bahasa Indonesia / English) Help page is built into the app at `/help` (login required): exporting `.nessus` from Nessus, API keys, the CLI, workflow and troubleshooting.
+
 ## Ringkasan (Bahasa Indonesia)
 
 1. Pastikan Docker dan Docker Compose terpasang di Mini PC (x86_64).

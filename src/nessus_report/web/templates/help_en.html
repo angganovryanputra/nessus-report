@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% from "help_snippets.html" import api_bash, api_ps, token_cmds, loop_bash, loop_ps, cli_generate, names_csv, cli_docker, deploy_cmds %}
+{% block title %}Help{% endblock %}
+{% block content %}
+<div class="help">
+  <div class="heading"><h1>Help</h1></div>
+  <p class="lang-switch">
+    <a href="/help?lang=id">Bahasa Indonesia</a>
+    <a href="/help?lang=en" aria-current="page">English</a>
+  </p>
+
+  <div class="card">
+    <h2>Contents</h2>
+    <ol class="toc">
+      <li><a href="#export-ui">Export .nessus from the Nessus UI</a></li>
+      <li><a href="#api-keys">Create API keys</a></li>
+      <li><a href="#export-api">Export via the Nessus REST API</a></li>
+      <li><a href="#nessuscli">About nessuscli</a></li>
+      <li><a href="#link-scan">Link a Nessus scan to a request</a></li>
+      <li><a href="#workflow">Workflow in this app</a></li>
+      <li><a href="#cli">This app's CLI</a></li>
+      <li><a href="#troubleshooting">Troubleshooting</a></li>
+      <li><a href="#deploy">Deploy and update</a></li>
+    </ol>
+  </div>
+
+  <section class="card" id="export-ui">
+    <h2>Export .nessus from the Nessus UI</h2>
+    <ol>
+      <li>Open <strong>Scans</strong> and click the scan you want.</li>
+      <li>Click <strong>Export</strong> at the top right.</li>
+      <li>Choose <strong>Nessus</strong>. The browser downloads a <code>.nessus</code> file.</li>
+      <li>Upload that file in <strong>New request</strong> in this app.</li>
+    </ol>
+    <p>Why <code>.nessus</code> and not HTML or PDF:</p>
+    <ul>
+      <li>It holds the complete data: every host, plugin output, CVSS scores and references.</li>
+      <li>It is plain XML, so it is small to parse and the app can read it as a stream.</li>
+      <li>The PDF export built into Nessus fails on large scans. HTML and PDF cannot be parsed back reliably.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="api-keys">
+    <h2>Create API keys</h2>
+    <p>In Nessus open <strong>Settings</strong>, then <strong>My Account</strong>, then <strong>API Keys</strong>, and click <strong>Generate</strong>. You get an access key and a secret key.</p>
+    <div class="warn">
+      <ul>
+        <li>The keys are shown only once. Copy them straight into a password manager or into <code>.env</code>.</li>
+        <li>Generating again invalidates the old keys. Anything still using them stops working.</li>
+        <li>Never paste keys into chat, tickets or logs. If that already happened, revoke and regenerate them.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card" id="export-api">
+    <h2>Export via the Nessus REST API</h2>
+    <p>Use this when you want the file from a terminal or a script. The commands below use placeholders: replace <code>&lt;NESSUS_URL&gt;</code>, <code>&lt;ACCESS_KEY&gt;</code>, <code>&lt;SECRET_KEY&gt;</code>, <code>&lt;SCAN_ID&gt;</code> and <code>&lt;FILE_ID&gt;</code>.</p>
+    <h3>Linux / Git Bash</h3>
+    {{ api_bash() }}
+    <h3>Windows PowerShell</h3>
+    {{ api_ps() }}
+    <h3>Alternative: the token</h3>
+    <p>The export response also contains a <code>token</code>. With it you can check and download without sending the keys:</p>
+    {{ token_cmds() }}
+    <p>This works without keys, so anyone who has the token can download the scan. Treat the token as a secret.</p>
+    <h3>Export, poll and download in one go</h3>
+    <p>Bash:</p>
+    {{ loop_bash() }}
+    <p>PowerShell:</p>
+    {{ loop_ps() }}
+    <h3>Notes</h3>
+    <ul>
+      <li><code>-k</code> is there because Nessus uses a self-signed certificate.</li>
+      <li><em>"You need to log in to perform this request"</em> means the header variable was not set in this shell. Every new shell loses its variables, so set <code>H</code> again.</li>
+      <li><code>{"error":"The requested file was not found."}</code> means the export expired or failed. Export again.</li>
+      <li>A big scan can take several minutes to export. Keep polling.</li>
+      <li>Do not use <code>"format":"pdf"</code>. It fails on large scans, and it needs a <code>template_id</code> that must be a real id from <code>GET /reports/custom/templates</code>.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="nessuscli">
+    <h2>About nessuscli</h2>
+    <p>Nessus' <code>nessuscli</code> is an administration tool: fetching the licence, managing users, updating plugins and the <code>fix</code> command. It <strong>cannot export scan results</strong>. Command-line export goes through the REST API, as in the section above.</p>
+    <p>Nessus Professional licences report <code>scan_api: false</code>. You can list, export and download scans through the API, but you cannot create or launch scans. For that reason this app never launches scans: you run the scan in Nessus, and the app only picks up the result.</p>
+  </section>
+
+  <section class="card" id="link-scan">
+    <h2>Link a Nessus scan to a request</h2>
+    <p>When <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code> and <code>NESSUS_SECRET_KEY</code> are all set in <code>.env</code>, the <strong>New request</strong> form lists the scans from Nessus, and you can link one instead of uploading a file.</p>
+    <ul>
+      <li>The request waits in <em>waiting_scan</em>. The app checks Nessus every 60 seconds.</li>
+      <li>When the scan is <code>completed</code>, the app exports the <code>.nessus</code> itself and imports it automatically.</li>
+      <li>If the scan ends as <code>canceled</code>, <code>aborted</code>, <code>stopped</code> or <code>empty</code>, the request is marked failed, because those states never become completed.</li>
+      <li>While the scan is still running, the request simply keeps waiting.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="workflow">
+    <h2>Workflow in this app</h2>
+    <h3>First run</h3>
+    <ol>
+      <li>Open <code>/setup</code> and create the first (admin) account.</li>
+      <li>In <strong>Settings</strong>, upload the consultant logo.</li>
+      <li>In <strong>Clients</strong>, add each client with its logo.</li>
+    </ol>
+    <h3>New assessment</h3>
+    <ol>
+      <li>Create a request, then upload a <code>.nessus</code> file or link a Nessus scan.</li>
+      <li>In the host review, fill in the server names. You can paste from Excel as <code>IP&lt;TAB&gt;Name</code>. The Host Inventory remembers names per client, so the next request is pre-filled.</li>
+      <li>Select the hosts you want, then click <strong>Generate</strong>.</li>
+      <li>Download the PDFs one by one or as a ZIP.</li>
+    </ol>
+    <h3>Retest</h3>
+    <p>From a finished request, click <strong>Start a retest</strong>. The retest must belong to the same client. Each finding is compared with the original scan and gets one status:</p>
+    <ul>
+      <li><strong>Fixed</strong>: no longer found.</li>
+      <li><strong>Partially Fixed</strong>: some of the affected instances are gone, some remain.</li>
+      <li><strong>Still Open</strong>: found as before.</li>
+      <li><strong>New</strong>: not in the original scan.</li>
+    </ul>
+    <p>Hosts that were in the original scan but are missing from the retest appear under <strong>Not scanned in retest</strong>. They get no retest report and are not counted as fixed.</p>
+    <h3>Archive</h3>
+    <p>After you have copied the PDFs to SharePoint, use <strong>Delete local files</strong> on the request (or on the Storage page). This frees disk space, but the findings stay, so retests still work. <strong>Delete</strong> on a request removes the request together with its data.</p>
+    <h3>Hosts with red validation</h3>
+    <p>Before generating, the app checks that the figures it computed for a host match the raw scan data. A host whose check fails is shown in red with the reason, and gets no PDF, because a report with wrong numbers is worse than no report. Check the reason first and, if needed, export the scan again from Nessus.</p>
+  </section>
+
+  <section class="card" id="cli">
+    <h2>This app's CLI</h2>
+    <p>You can generate PDFs without the web UI:</p>
+    {{ cli_generate() }}
+    <p><code>--hosts</code>, <code>--names</code> and the logos are optional. <code>--cover</code> is A, B or C. <code>names.csv</code> has the columns <code>ip,name</code>; the header row is optional:</p>
+    {{ names_csv() }}
+    <h3>Inside Docker</h3>
+    {{ cli_docker() }}
+    <p>Delete the copied scan from <code>/data/uploads</code> when you are done.</p>
+    <h3>Exit codes</h3>
+    <ul>
+      <li><code>0</code>: all reports were generated.</li>
+      <li><code>1</code>: at least one host failed validation or rendering (no PDF for that host).</li>
+      <li><code>2</code>: the file is invalid or cannot be read.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="troubleshooting">
+    <h2>Troubleshooting</h2>
+    <ul>
+      <li><strong>413 on upload</strong>: the file is bigger than the limit. Raise <code>MAX_UPLOAD_MB</code> in <code>.env</code> and restart.</li>
+      <li><strong>A request is stuck in "importing" after a restart</strong>: the app fixes this on start. A linked scan goes back to waiting; an uploaded file is marked failed, so upload it again.</li>
+      <li><strong>A report failed with "too many attempts"</strong>: the report was interrupted three times, usually by a crash or running out of memory. Lower <code>WORKERS</code> and generate that host again.</li>
+      <li><strong>The app cannot be reached remotely</strong>: <code>BIND_ADDR</code> must be the Tailscale IP of the host (<code>tailscale ip -4</code>). The default, <code>127.0.0.1</code>, is local only. Do not use <code>0.0.0.0</code>.</li>
+      <li><strong>The disk is full</strong>: open the <a href="/storage">Storage</a> page and delete local files of old requests.</li>
+      <li><strong>Times look wrong</strong>: times are shown in <code>DISPLAY_TZ</code> (default Asia/Jakarta, shown as WIB). They are stored in UTC.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="deploy">
+    <h2>Deploy and update</h2>
+    {{ deploy_cmds() }}
+    <p>Updating keeps <code>./data</code>. Back up <code>./data</code> regularly; it holds everything.</p>
+  </section>
+</div>
+{% endblock %}
