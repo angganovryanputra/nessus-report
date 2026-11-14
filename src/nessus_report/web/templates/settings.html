@@ -27,7 +27,7 @@
       <tr>
         <td>{{ u.username }}</td>
         <td>{{ "Admin" if u.is_admin else "User" }}</td>
-        <td>{{ u.created_at.strftime("%d %b %Y") }}</td>
+        <td>{{ u.created_at | localtime("%d %b %Y", label=False) }}</td>
         <td class="actions">
           {% if u.id != user.id %}
           <form method="post" action="/settings/users/{{ u.id }}/delete" class="inline">

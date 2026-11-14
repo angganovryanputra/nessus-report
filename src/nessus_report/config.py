@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     auto_delete_nessus: bool = True
     retention_days: int = 0
     tmp_ttl_days: int = 7
+    # IANA time zone for timestamps shown in the web UI (stored values stay UTC).
+    display_tz: str = "Asia/Jakarta"
 
 
 @lru_cache

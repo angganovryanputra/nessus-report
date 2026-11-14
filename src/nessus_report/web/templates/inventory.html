@@ -18,7 +18,7 @@
         <tr>
           <td><code>{{ e.ip }}</code><input type="hidden" name="ip" value="{{ e.ip }}"></td>
           <td><input name="server_name" value="{{ e.server_name or '' }}" maxlength="200" aria-label="Server name for {{ e.ip }}"></td>
-          <td class="muted">{{ e.updated_at.strftime("%d %b %Y") }}</td>
+          <td class="muted">{{ e.updated_at | localtime("%d %b %Y", label=False) }}</td>
         </tr>
       {% endfor %}
         <tr>
