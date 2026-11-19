@@ -779,3 +779,58 @@ def test_run_import_pass_imports_waiting_request(admin, app, settings, write_nes
     with _db(app) as s:
         assert s.get(Request, rid).status == "imported"
         assert len(_hosts_of(app, rid)) == 2
+
+
+# --- host filters and select by IP list ----------------------------------------------
+
+def _selected_ips(app, rid):
+    return {h.ip for h in _hosts_of(app, rid) if h.selected}
+
+
+def _select_ips(admin, rid, text):
+    return admin.post(f"/requests/{rid}/hosts/select-ips",
+                      data={"csrf_token": csrf(admin, f"/requests/{rid}"), "ips": text})
+
+
+def test_select_ips_replaces_selection(admin, app, imported):
+    rid, _ = imported
+    r = _select_ips(admin, rid, "10.0.0.2")
+    assert r.status_code == 303
+    assert _selected_ips(app, rid) == {"10.0.0.2"}
+    page = admin.get(f"/requests/{rid}").text
+    assert "Selected 1 hosts." in page
+    assert "1 of 2 hosts selected" in page
+    assert "These lines matched no host" not in page
+
+
+def test_select_ips_reports_unmatched(admin, app, imported):
+    rid, _ = imported
+    _select_ips(admin, rid, "10.0.0.1\n10.9.9.9\nnot-an-ip")
+    assert _selected_ips(app, rid) == {"10.0.0.1"}
+    page = admin.get(f"/requests/{rid}").text
+    assert "Selected 1 hosts." in page
+    assert "These lines matched no host or could not be read: 10.9.9.9, not-an-ip" in page
+
+
+def test_detail_filters_and_selected_count(admin, app, imported):
+    rid, _ = imported
+    page = admin.get(f"/requests/{rid}?q=10.0.0.2").text
+    assert 'aria-label="Select 10.0.0.2"' in page
+    assert 'aria-label="Select 10.0.0.1"' not in page
+    assert "2 of 2 hosts selected" in page
+    assert 'value="10.0.0.2"' in page  # filter form keeps the query
+
+
+def test_detail_min_sev_filter_and_dash_for_unknown(admin, app, imported):
+    rid, _ = imported
+    page = admin.get(f"/requests/{rid}?min_sev=3").text
+    assert 'aria-label="Select 10.0.0.1"' in page and 'aria-label="Select 10.0.0.2"' in page
+    with _db(app) as s:
+        h = s.scalars(select(Host).where(Host.request_id == rid, Host.ip == "10.0.0.1")).one()
+        h.sev_counts = None
+        s.commit()
+    page = admin.get(f"/requests/{rid}?min_sev=3").text
+    assert 'aria-label="Select 10.0.0.1"' not in page
+    assert 'aria-label="Select 10.0.0.2"' in page
+    assert "–" in admin.get(f"/requests/{rid}").text
+    assert admin.get(f"/requests/{rid}?min_sev=abc&valid=zzz").status_code == 200

@@ -23,6 +23,7 @@ from nessus_report.db.models import Request as Req
 from nessus_report.integrations.nessus import NessusError
 from nessus_report.integrations.watcher import watch_once
 from nessus_report.services.clients import COVERS
+from nessus_report.services.host_select import filter_hosts, match_hosts, parse_ip_spec
 from nessus_report.services.generate import enqueue_request, missing_in_retest, zip_request
 from nessus_report.services.ingest import ingest_file
 from nessus_report.services.inventory import parse_bulk_names, set_client_names, upsert_names
@@ -472,10 +473,18 @@ def update_request(request: Request, request_id: int, ticket_no: str = Form(""),
 
 def _detail(request: Request, session: Session, req: Req, status_code: int = 200, **ctx):
     hosts = list(session.scalars(select(Host).where(Host.request_id == req.id).order_by(Host.id)))
+    q = request.query_params.get("q", "").strip()
+    min_sev = _int(request.query_params.get("min_sev"))
+    min_sev = min_sev if min_sev in (3, 4) else None
+    valid = request.query_params.get("valid")
+    valid = valid if valid in ("ok", "failed") else None
+    visible = filter_hosts(hosts, q, min_sev, valid)
     reports = {r.host_id: r for r in session.scalars(
         select(Report).join(Host, Host.id == Report.host_id).where(Host.request_id == req.id))}
     return render(
-        request, "request_detail.html", status_code, req=req, hosts=hosts, reports=reports,
+        request, "request_detail.html", status_code, req=req, hosts=hosts, visible=visible,
+        reports=reports, selected_count=sum(1 for h in hosts if h.selected),
+        flt={"q": q, "min_sev": min_sev, "valid": valid, "active": bool(q or min_sev or valid)},
         counts=report_counts(session, req.id), retests=_retests(session, req.id),
         parent=session.get(Req, req.parent_id) if req.parent_id else None,
         missing=missing_in_retest(session, req.id), kinds=KINDS, labels=STATUS_LABELS,
@@ -568,6 +577,33 @@ async def save_hosts(request: Request, request_id: int, _: User = Depends(requir
         n = enqueue_request(session, req.id)
         flash(request, f"Generating {n} report{'s' if n != 1 else ''}." if n else
               "No hosts to generate. Select at least one host that passed validation.")
+    return _back(req.id)
+
+
+@router.post("/requests/{request_id}/hosts/select-ips")
+def select_by_ips(request: Request, request_id: int, ips: str = Form(""),
+                  _: User = Depends(require_user), session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    hosts = list(session.scalars(select(Host).where(Host.request_id == req.id)))
+    nets, bad = parse_ip_spec(ips)
+    chosen = match_hosts(hosts, nets)
+    for h in hosts:
+        h.selected = h.id in chosen
+    session.commit()
+    unmatched = list(bad)
+    for raw in ips.splitlines():  # lines that parsed but matched no host
+        line = raw.strip()
+        if not line or line in unmatched:
+            continue
+        line_nets, _bad = parse_ip_spec(line)
+        if not match_hosts(hosts, line_nets):
+            unmatched.append(line)
+    n = len(chosen)
+    flash(request, f"Selected {n} hosts.")
+    if unmatched:
+        order = {line.strip(): i for i, line in reversed(list(enumerate(ips.splitlines())))}
+        unmatched.sort(key=lambda x: order.get(x, 0))
+        flash(request, "These lines matched no host or could not be read: " + ", ".join(unmatched))
     return _back(req.id)
 
 
