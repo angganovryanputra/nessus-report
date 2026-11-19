@@ -472,7 +472,7 @@ async def save_hosts(request: Request, request_id: int, _: User = Depends(requir
         select(Host).where(Host.request_id == req.id, Host.id.in_(ids)))}
     chosen = {_int(x) for x in selected}
     typed: dict[str, str] = {}
-    for hid, name in zip(ids, server_name):
+    for hid, name in zip(ids, server_name, strict=True):
         host = hosts.get(hid)
         if host is None:
             continue

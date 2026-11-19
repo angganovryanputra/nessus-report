@@ -123,10 +123,10 @@ def generate(
         selected = [h for h in iter_hosts(file) if wanted is None or h.ip in wanted]
     except NessusParseError as e:
         typer.echo(f"error: {e}", err=True)
-        raise typer.Exit(2)
+        raise typer.Exit(2) from e
     except Exception as e:  # malformed XML etc.
         typer.echo(f"error: cannot read {file.name}: {e}", err=True)
-        raise typer.Exit(2)
+        raise typer.Exit(2) from e
     out.mkdir(parents=True, exist_ok=True)
     failed = asyncio.run(_run(selected, ctx_kw, out, name_map, workers))
     if failed:

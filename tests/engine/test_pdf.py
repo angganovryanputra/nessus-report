@@ -1,4 +1,3 @@
-from pathlib import Path
 
 from nessus_report.engine.render.pdf import PdfRenderer
 

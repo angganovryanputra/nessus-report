@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import typer
 from pypdf import PdfReader
 from typer.testing import CliRunner
 
@@ -75,7 +76,7 @@ def test_logo_to_data_uri(tmp_path):
     assert uri.startswith("data:image/png;base64,")
     bad = tmp_path / "l.svg"
     bad.write_text("<svg/>")
-    with pytest.raises(Exception):
+    with pytest.raises(typer.BadParameter):
         cli.logo_data_uri(bad)
 
 

@@ -51,7 +51,7 @@ def save_table(request: Request, client_id: int, ip: list[str] = Form([]),
     client = _client(session, client_id)
     if len(ip) != len(server_name):
         return _page(request, session, client, 400, "The table could not be read. Reload and try again.")
-    names = {i.strip(): n for i, n in zip(ip, server_name) if i.strip()}
+    names = {i.strip(): n for i, n in zip(ip, server_name, strict=True) if i.strip()}
     set_client_names(session, client.id, names)
     session.commit()
     flash(request, "Inventory saved.")
