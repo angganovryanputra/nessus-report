@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, Report, Request, Setting
 from nessus_report.engine.analytics import build_summary
+from nessus_report.engine.models import HostData
 from nessus_report.engine.remediation import os_family
 from nessus_report.engine.retest import compare
 from nessus_report.engine.validate import reconcile
@@ -162,6 +163,34 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
         summary=summary,
         os_family=os_family(hd.os),
         **_retest_fields(session, request, host),
+    )
+
+
+def sample_context(client: Client, consultant_name: str, consultant_logo: str | None,
+                   client_logo: str | None, cover_image: str | None,
+                   cover: str) -> ReportContext:
+    """Context for the client page cover preview: saved client settings, a fixed sample host."""
+    host = HostData(name="sample01", ip="10.0.0.10", fqdn="sample01.example.internal", os="Linux")
+    today = date.today()
+    return ReportContext(
+        consultant_name=consultant_name,
+        consultant_logo=consultant_logo,
+        client_name=client.name,
+        client_logo=client_logo,
+        brand_color=client.brand_color or DEFAULT_BRAND,
+        cover_image=cover_image,
+        cover=cover,
+        doc_number=format_doc_number(client.doc_number_pattern, "TICKET", host.ip, today, 1)
+        or None,
+        report_date=today,
+        report_title=client.report_title,
+        footer_text=client.footer_text,
+        assessor=None,
+        classification=client.default_classification or "Confidential",
+        server_name="SAMPLE-01",
+        host=host,
+        summary=build_summary(host),
+        os_family=os_family(host.os),
     )
 
 

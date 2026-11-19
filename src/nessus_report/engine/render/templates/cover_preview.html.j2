@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ v.title }} — {{ ctx.host.ip }}</title>
+<style>
+{{ css }}
+html, body { margin: 0; padding: 0; background: #fff; }
+</style>
+</head>
+<body>
+{% include "covers/" ~ (ctx.cover | lower) ~ ".html.j2" %}
+</body>
+</html>
