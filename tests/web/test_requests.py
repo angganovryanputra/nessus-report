@@ -690,3 +690,92 @@ def test_create_scan_request_stores_history_and_kicks_import(admin, app, setting
     with _db(app) as s:
         assert s.get(Request, rid).nessus_history_id == 77
     assert len(calls) == 1
+
+
+class _MixedRuns(_PickerClient):
+    def scan_history(self, scan_id):
+        from datetime import datetime, timezone
+        t = datetime(2026, 11, 10, 7, 0, tzinfo=timezone.utc)
+        return [RunInfo(78, "running", t), RunInfo(77, "completed", t), RunInfo(76, "canceled", t)]
+
+
+def test_history_endpoint_only_completed_runs(admin, settings, monkeypatch):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: _MixedRuns())
+    runs = admin.get("/nessus/scans/5/history").json()["runs"]
+    assert [r["history_id"] for r in runs] == [77]
+
+
+def test_create_rejects_unfinished_history_run(admin, app, settings, monkeypatch):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: _MixedRuns())
+    cid = _make_client(app)
+    for bad in ("78", "999"):
+        r = admin.post("/requests", data={
+            **_form(cid, source="scan", nessus_scan_id="5", nessus_history_id=bad),
+            "csrf_token": csrf(admin, "/requests/new")})
+        assert r.status_code == 400
+        assert "Choose a finished run of this scan, or Latest." in r.text
+    with _db(app) as s:
+        assert s.scalar(select(Request)) is None
+
+
+def test_create_history_check_nessus_error(admin, app, settings, monkeypatch):
+    from nessus_report.integrations.nessus import NessusError
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+
+    class Boom(_PickerClient):
+        def scan_history(self, scan_id):
+            raise NessusError("down")
+
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: Boom())
+    cid = _make_client(app)
+    r = admin.post("/requests", data={
+        **_form(cid, source="scan", nessus_scan_id="5", nessus_history_id="77"),
+        "csrf_token": csrf(admin, "/requests/new")})
+    assert r.status_code == 400 and "Nessus scans could not be listed: down" in r.text
+
+
+# --- run_import_pass ---
+
+def test_run_import_pass_without_connection_skips_client(admin, app, settings, monkeypatch):
+    called = []
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: called.append(1))
+    requests_module.run_import_pass(app.state.session_factory, settings)
+    assert called == []
+
+
+@pytest.mark.parametrize("where", ["factory", "watch"])
+def test_run_import_pass_swallows_errors(admin, app, settings, monkeypatch, where):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    if where == "factory":
+        def boom(conn): raise RuntimeError("x")
+        monkeypatch.setattr(requests_module, "CLIENT_FACTORY", boom)
+    else:
+        monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: _PickerClient())
+        def boom(*a, **k): raise RuntimeError("x")
+        monkeypatch.setattr(requests_module, "watch_once", boom)
+    requests_module.run_import_pass(app.state.session_factory, settings)
+
+
+def test_run_import_pass_imports_waiting_request(admin, app, settings, write_nessus, monkeypatch):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    content = write_nessus(_hosts(1, 2)).read_bytes()
+
+    class Exporting(_PickerClient):
+        def export_nessus(self, scan_id, dest, poll=5.0, timeout=1800, history_id=None):
+            dest.write_bytes(content)
+
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: Exporting())
+    cid = _make_client(app)
+    with _db(app) as s:
+        r = Request(client_id=cid, kind="new", ticket_no="T", requester="a", assessor="b",
+                    report_date=__import__("datetime").date(2026, 1, 1), status="waiting_scan",
+                    nessus_scan_id=5)
+        s.add(r)
+        s.commit()
+        rid = r.id
+    requests_module.run_import_pass(app.state.session_factory, settings)
+    with _db(app) as s:
+        assert s.get(Request, rid).status == "imported"
+        assert len(_hosts_of(app, rid)) == 2

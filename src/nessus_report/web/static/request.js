@@ -62,6 +62,7 @@
     var statusSel = document.getElementById("scan-status");
     var empty = document.getElementById("scan-empty");
     var run = document.getElementById("scan-run");
+    var runNote = document.getElementById("scan-run-note");
     var applyFilters = function () {
       var q = search.value.trim().toLowerCase();
       var folder = folderSel ? folderSel.value : "";
@@ -82,12 +83,13 @@
     var loadRuns = function (scanId) {
       run.length = 1;
       run.value = "";
+      if (runNote) { runNote.hidden = true; }
       if (!scanId) { return; }
       fetch("/nessus/scans/" + encodeURIComponent(scanId) + "/history",
             { credentials: "same-origin", headers: { Accept: "application/json" } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          if (!d || !d.runs) { return; }
+          if (!d || !d.runs) { if (runNote) { runNote.hidden = false; } return; }
           d.runs.forEach(function (item) {
             var opt = document.createElement("option");
             opt.value = String(item.history_id);
@@ -95,7 +97,7 @@
             run.appendChild(opt);
           });
         })
-        .catch(function () { /* the Latest option still works */ });
+        .catch(function () { if (runNote) { runNote.hidden = false; } });
     };
     scanTable.addEventListener("change", function (e) {
       if (e.target && e.target.name === "nessus_scan_id") { loadRuns(e.target.value); }
