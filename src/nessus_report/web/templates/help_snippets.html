@@ -89,15 +89,14 @@ curl.exe -sk -H $H "$Nessus/scans/$Scan/export/$($r.file)/download" -o "scan-$Sc
 docker compose cp scan.nessus nessus-report:/data/tmp/scan.nessus
 
 # generate inside the container
-docker compose exec nessus-report nessus-report generate /data/tmp/scan.nessus \
+docker compose exec -u pwuser nessus-report nessus-report generate /data/tmp/scan.nessus \
   --out /data/output/cli --client-name "&lt;Client&gt;" --cover A --workers 4
 
 # copy the results back out
 docker compose cp nessus-report:/data/output/cli ./cli-out</code></pre>{% endmacro %}
 
-{% macro deploy_cmds() %}<pre><code>cp .env.example .env
-# edit .env: SECRET_KEY (>= 32 chars), BIND_ADDR (Tailscale IP: tailscale ip -4)
-mkdir -p data &amp;&amp; sudo chown -R 1001:1001 data
+{% macro deploy_cmds() %}<pre><code># creates .env with a random SECRET_KEY; the argument is BIND_ADDR (tailscale ip -4)
+./scripts/setup.sh &lt;TAILSCALE_IP&gt;
 docker compose up -d --build
 curl -fsS http://&lt;BIND_ADDR&gt;:8080/healthz
 

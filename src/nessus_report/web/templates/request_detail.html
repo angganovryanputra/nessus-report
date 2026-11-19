@@ -66,6 +66,36 @@
   {% if counts.total %}
   <p class="muted">Reports: {{ counts.done }} done, {{ counts.pending + counts.running }} in progress, {{ counts.failed }} failed.</p>
   {% endif %}
+  <p class="muted">{{ selected_count }} of {{ hosts | length }} hosts selected{% if flt.active %}. Showing {{ visible | length }} matching the filter{% endif %}.</p>
+  <form method="get" action="/requests/{{ req.id }}" class="row">
+    <label>Search <input type="search" name="q" value="{{ flt.q }}" placeholder="IP, FQDN or server name"></label>
+    <label>Severity
+      <select name="min_sev">
+        <option value="">Any severity</option>
+        <option value="4" {% if flt.min_sev == 4 %}selected{% endif %}>At least one critical</option>
+        <option value="3" {% if flt.min_sev == 3 %}selected{% endif %}>At least one high</option>
+      </select>
+    </label>
+    <label>Validation
+      <select name="valid">
+        <option value="">All hosts</option>
+        <option value="ok" {% if flt.valid == "ok" %}selected{% endif %}>Passed only</option>
+        <option value="failed" {% if flt.valid == "failed" %}selected{% endif %}>Failed only</option>
+      </select>
+    </label>
+    <button type="submit" class="secondary">Filter</button>
+    {% if flt.active %}<a href="/requests/{{ req.id }}">Clear filters</a>{% endif %}
+  </form>
+  <details>
+    <summary>Select by IP list</summary>
+    <form method="post" action="/requests/{{ req.id }}/hosts/select-ips">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Paste IPs, ranges (a-b) or CIDR, one per line
+        <textarea name="ips" rows="6" placeholder="10.0.0.1&#10;10.0.0.5-10.0.0.9&#10;10.0.1.0/24"></textarea>
+      </label>
+      <button type="submit">Replace selection</button>
+    </form>
+  </details>
   {% if unnamed %}<p class="muted">{{ unnamed }} host{{ "s have" if unnamed != 1 else " has" }} no server name yet. They are highlighted below.</p>{% endif %}
   <form method="post" action="/requests/{{ req.id }}/hosts" id="hosts-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -75,15 +105,16 @@
     <table class="hosts">
       <thead><tr>
         <th><input type="checkbox" id="select-all" aria-label="Select all hosts"></th>
-        <th>IP address</th><th>FQDN</th><th>Operating system</th><th>Server name</th><th>Validation</th><th>Report</th>
+        <th>IP address</th><th>FQDN</th><th>Crit</th><th>High</th><th>Med</th><th>Operating system</th><th>Server name</th><th>Validation</th><th>Report</th>
       </tr></thead>
       <tbody>
-      {% for h in hosts %}
+      {% for h in visible %}
       {% set rep = reports.get(h.id) %}
         <tr class="{{ 'missing' if not h.server_name }}{{ ' invalid' if not h.validation_ok }}">
           <td><input type="checkbox" name="selected" value="{{ h.id }}" class="host-check" {% if h.selected %}checked{% endif %} aria-label="Select {{ h.ip }}"></td>
           <td><code>{{ h.ip }}</code><input type="hidden" name="host_id" value="{{ h.id }}"></td>
           <td>{{ h.fqdn or "" }}</td>
+          {% for k in ("4", "3", "2") %}<td>{{ h.sev_counts.get(k, 0) if h.sev_counts else "–" }}</td>{% endfor %}
           <td class="small">{{ h.os or "" }}</td>
           <td><input name="server_name" value="{{ h.server_name or '' }}" maxlength="200" aria-label="Server name for {{ h.ip }}"></td>
           <td>
@@ -104,6 +135,8 @@
             {% endif %}
           </td>
         </tr>
+      {% else %}
+        <tr><td colspan="10" class="muted">No hosts match these filters.</td></tr>
       {% endfor %}
       </tbody>
     </table>

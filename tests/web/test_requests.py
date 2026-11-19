@@ -7,7 +7,8 @@ from sqlalchemy import select
 
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, InventoryEntry, Report, Request
-from nessus_report.integrations.nessus import ScanInfo
+from nessus_report.integrations.nessus import FolderInfo, RunInfo, ScanInfo
+from nessus_report.web.routes import requests as requests_module
 from nessus_report.worker.runner import WorkerPool
 from webhelpers import KEY, csrf
 
@@ -202,11 +203,14 @@ def test_nessus_scan_source(admin, app, settings, monkeypatch):
         def __init__(self, *a, **k): pass
         def __enter__(self): return self
         def __exit__(self, *e): pass
+        def list_folders(self):
+            return []
         def list_scans(self):
             from datetime import datetime, timezone
             return [ScanInfo(5, "Weekly <scan>", "completed", 1, datetime.now(timezone.utc))]
 
-    monkeypatch.setattr("nessus_report.web.routes.requests.NessusClient", FakeNessus)
+    monkeypatch.setattr("nessus_report.services.nessus_conn.NessusClient", FakeNessus)
+    monkeypatch.setattr(requests_module, "run_import_pass", lambda f, st: None)
     page = admin.get("/requests/new").text
     assert "Weekly &lt;scan&gt;" in page
     rid = _rid(admin.post("/requests", data={**_form(cid, source="scan", nessus_scan_id="5"),
@@ -630,3 +634,267 @@ def test_cancelled_upload_marks_failed_and_cleans_part(app, admin, settings, mon
 
 def test_tmp_dir_created_at_startup(admin, settings):
     assert (settings.data_dir / "tmp").is_dir()
+
+
+class _PickerClient:
+    def __init__(self, *a, **k): pass
+    def __enter__(self): return self
+    def __exit__(self, *e): pass
+    def list_scans(self):
+        from datetime import datetime, timezone
+        return [ScanInfo(5, "Weekly Scan", "completed", 3, datetime.now(timezone.utc))]
+    def list_folders(self):
+        return [FolderInfo(3, "Prod")]
+    def scan_history(self, scan_id):
+        from datetime import datetime, timezone
+        return [RunInfo(77, "completed", datetime(2026, 11, 10, 7, 0, tzinfo=timezone.utc))]
+
+
+def _connect(settings, monkeypatch):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: _PickerClient())
+
+
+def test_history_endpoint(admin, settings, monkeypatch):
+    _connect(settings, monkeypatch)
+    r = admin.get("/nessus/scans/5/history")
+    assert r.status_code == 200
+    run = r.json()["runs"][0]
+    assert run["history_id"] == 77 and run["status"] == "completed"
+    assert run["finished"].startswith("10 Nov 2026")
+
+
+def test_history_endpoint_not_connected(admin):
+    r = admin.get("/nessus/scans/5/history")
+    assert r.status_code == 503
+    assert r.json() == {"error": "Nessus is not connected."}
+
+
+def test_form_lists_scans_with_folder_and_status_data(admin, settings, monkeypatch):
+    _connect(settings, monkeypatch)
+    page = admin.get("/requests/new").text
+    assert 'data-folder="3"' in page
+    assert 'data-status="completed"' in page
+    assert 'data-search="weekly scan"' in page
+    assert "Prod" in page and "All folders" in page
+
+
+def test_create_scan_request_stores_history_and_kicks_import(admin, app, settings, monkeypatch):
+    _connect(settings, monkeypatch)
+    calls = []
+    monkeypatch.setattr(requests_module, "run_import_pass", lambda f, s: calls.append((f, s)))
+    cid = _make_client(app)
+    rid = _rid(admin.post("/requests", data={
+        **_form(cid, source="scan", nessus_scan_id="5", nessus_history_id="77"),
+        "csrf_token": csrf(admin, "/requests/new")}))
+    with _db(app) as s:
+        assert s.get(Request, rid).nessus_history_id == 77
+    assert len(calls) == 1
+
+
+class _MixedRuns(_PickerClient):
+    def scan_history(self, scan_id):
+        from datetime import datetime, timezone
+        t = datetime(2026, 11, 10, 7, 0, tzinfo=timezone.utc)
+        return [RunInfo(78, "running", t), RunInfo(77, "completed", t), RunInfo(76, "canceled", t)]
+
+
+def test_history_endpoint_only_completed_runs(admin, settings, monkeypatch):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: _MixedRuns())
+    runs = admin.get("/nessus/scans/5/history").json()["runs"]
+    assert [r["history_id"] for r in runs] == [77]
+
+
+def test_create_rejects_unfinished_history_run(admin, app, settings, monkeypatch):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: _MixedRuns())
+    cid = _make_client(app)
+    for bad in ("78", "999"):
+        r = admin.post("/requests", data={
+            **_form(cid, source="scan", nessus_scan_id="5", nessus_history_id=bad),
+            "csrf_token": csrf(admin, "/requests/new")})
+        assert r.status_code == 400
+        assert "Choose a finished run of this scan, or Latest." in r.text
+    with _db(app) as s:
+        assert s.scalar(select(Request)) is None
+
+
+def test_create_history_check_nessus_error(admin, app, settings, monkeypatch):
+    from nessus_report.integrations.nessus import NessusError
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+
+    class Boom(_PickerClient):
+        def scan_history(self, scan_id):
+            raise NessusError("down")
+
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: Boom())
+    cid = _make_client(app)
+    r = admin.post("/requests", data={
+        **_form(cid, source="scan", nessus_scan_id="5", nessus_history_id="77"),
+        "csrf_token": csrf(admin, "/requests/new")})
+    assert r.status_code == 400 and "Nessus scans could not be listed: down" in r.text
+
+
+# --- run_import_pass ---
+
+def test_run_import_pass_without_connection_skips_client(admin, app, settings, monkeypatch):
+    called = []
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: called.append(1))
+    requests_module.run_import_pass(app.state.session_factory, settings)
+    assert called == []
+
+
+@pytest.mark.parametrize("where", ["factory", "watch"])
+def test_run_import_pass_swallows_errors(admin, app, settings, monkeypatch, where):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    if where == "factory":
+        def boom(conn): raise RuntimeError("x")
+        monkeypatch.setattr(requests_module, "CLIENT_FACTORY", boom)
+    else:
+        monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: _PickerClient())
+        def boom(*a, **k): raise RuntimeError("x")
+        monkeypatch.setattr(requests_module, "watch_once", boom)
+    requests_module.run_import_pass(app.state.session_factory, settings)
+
+
+def test_run_import_pass_imports_waiting_request(admin, app, settings, write_nessus, monkeypatch):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    content = write_nessus(_hosts(1, 2)).read_bytes()
+
+    class Exporting(_PickerClient):
+        def export_nessus(self, scan_id, dest, poll=5.0, timeout=1800, history_id=None):
+            dest.write_bytes(content)
+
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: Exporting())
+    cid = _make_client(app)
+    with _db(app) as s:
+        r = Request(client_id=cid, kind="new", ticket_no="T", requester="a", assessor="b",
+                    report_date=__import__("datetime").date(2026, 1, 1), status="waiting_scan",
+                    nessus_scan_id=5)
+        s.add(r)
+        s.commit()
+        rid = r.id
+    requests_module.run_import_pass(app.state.session_factory, settings)
+    with _db(app) as s:
+        assert s.get(Request, rid).status == "imported"
+        assert len(_hosts_of(app, rid)) == 2
+
+
+# --- host filters and select by IP list ----------------------------------------------
+
+def _selected_ips(app, rid):
+    return {h.ip for h in _hosts_of(app, rid) if h.selected}
+
+
+def _select_ips(admin, rid, text):
+    return admin.post(f"/requests/{rid}/hosts/select-ips",
+                      data={"csrf_token": csrf(admin, f"/requests/{rid}"), "ips": text})
+
+
+def test_select_ips_replaces_selection(admin, app, imported):
+    rid, _ = imported
+    r = _select_ips(admin, rid, "10.0.0.2")
+    assert r.status_code == 303
+    assert _selected_ips(app, rid) == {"10.0.0.2"}
+    page = admin.get(f"/requests/{rid}").text
+    assert "Selected 1 hosts." in page
+    assert "1 of 2 hosts selected" in page
+    assert "These lines matched no host" not in page
+
+
+def test_select_ips_reports_unmatched(admin, app, imported):
+    rid, _ = imported
+    _select_ips(admin, rid, "10.0.0.1\n10.9.9.9\nnot-an-ip")
+    assert _selected_ips(app, rid) == {"10.0.0.1"}
+    page = admin.get(f"/requests/{rid}").text
+    assert "Selected 1 hosts." in page
+    assert "These lines matched no host or could not be read: 10.9.9.9, not-an-ip" in page
+
+
+def test_detail_filters_and_selected_count(admin, app, imported):
+    rid, _ = imported
+    page = admin.get(f"/requests/{rid}?q=10.0.0.2").text
+    assert 'aria-label="Select 10.0.0.2"' in page
+    assert 'aria-label="Select 10.0.0.1"' not in page
+    assert "2 of 2 hosts selected" in page
+    assert 'value="10.0.0.2"' in page  # filter form keeps the query
+
+
+def test_detail_min_sev_filter_and_dash_for_unknown(admin, app, imported):
+    rid, _ = imported
+    page = admin.get(f"/requests/{rid}?min_sev=3").text
+    assert 'aria-label="Select 10.0.0.1"' in page and 'aria-label="Select 10.0.0.2"' in page
+    with _db(app) as s:
+        h = s.scalars(select(Host).where(Host.request_id == rid, Host.ip == "10.0.0.1")).one()
+        h.sev_counts = None
+        s.commit()
+    page = admin.get(f"/requests/{rid}?min_sev=3").text
+    assert 'aria-label="Select 10.0.0.1"' not in page
+    assert 'aria-label="Select 10.0.0.2"' in page
+    assert "–" in admin.get(f"/requests/{rid}").text
+    assert admin.get(f"/requests/{rid}?min_sev=abc&valid=zzz").status_code == 200
+
+
+def test_new_request_classification_falls_back_to_client_default(admin, app, write_nessus):
+    cid = _make_client(app)
+    cid2 = _make_client(app, "Plain")
+    with _db(app) as s:
+        s.get(Client, cid).default_classification = "Restricted"
+        s.commit()
+    page = admin.get("/requests/new").text
+    assert re.search(r'name="classification" value=""[^>]*placeholder="Client default"', page)
+    # the form sends the empty field as-is
+    r = _create(admin, cid, write_nessus(_hosts(1)).read_bytes(), classification="")
+    assert r.status_code == 303, r.text
+    r2 = _create(admin, cid2, write_nessus(_hosts(1)).read_bytes(), classification="")
+    assert r2.status_code == 303, r2.text
+    with _db(app) as s:
+        assert s.scalar(select(Request).where(Request.client_id == cid)).classification == "Restricted"
+        assert s.scalar(select(Request).where(Request.client_id == cid2)).classification == "Confidential"
+
+
+def test_retest_form_keeps_classification_prefill(admin, app, imported):
+    rid, cid = imported
+    page = admin.get(f"/requests/new?parent_id={rid}").text
+    assert 'name="classification" value="Confidential"' in page
+
+
+def test_select_ips_with_nothing_usable_keeps_selection(admin, app, imported):
+    rid, _ = imported
+    before = _selected_ips(app, rid)
+    assert before
+    for text in ("", "   \n ", "10.0.0.1, 10.0.0.2"):
+        assert _select_ips(admin, rid, text).status_code == 303
+        assert _selected_ips(app, rid) == before
+    page = admin.get(f"/requests/{rid}").text
+    assert "Enter at least one IP, range or CIDR." in page
+
+
+def test_run_choice_survives_form_error(admin, app, settings, monkeypatch):
+    cid = _make_client(app)
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+
+    class FakeNessus:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *e): pass
+        def list_folders(self):
+            return []
+        def list_scans(self):
+            from datetime import datetime, timezone
+            return [ScanInfo(5, "Weekly", "completed", 1, datetime.now(timezone.utc))]
+
+    monkeypatch.setattr("nessus_report.services.nessus_conn.NessusClient", FakeNessus)
+    r = admin.post("/requests", data={**_form(cid, source="scan", nessus_scan_id="5",
+                                              nessus_history_id="77", ticket_no=""),
+                                      "csrf_token": csrf(admin, "/requests/new")})
+    assert r.status_code == 400
+    assert 'id="scan-run" data-selected="77"' in r.text
+
+
+def test_detail_shows_empty_filter_row(admin, app, imported):
+    rid, _ = imported
+    page = admin.get(f"/requests/{rid}?min_sev=4").text
+    assert "No hosts match these filters." in page
+    assert "No hosts match these filters." not in admin.get(f"/requests/{rid}").text

@@ -96,6 +96,30 @@ def test_short_secret_key_refused(tmp_path):
         create_app(Settings(secret_key="short", data_dir=tmp_path / "d"))
 
 
+def test_missing_secret_key_explains_itself(tmp_path, monkeypatch):
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    s = Settings(_env_file=None, data_dir=tmp_path / "d")  # no SECRET_KEY anywhere
+    with pytest.raises(ValueError, match="SECRET_KEY must be at least 32"):
+        create_app(s)
+
+
+def test_unwritable_data_dir_explains_fix(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    def deny(self, *a, **kw):
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "write_bytes", deny)
+    with pytest.raises(RuntimeError, match="chown -R 1001:1001 data"):
+        web_app.check_data_dir(tmp_path / "d")
+
+
+def test_data_dir_check_creates_tmp(tmp_path):
+    web_app.check_data_dir(tmp_path / "d")
+    assert (tmp_path / "d" / "tmp").is_dir()
+    assert not (tmp_path / "d" / ".write-test").exists()
+
+
 def test_setup_rejects_mismatched_or_short_password(client, app):
     token = csrf(client, "/setup")
     r = client.post("/setup", data={"username": "admin", "password": "short",
@@ -350,7 +374,7 @@ def test_background_tasks_start_and_stop(tmp_path, monkeypatch):
             pass
 
     monkeypatch.setattr(web_app, "WorkerPool", FakePool)
-    monkeypatch.setattr(web_app, "NessusClient", FakeNessus)
+    monkeypatch.setattr("nessus_report.services.nessus_conn.NessusClient", FakeNessus)
     monkeypatch.setattr(web_app, "watch_once", lambda *a, **kw: events.append("watch") or [])
     monkeypatch.setattr(web_app, "janitor", lambda *a, **kw: events.append("janitor"))
     monkeypatch.setattr(web_app, "_stale_tick", lambda *a, **kw: events.append("stale"))
@@ -368,7 +392,7 @@ def test_background_tasks_start_and_stop(tmp_path, monkeypatch):
     assert all(t.done() for t in app.state.background_tasks)
 
 
-def test_watcher_not_started_without_nessus_settings(tmp_path, monkeypatch):
+def test_watcher_scheduled_but_idle_without_connection(tmp_path, monkeypatch):
     class FakePool:
         def __init__(self, *a):
             pass
@@ -379,10 +403,14 @@ def test_watcher_not_started_without_nessus_settings(tmp_path, monkeypatch):
         async def stop(self):
             pass
 
+    watched = []
     monkeypatch.setattr(web_app, "WorkerPool", FakePool)
     monkeypatch.setattr(web_app, "janitor", lambda *a, **kw: None)
     monkeypatch.setattr(web_app, "_stale_tick", lambda *a, **kw: None)
+    monkeypatch.setattr(web_app, "watch_once", lambda *a, **kw: watched.append(1) or [])
     s = Settings(secret_key=KEY, data_dir=tmp_path / "d", nessus_url="https://n:8834")
     app = create_app(s)
     with TestClient(app):
-        assert len(app.state.background_tasks) == 2  # janitor + stale sweep only
+        assert len(app.state.background_tasks) == 3  # janitor + stale sweep + watcher
+        web_app._watch_tick(s, app.state.session_factory)
+    assert watched == []

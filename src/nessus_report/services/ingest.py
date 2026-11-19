@@ -13,6 +13,7 @@ from nessus_report.db.models import Host, Request, compress_host
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.parser import NessusParseError, iter_hosts
 from nessus_report.engine.validate import reconcile
+from nessus_report.services.host_select import severity_counts
 from nessus_report.services.inventory import resolve_server_name
 
 log = logging.getLogger(__name__)
@@ -60,6 +61,7 @@ class _StagedHost:
     validation_ok: bool
     validation_errors: list[str]
     data_gz: bytes
+    sev_counts: dict[str, int]
 
 
 IMPORT_FAILED = "Import failed. See server logs for details."
@@ -74,7 +76,8 @@ def _parse(path: Path, result: IngestResult) -> tuple[list[_StagedHost], datetim
         validation = reconcile(hd, build_summary(hd, ref))
         staged.append(_StagedHost(
             name=hd.name, ip=hd.ip, fqdn=hd.fqdn, os=hd.os, validation_ok=validation.ok,
-            validation_errors=list(validation.errors), data_gz=compress_host(hd)))
+            validation_errors=list(validation.errors), data_gz=compress_host(hd),
+            sev_counts=severity_counts(hd)))
         result.hosts += 1
         if not validation.ok:
             result.failed.append(hd.name)
@@ -117,6 +120,7 @@ def ingest_file(
                 validation_errors=st.validation_errors,
                 server_name=resolve_server_name(session, client_id, st.ip, st.fqdn),
                 data_gz=st.data_gz,
+                sev_counts=st.sev_counts,
             )
             session.add(host)
             added.append(host)

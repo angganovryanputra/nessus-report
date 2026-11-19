@@ -11,12 +11,14 @@ from sqlalchemy.orm import Session
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, Report, Request, Setting
 from nessus_report.engine.analytics import build_summary
+from nessus_report.engine.models import HostData
 from nessus_report.engine.remediation import os_family
 from nessus_report.engine.retest import compare
 from nessus_report.engine.validate import reconcile
 from nessus_report.engine.render.assets import logo_data_uri
 from nessus_report.engine.render.context import (
     CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext, build_filename)
+from nessus_report.services.clients import format_doc_number
 from nessus_report.services.inventory import _norm
 
 
@@ -137,6 +139,10 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
         raise ReportValidationError(
             "Report not generated: host data failed validation (" + "; ".join(check.errors)
             + ").")
+    host_ids = list(session.scalars(
+        select(Host.id).where(Host.request_id == request.id).order_by(Host.id)))
+    seq = host_ids.index(host.id) + 1
+    report_date = request.report_date or date.today()
     return ReportContext(
         consultant_name=_setting(session, "consultant_name") or CONSULTANT_DEFAULT,
         consultant_logo=_logo(settings, _setting(session, "consultant_logo_path")),
@@ -145,8 +151,11 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
         brand_color=client.brand_color or DEFAULT_BRAND,
         cover_image=_logo(settings, client.cover_image_path),
         cover=request.cover or client.default_cover or "A",
-        doc_number=request.ticket_no or None,
-        report_date=request.report_date or date.today(),
+        doc_number=format_doc_number(
+            client.doc_number_pattern, request.ticket_no or "", host.ip, report_date, seq) or None,
+        report_date=report_date,
+        report_title=client.report_title,
+        footer_text=client.footer_text,
         assessor=request.assessor or None,
         classification=request.classification or "Confidential",
         server_name=host.server_name,
@@ -154,6 +163,34 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
         summary=summary,
         os_family=os_family(hd.os),
         **_retest_fields(session, request, host),
+    )
+
+
+def sample_context(client: Client, consultant_name: str, consultant_logo: str | None,
+                   client_logo: str | None, cover_image: str | None,
+                   cover: str) -> ReportContext:
+    """Context for the client page cover preview: saved client settings, a fixed sample host."""
+    host = HostData(name="sample01", ip="10.0.0.10", fqdn="sample01.example.internal", os="Linux")
+    today = date.today()
+    return ReportContext(
+        consultant_name=consultant_name,
+        consultant_logo=consultant_logo,
+        client_name=client.name,
+        client_logo=client_logo,
+        brand_color=client.brand_color or DEFAULT_BRAND,
+        cover_image=cover_image,
+        cover=cover,
+        doc_number=format_doc_number(client.doc_number_pattern, "TICKET", host.ip, today, 1)
+        or None,
+        report_date=today,
+        report_title=client.report_title,
+        footer_text=client.footer_text,
+        assessor=None,
+        classification=client.default_classification or "Confidential",
+        server_name="SAMPLE-01",
+        host=host,
+        summary=build_summary(host),
+        os_family=os_family(host.os),
     )
 
 

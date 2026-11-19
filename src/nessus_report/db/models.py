@@ -74,6 +74,10 @@ class Client(Base):
     brand_color: Mapped[str] = mapped_column(String(20), default="#0B6E79")
     default_cover: Mapped[str] = mapped_column(String(10), default="A")
     cover_image_path: Mapped[str | None] = mapped_column(String(500))
+    report_title: Mapped[str | None] = mapped_column(String(200))
+    footer_text: Mapped[str | None] = mapped_column(String(300))
+    doc_number_pattern: Mapped[str | None] = mapped_column(String(200))
+    default_classification: Mapped[str | None] = mapped_column(String(50))
     created_at: Mapped[datetime] = _dt()
 
     inventory: Mapped[list[InventoryEntry]] = relationship(
@@ -108,6 +112,7 @@ class Request(Base):
     classification: Mapped[str] = mapped_column(String(50), default="Confidential")
     cover: Mapped[str | None] = mapped_column(String(10))
     nessus_scan_id: Mapped[int | None] = mapped_column(Integer)
+    nessus_history_id: Mapped[int | None] = mapped_column(Integer)
     # draft|waiting_scan|importing|imported|generating|generated|archived|failed
     status: Mapped[str] = mapped_column(String(20), index=True)
     source_filename: Mapped[str | None] = mapped_column(String(500))
@@ -137,6 +142,7 @@ class Host(Base):
     validation_ok: Mapped[bool] = mapped_column(Boolean, default=True)
     validation_errors: Mapped[Any] = mapped_column(JSON, default=list)
     data_gz: Mapped[bytes] = mapped_column(LargeBinary, default=b"")
+    sev_counts: Mapped[Any] = mapped_column(JSON, nullable=True)
 
     request: Mapped[Request] = relationship(back_populates="hosts")
     reports: Mapped[list[Report]] = relationship(

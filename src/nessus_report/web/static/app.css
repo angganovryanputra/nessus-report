@@ -94,3 +94,9 @@ pre code { font-size: .85rem; color: inherit; white-space: pre; }
 ol.toc { columns: 2; column-gap: 32px; margin: 8px 0 0; padding-left: 22px; }
 ol.toc li { margin-bottom: 4px; }
 .warn { padding: 10px 14px; border-radius: 6px; background: #fff8e1; border: 1px solid #e0a800; margin: 8px 0 12px; }
+
+/* Client page cover preview: A4 page (210x296 mm) shown at half size. */
+.cover-preview-box { width: 397px; height: 559px; max-width: 100%; overflow: hidden;
+                     border: 1px solid var(--border, #ccc); }
+.cover-preview { width: 794px; height: 1119px; border: 0; transform: scale(.5);
+                 transform-origin: 0 0; background: #fff; }

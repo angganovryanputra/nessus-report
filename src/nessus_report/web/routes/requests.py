@@ -13,23 +13,26 @@ from typing import BinaryIO
 from fastapi import (
     APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile,
 )
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, Report, User
 from nessus_report.db.models import Request as Req
-from nessus_report.integrations.nessus import NessusClient, NessusError
+from nessus_report.integrations.nessus import NessusError
+from nessus_report.integrations.watcher import watch_once
 from nessus_report.services.clients import COVERS
+from nessus_report.services.host_select import filter_hosts, match_hosts, parse_ip_spec
 from nessus_report.services.generate import enqueue_request, missing_in_retest, zip_request
 from nessus_report.services.ingest import ingest_file
 from nessus_report.services.inventory import parse_bulk_names, set_client_names, upsert_names
+from nessus_report.services.nessus_conn import NessusConn, open_client, resolve_conn
 from nessus_report.services.storage import (
     HasRetestsError, RequestBusyError, delete_request, delete_request_files, disk_usage,
 )
 from nessus_report.web.auth import DEFAULT_MAX_FIELDS, flash, get_session, require_user
-from nessus_report.web.templating import render
+from nessus_report.web.templating import localtime, render
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -51,6 +54,7 @@ STATUS_LABELS = {
 UPLOAD_PATHS = r"/requests(/\d+/upload)?"  # the only routes that accept a .nessus body
 
 _zip_lock = threading.Lock()
+CLIENT_FACTORY = open_client  # looked up at call time; tests replace it
 
 
 class FormError(ValueError):
@@ -63,8 +67,8 @@ def _settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def _nessus_ok(settings: Settings) -> bool:
-    return bool(settings.nessus_url and settings.nessus_access_key and settings.nessus_secret_key)
+def _nessus_ok(session: Session, settings: Settings) -> bool:
+    return resolve_conn(session, settings) is not None
 
 
 def _get(session: Session, request_id: int) -> Req:
@@ -78,20 +82,48 @@ def _back(request_id: int) -> RedirectResponse:
     return RedirectResponse(f"/requests/{request_id}", status_code=303)
 
 
-def _list_scans(settings: Settings):
-    with NessusClient(settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key,
-                      verify=settings.nessus_verify_tls) as nc:
-        return nc.list_scans()
+def _list_scans(conn: NessusConn) -> tuple[list, list | None]:
+    """Scans and folders (``None`` when folders cannot be listed); runs in a worker thread."""
+    with CLIENT_FACTORY(conn) as nc:
+        scans = nc.list_scans()
+        try:
+            folders = nc.list_folders()
+        except NessusError as e:
+            log.warning("Nessus folders could not be listed: %s", e)
+            folders = None
+    return scans, folders
 
 
-async def _scans(settings: Settings) -> tuple[list, str | None]:
-    if not _nessus_ok(settings):
-        return [], None
+async def _scans(conn: NessusConn | None) -> tuple[list, list | None, str | None]:
+    if conn is None:
+        return [], None, None
     try:
-        scans = await asyncio.to_thread(_list_scans, settings)
+        scans, folders = await asyncio.to_thread(_list_scans, conn)
     except NessusError as e:
-        return [], f"Nessus scans could not be listed: {e}"
-    return sorted(scans, key=lambda s: s.last_modified, reverse=True), None
+        return [], None, f"Nessus scans could not be listed: {e}"
+    return sorted(scans, key=lambda s: s.last_modified, reverse=True), folders, None
+
+
+def _finished_runs(conn: NessusConn, scan_id: int) -> list:
+    with CLIENT_FACTORY(conn) as nc:
+        return [r for r in nc.scan_history(scan_id) if r.status == "completed"]
+
+
+def run_import_pass(factory: sessionmaker, settings: Settings) -> None:
+    """Background task: import linked scans Nessus already has, without waiting for the poller."""
+    try:
+        with factory() as session:
+            conn = resolve_conn(session, settings)
+            if conn is None:
+                return
+            with CLIENT_FACTORY(conn) as client:
+                watch_once(session, settings, client)
+    except Exception:  # noqa: BLE001 - the poller retries; never break the response
+        log.exception("immediate Nessus import pass failed")
+
+
+def _kick_import(factory: sessionmaker, settings: Settings) -> None:
+    run_import_pass(factory, settings)  # module attribute looked up at call time
 
 
 def _parents(session: Session) -> list[Req]:
@@ -110,7 +142,7 @@ class Meta:
 
 
 def _validate_meta(ticket_no: str, requester: str, assessor: str, report_date: str,
-                   classification: str, cover: str) -> Meta:
+                   classification: str, cover: str, fallback: str | None = None) -> Meta:
     ticket_no, requester, assessor = ticket_no.strip(), requester.strip(), assessor.strip()
     if not ticket_no:
         raise FormError("Enter a ticket or document number.")
@@ -125,7 +157,7 @@ def _validate_meta(ticket_no: str, requester: str, assessor: str, report_date: s
     if cover and cover not in COVERS:
         raise FormError("Choose cover A, B or C, or the client default.")
     return Meta(ticket_no[:100], requester[:200], assessor[:200], rd,
-                classification.strip()[:50] or "Confidential", cover or None)
+                classification.strip()[:50] or fallback or "Confidential", cover or None)
 
 
 def _check_extension(filename: str | None) -> str:
@@ -259,11 +291,26 @@ def dashboard(request: Request, _: User = Depends(require_user),
 async def _form_page(request: Request, session: Session, values: dict, status_code: int = 200,
                      error: str | None = None):
     settings = _settings(request)
-    scans, scan_error = await _scans(settings)
+    conn = resolve_conn(session, settings)
+    scans, folders, scan_error = await _scans(conn)
     return render(request, "request_form.html", status_code, values=values, error=error,
                   clients=list(session.scalars(select(Client).order_by(Client.name))),
-                  parents=_parents(session), covers=COVERS, nessus_ok=_nessus_ok(settings),
-                  scans=scans, scan_error=scan_error, max_upload_mb=settings.max_upload_mb)
+                  parents=_parents(session), covers=COVERS, nessus_ok=conn is not None,
+                  scans=scans, folders=folders, scan_error=scan_error, max_upload_mb=settings.max_upload_mb)
+
+
+@router.get("/nessus/scans/{scan_id}/history")
+def scan_history(request: Request, scan_id: int, _: User = Depends(require_user),
+                 session: Session = Depends(get_session)):
+    conn = resolve_conn(session, _settings(request))
+    if conn is None:
+        return JSONResponse({"error": "Nessus is not connected."}, status_code=503)
+    try:
+        runs = _finished_runs(conn, scan_id)
+    except NessusError as e:
+        return JSONResponse({"error": f"Nessus runs could not be listed: {e}"}, status_code=502)
+    return {"runs": [{"history_id": r.history_id, "status": r.status,
+                      "finished": localtime(r.finished)} for r in runs]}
 
 
 @router.get("/requests/new")
@@ -271,12 +318,17 @@ async def new_request(request: Request, client_id: int | None = None, parent_id:
                       _: User = Depends(require_user), session: Session = Depends(get_session)):
     values = {"kind": "retest" if parent_id else "new", "client_id": client_id,
               "parent_id": parent_id, "ticket_no": "", "requester": "", "assessor": "",
-              "report_date": date.today().isoformat(), "classification": "Confidential",
-              "cover": "", "source": "upload", "nessus_scan_id": None}
+              "report_date": date.today().isoformat(),
+              "classification": "Confidential" if parent_id else "",
+              "cover": "", "source": "upload", "nessus_scan_id": None,
+              "nessus_history_id": None}
     if parent_id:
         parent = session.get(Req, parent_id)
         if parent is not None:
             values["client_id"] = parent.client_id
+    chosen = session.get(Client, values["client_id"]) if values["client_id"] else None
+    if parent_id and chosen is not None and chosen.default_classification:
+        values["classification"] = chosen.default_classification
     return await _form_page(request, session, values)
 
 
@@ -287,6 +339,7 @@ async def create_request(
     ticket_no: str = Form(""), requester: str = Form(""), assessor: str = Form(""),
     report_date: str = Form(""), classification: str = Form(""), cover: str = Form(""),
     source: str = Form("upload"), nessus_scan_id: str = Form(""),
+    nessus_history_id: str = Form(""),
     nessus_file: UploadFile | None = File(None),
     _: User = Depends(require_user), session: Session = Depends(get_session),
 ):
@@ -294,7 +347,8 @@ async def create_request(
     values = {"kind": kind, "client_id": _int(client_id), "parent_id": _int(parent_id),
               "ticket_no": ticket_no, "requester": requester, "assessor": assessor,
               "report_date": report_date, "classification": classification, "cover": cover,
-              "source": source, "nessus_scan_id": _int(nessus_scan_id)}
+              "source": source, "nessus_scan_id": _int(nessus_scan_id),
+              "nessus_history_id": _int(nessus_history_id)}
     try:
         if kind not in KINDS:
             raise FormError("Choose new assessment or retest.")
@@ -310,7 +364,8 @@ async def create_request(
                 raise FormError("The original request must belong to the same client.")
             if parent.status not in PARENT_STATUSES:
                 raise FormError("The original request has no imported scan yet.")
-        meta = _validate_meta(ticket_no, requester, assessor, report_date, classification, cover)
+        meta = _validate_meta(ticket_no, requester, assessor, report_date, classification, cover,
+                              client.default_classification)
         filename = None
         if source == "upload":
             if nessus_file is None or not nessus_file.filename:
@@ -318,10 +373,19 @@ async def create_request(
             filename = _check_extension(nessus_file.filename)
             await _sniff(nessus_file)
         elif source == "scan":
-            if not _nessus_ok(settings):
+            if not _nessus_ok(session, settings):
                 raise FormError("Nessus is not connected. Upload the .nessus file instead.")
             if values["nessus_scan_id"] is None:
                 raise FormError("Choose a Nessus scan.")
+            if values["nessus_history_id"] is not None:
+                conn = resolve_conn(session, settings)
+                try:
+                    runs = await asyncio.to_thread(
+                        _finished_runs, conn, values["nessus_scan_id"])
+                except NessusError as e:
+                    raise FormError(f"Nessus scans could not be listed: {e}") from None
+                if values["nessus_history_id"] not in {r.history_id for r in runs}:
+                    raise FormError("Choose a finished run of this scan, or Latest.")
         else:
             raise FormError("Choose where the scan comes from.")
     except FormError as e:
@@ -331,14 +395,17 @@ async def create_request(
               ticket_no=meta.ticket_no, requester=meta.requester, assessor=meta.assessor,
               report_date=meta.report_date, classification=meta.classification, cover=meta.cover,
               status="importing" if source == "upload" else "waiting_scan",
-              nessus_scan_id=values["nessus_scan_id"] if source == "scan" else None)
+              nessus_scan_id=values["nessus_scan_id"] if source == "scan" else None,
+              nessus_history_id=values["nessus_history_id"] if source == "scan" else None)
     session.add(req)
     session.commit()
     if source == "upload":
         await _store_upload(request, session, req, nessus_file, filename, tasks)
         flash(request, "Request created. The scan is being imported.")
     else:
-        flash(request, "Request created. The scan will be imported when Nessus reports it as completed.")
+        tasks.add_task(_kick_import, request.app.state.session_factory, settings)
+        flash(request, "Request created. A finished scan is imported now; a running scan is "
+                       "imported when Nessus marks it completed.")
     return _back(req.id)
 
 
@@ -411,10 +478,18 @@ def update_request(request: Request, request_id: int, ticket_no: str = Form(""),
 
 def _detail(request: Request, session: Session, req: Req, status_code: int = 200, **ctx):
     hosts = list(session.scalars(select(Host).where(Host.request_id == req.id).order_by(Host.id)))
+    q = request.query_params.get("q", "").strip()
+    min_sev = _int(request.query_params.get("min_sev"))
+    min_sev = min_sev if min_sev in (3, 4) else None
+    valid = request.query_params.get("valid")
+    valid = valid if valid in ("ok", "failed") else None
+    visible = filter_hosts(hosts, q, min_sev, valid)
     reports = {r.host_id: r for r in session.scalars(
         select(Report).join(Host, Host.id == Report.host_id).where(Host.request_id == req.id))}
     return render(
-        request, "request_detail.html", status_code, req=req, hosts=hosts, reports=reports,
+        request, "request_detail.html", status_code, req=req, hosts=hosts, visible=visible,
+        reports=reports, selected_count=sum(1 for h in hosts if h.selected),
+        flt={"q": q, "min_sev": min_sev, "valid": valid, "active": bool(q or min_sev or valid)},
         counts=report_counts(session, req.id), retests=_retests(session, req.id),
         parent=session.get(Req, req.parent_id) if req.parent_id else None,
         missing=missing_in_retest(session, req.id), kinds=KINDS, labels=STATUS_LABELS,
@@ -507,6 +582,38 @@ async def save_hosts(request: Request, request_id: int, _: User = Depends(requir
         n = enqueue_request(session, req.id)
         flash(request, f"Generating {n} report{'s' if n != 1 else ''}." if n else
               "No hosts to generate. Select at least one host that passed validation.")
+    return _back(req.id)
+
+
+@router.post("/requests/{request_id}/hosts/select-ips")
+def select_by_ips(request: Request, request_id: int, ips: str = Form(""),
+                  _: User = Depends(require_user), session: Session = Depends(get_session)):
+    req = _get(session, request_id)
+    hosts = list(session.scalars(select(Host).where(Host.request_id == req.id)))
+    nets, bad = parse_ip_spec(ips)
+    if not nets:
+        flash(request, "Enter at least one IP, range or CIDR.")
+        if bad:
+            flash(request, "These lines matched no host or could not be read: " + ", ".join(bad))
+        return _back(req.id)
+    chosen = match_hosts(hosts, nets)
+    for h in hosts:
+        h.selected = h.id in chosen
+    session.commit()
+    unmatched = list(bad)
+    for raw in ips.splitlines():  # lines that parsed but matched no host
+        line = raw.strip()
+        if not line or line in unmatched:
+            continue
+        line_nets, _bad = parse_ip_spec(line)
+        if not match_hosts(hosts, line_nets):
+            unmatched.append(line)
+    n = len(chosen)
+    flash(request, f"Selected {n} hosts.")
+    if unmatched:
+        order = {line.strip(): i for i, line in reversed(list(enumerate(ips.splitlines())))}
+        unmatched.sort(key=lambda x: order.get(x, 0))
+        flash(request, "These lines matched no host or could not be read: " + ", ".join(unmatched))
     return _back(req.id)
 
 

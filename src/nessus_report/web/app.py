@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,9 +16,9 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from nessus_report.config import Settings, get_settings
 from nessus_report.db.session import init_db, make_engine
-from nessus_report.integrations.nessus import NessusClient
 from nessus_report.integrations.watcher import watch_once
 from nessus_report.services.ingest import recover_interrupted_imports
+from nessus_report.services.nessus_conn import open_client, resolve_conn
 from nessus_report.services.storage import janitor, remove_orphaned_parts
 from nessus_report.web.auth import LoginRequired, csrf_protect
 from nessus_report.web.limits import MB, BodyLimitMiddleware, BodyLimits
@@ -46,10 +47,6 @@ _SECURITY_HEADERS = {
 }
 
 
-def nessus_configured(settings: Settings) -> bool:
-    return bool(settings.nessus_url and settings.nessus_access_key and settings.nessus_secret_key)
-
-
 async def _every(interval: float, name: str, fn, *args) -> None:
     """Run the blocking ``fn`` in a thread now and then every ``interval`` seconds."""
     while True:
@@ -63,11 +60,12 @@ async def _every(interval: float, name: str, fn, *args) -> None:
 
 
 def _watch_tick(settings: Settings, factory: sessionmaker) -> None:
-    with factory() as session, NessusClient(
-        settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key,
-        verify=settings.nessus_verify_tls,
-    ) as client:
-        watch_once(session, settings, client)
+    with factory() as session:
+        conn = resolve_conn(session, settings)
+        if conn is None:
+            return
+        with open_client(conn) as client:
+            watch_once(session, settings, client)
 
 
 def _janitor_tick(settings: Settings, factory: sessionmaker) -> None:
@@ -80,6 +78,24 @@ def _stale_tick(factory: sessionmaker) -> None:
         n = queue.requeue_stuck(session)
         if n:
             log.warning("requeued %d report(s) stuck in running", n)
+
+
+def check_data_dir(data_dir: Path) -> None:
+    """Create DATA_DIR (and its tmp/) and prove it is writable, or fail with the fix."""
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        # TMPDIR points here in the container, so large multipart uploads spool on /data.
+        (data_dir / "tmp").mkdir(exist_ok=True)
+        probe = data_dir / ".write-test"
+        probe.write_bytes(b"")
+        probe.unlink()
+    except PermissionError as e:
+        uid = getattr(os, "getuid", lambda: "?")()
+        raise RuntimeError(
+            f"DATA_DIR {data_dir} is not writable by this process (uid {uid}). With Docker "
+            "Compose, recreate the container so the entrypoint can fix ownership, or run "
+            "`sudo chown -R 1001:1001 data` on the host."
+        ) from e
 
 
 def create_app(settings: Settings | None = None, start_background: bool = True) -> FastAPI:
@@ -98,9 +114,7 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
-        # TMPDIR points here in the container, so large multipart uploads spool on /data.
-        (Path(settings.data_dir) / "tmp").mkdir(exist_ok=True)
+        check_data_dir(Path(settings.data_dir))
         engine = make_engine(Path(settings.data_dir) / "app.db")
         init_db(engine)
         factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -122,10 +136,9 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
                 tasks = [asyncio.create_task(
                     _every(JANITOR_INTERVAL, "janitor", _janitor_tick, settings, factory)),
                     asyncio.create_task(
-                        _every(STALE_SWEEP_INTERVAL, "stale sweep", _stale_tick, factory))]
-                if nessus_configured(settings):
-                    tasks.append(asyncio.create_task(
-                        _every(WATCH_INTERVAL, "watcher", _watch_tick, settings, factory)))
+                        _every(STALE_SWEEP_INTERVAL, "stale sweep", _stale_tick, factory)),
+                    asyncio.create_task(
+                        _every(WATCH_INTERVAL, "watcher", _watch_tick, settings, factory))]
                 app.state.background_tasks = tasks
             yield
         finally:

@@ -7,7 +7,7 @@
   <p class="muted">Shown on every report.</p>
   <form method="post" action="/settings" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Company name <input name="consultant_name" value="{{ consultant_name }}" maxlength="200"></label>
+    <label>Company name <input name="consultant_name" value="{{ consultant_name }}" maxlength="200" placeholder="{{ consultant_default }}"></label>
     {% if consultant_logo %}
     <p><img class="logo" src="/assets/{{ consultant_logo }}" alt="Current consultant logo"></p>
     <label class="check"><input type="checkbox" name="remove_logo" value="true"> Remove the current logo</label>
@@ -15,6 +15,11 @@
     <label>Logo (PNG or JPG, up to 5 MB) <input type="file" name="consultant_logo" accept="image/png,image/jpeg"></label>
     <button type="submit">Save settings</button>
   </form>
+</section>
+
+<section class="card">
+  <h2>Nessus connection</h2>
+  <p class="muted">The server address and API keys used to list and fetch scans. <a href="/settings/nessus">Open Nessus connection settings</a></p>
 </section>
 
 <section class="card">

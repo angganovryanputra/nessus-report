@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Nessus connection{% endblock %}
+{% block content %}
+<h1>Nessus connection</h1>
+<p><a href="/settings">Back to settings</a></p>
+
+{% if status == "env" %}
+<section class="card">
+  <h2>Connection</h2>
+  <p class="muted">Set in .env. Change it there and restart the app.</p>
+  <label>Nessus address <input value="{{ url }}" readonly></label>
+  <label>Access key (last four characters) <input value="{{ key_hint or '' }}" readonly></label>
+  <label>Secret key <input value="Hidden" readonly></label>
+  <form method="post" action="/settings/nessus/test">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">Test connection</button>
+  </form>
+</section>
+{% else %}
+{% if status == "unreadable" %}
+<p class="error">The saved keys can't be read because SECRET_KEY changed. Enter the keys again.</p>
+{% endif %}
+
+<section class="card">
+  <h2>Paste API keys</h2>
+  <p class="muted">{% if status == "db" %}Keys are saved. The access key ends in <strong>{{ key_hint }}</strong>. Leave both key fields blank to keep them.{% else %}Create the keys in Nessus under My Account, then API Keys.{% endif %}</p>
+  <form method="post" action="/settings/nessus">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Nessus address <input name="url" value="{{ url }}" placeholder="https://nessus.local:8834" required></label>
+    <label>Access key <input name="access_key" autocomplete="off" spellcheck="false"></label>
+    <label>Secret key <input type="password" name="secret_key" autocomplete="new-password" spellcheck="false"></label>
+    <label class="check"><input type="checkbox" name="verify_tls" value="true"{% if verify %} checked{% endif %}> Verify the TLS certificate</label>
+    <button type="submit">Save connection</button>
+  </form>
+  {% if status == "db" %}
+  <div class="row">
+    <form method="post" action="/settings/nessus/test" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Test connection</button>
+    </form>
+    <form method="post" action="/settings/nessus/remove" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="danger">Remove keys</button>
+    </form>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Generate from Nessus login</h2>
+  <p class="warn">Generating replaces this Nessus user's current API keys. Anything else using them stops working. Use a dedicated Nessus account for this app.</p>
+  <p class="muted">The password is used once and is never stored.</p>
+  <form method="post" action="/settings/nessus/generate">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Nessus address <input name="url" value="{{ url }}" placeholder="https://nessus.local:8834" required></label>
+    <label>Username <input name="username" autocomplete="off" required></label>
+    <label>Password <input type="password" name="password" autocomplete="new-password" required></label>
+    <label class="check"><input type="checkbox" name="verify_tls" value="true"{% if verify %} checked{% endif %}> Verify the TLS certificate</label>
+    <button type="submit">Generate and save keys</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

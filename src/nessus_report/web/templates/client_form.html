@@ -23,10 +23,29 @@
     <label class="check"><input type="checkbox" name="remove_cover" value="true"> Remove the current cover image</label>
     {% endif %}
     <label>Cover image for cover C (PNG or JPG, up to 5 MB, optional) <input type="file" name="cover_image" accept="image/png,image/jpeg"></label>
+    <fieldset>
+      <legend>Report text</legend>
+      <label>Report title <input name="report_title" value="{{ values.report_title }}" maxlength="200" placeholder="Vulnerability Assessment Report"></label>
+      <label>Footer line <input name="footer_text" value="{{ values.footer_text }}" maxlength="300" placeholder="Confidential — intended recipient only"></label>
+      <p class="hint">Shown on every page. Leave empty for "&lt;classification&gt; — intended recipient only".</p>
+      <label>Document number pattern <input name="doc_number_pattern" value="{{ values.doc_number_pattern }}" maxlength="200" placeholder="{ticket}"></label>
+      <p class="hint">Uses {year}, {ticket}, {ip}, {seq}</p>
+      <label>Default classification <input name="default_classification" value="{{ values.default_classification }}" maxlength="50" placeholder="Confidential"></label>
+    </fieldset>
     <div class="buttons">
       <button type="submit">Save client</button>
       <a href="/clients">Cancel</a>
     </div>
   </form>
 </section>
+{% if client %}
+<section class="card">
+  <h2>Cover preview</h2>
+  <div class="cover-preview-box">
+    <iframe id="cover-preview" class="cover-preview" title="Cover preview" src="/clients/{{ client.id }}/cover-preview" data-base="/clients/{{ client.id }}/cover-preview" sandbox></iframe>
+  </div>
+  <p class="hint">Preview of the saved settings. Save to update it.</p>
+</section>
+<script src="/static/client.js"></script>
+{% endif %}
 {% endblock %}

@@ -408,10 +408,10 @@ def build_view(ctx: ReportContext) -> ReportView:
                           port="" if g.is_package or not f.port else f"{f.port}/{f.protocol}",
                           kev=f.kev_date is not None) for f in entries]))
 
-    title = "Vulnerability Assessment Report" + (" (Retest)" if retest else "")
+    title = (ctx.report_title or "Vulnerability Assessment Report") + (" (Retest)" if retest else "")
     return ReportView(
         title=title,
-        footer=f"{ctx.classification} — intended recipient only",
+        footer=ctx.footer_text or f"{ctx.classification} — intended recipient only",
         brand=brand,
         brand_tint=tint(brand, 0.12),
         brand_wash=tint(brand, 0.05),

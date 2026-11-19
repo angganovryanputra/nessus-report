@@ -215,3 +215,93 @@ def test_inventory_import_rejects_non_utf8(admin, app):
     r = admin.post(f"{url}/import", data={"csrf_token": token},
                    files={"file": ("inv.csv", b"ip,server_name\n\xff\xfe,x\n", "text/csv")})
     assert r.status_code == 400
+
+
+def _post_text(c, **over):
+    data = {"name": "Acme", "brand_color": "#0B6E79", "default_cover": "A",
+            "csrf_token": csrf(c, "/clients/new")}
+    data.update(over)
+    return c.post("/clients", data=data)
+
+
+def test_client_form_saves_report_text(admin, app):
+    r = _post_text(admin, report_title=" Pentest ", footer_text="Foot",
+                   doc_number_pattern="VA-{year}-{seq}", default_classification="Restricted")
+    assert r.status_code in (200, 303)
+    c = _client(app)
+    assert (c.report_title, c.footer_text, c.doc_number_pattern, c.default_classification) == (
+        "Pentest", "Foot", "VA-{year}-{seq}", "Restricted")
+    _post_text(admin, name="Beta", report_title="  ")
+    assert _client(app, "Beta").report_title is None
+    page = admin.get(f"/clients/{c.id}/edit").text
+    for label in ("Report text", "Report title", "Footer line", "Document number pattern",
+                  "Default classification"):
+        assert label in page
+
+
+def test_client_form_rejects_bad_pattern(admin, app):
+    r = _post_text(admin, doc_number_pattern="{client}")
+    assert r.status_code == 400
+    assert "Use only {year}, {ticket}, {ip} and {seq} in the document number pattern." in r.text.replace("&#123;", "{").replace("&#125;", "}")
+    assert _client(app) is None
+
+
+# --- cover preview ----------------------------------------------------------
+
+def _csp(r):
+    return r.headers["content-security-policy"]
+
+
+def test_cover_preview_route_headers(admin, app):
+    _create(admin)
+    c = _client(app)
+    r = admin.get(f"/clients/{c.id}/cover-preview?cover=B")
+    assert r.status_code == 200
+    assert r.headers["x-frame-options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in _csp(r)
+    assert "script-src" not in _csp(r)
+    assert "style-src 'unsafe-inline'" in _csp(r)
+    assert "cover-b" in r.text and "10.0.0.10" in r.text and "SAMPLE-01" in r.text
+    other = admin.get("/clients")
+    assert other.headers["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in _csp(other)
+
+
+def test_cover_preview_invalid_cover_uses_client_default(admin, app):
+    _create(admin, cover="C")
+    c = _client(app)
+    r = admin.get(f"/clients/{c.id}/cover-preview?cover=Z")
+    assert r.status_code == 200 and "cover-c" in r.text
+
+
+def test_cover_preview_uses_client_title(admin, app):
+    _create(admin)
+    c = _client(app)
+    with _db(app) as s:
+        s.get(Client, c.id).report_title = "Pentest Summary"
+        s.commit()
+    r = admin.get(f"/clients/{c.id}/cover-preview")
+    assert "Pentest Summary" in r.text
+
+
+def test_cover_preview_requires_login(admin, app, client):
+    _create(admin)
+    c = _client(app)
+    from fastapi.testclient import TestClient
+    with TestClient(app, follow_redirects=False) as anon:
+        r = anon.get(f"/clients/{c.id}/cover-preview")
+    assert r.status_code in (303, 401)
+    assert "cover-" not in r.text
+
+
+def test_cover_preview_unknown_client_404(admin):
+    assert admin.get("/clients/999/cover-preview").status_code == 404
+
+
+def test_client_form_embeds_preview_only_when_editing(admin, app):
+    _create(admin)
+    c = _client(app)
+    edit = admin.get(f"/clients/{c.id}/edit").text
+    assert f'/clients/{c.id}/cover-preview' in edit and 'title="Cover preview"' in edit
+    assert "/static/client.js" in edit
+    assert "cover-preview" not in admin.get("/clients/new").text
