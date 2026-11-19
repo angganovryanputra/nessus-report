@@ -8,9 +8,12 @@ from nessus_report.config import Settings
 from nessus_report.db.models import Client, Request
 from nessus_report.db.session import SessionLocal, init_db, make_engine
 from nessus_report.integrations.nessus import (
+    FolderInfo,
+    NessusAuthError,
     NessusClient,
     NessusError,
     NessusExportError,
+    generate_api_keys,
 )
 from nessus_report.integrations.watcher import watch_once
 
@@ -94,6 +97,86 @@ def test_export_missing_file_error(tmp_path):
 
     with pytest.raises(NessusExportError):
         make_client(handler).export_nessus(9, tmp_path / "x", poll=0, timeout=10)
+
+
+def test_list_folders():
+    c = make_client(lambda r: httpx.Response(200, json={"folders": [{"id": 3, "name": "My Scans"}]}))
+    assert c.list_folders() == [FolderInfo(3, "My Scans")]
+
+
+def test_scan_history_newest_first():
+    def handler(req):
+        assert req.url.path == "/scans/9"
+        return httpx.Response(200, json={"info": {}, "history": [
+            {"history_id": 1, "status": "completed", "last_modification_date": 1000},
+            {"history_id": 2, "status": "completed", "last_modification_date": 2000},
+        ]})
+
+    runs = make_client(handler).scan_history(9)
+    assert [r.history_id for r in runs] == [2, 1]
+    assert runs[0].finished == datetime.fromtimestamp(2000, tz=timezone.utc)
+    assert runs[0].status == "completed"
+
+
+def test_scan_history_missing():
+    assert make_client(lambda r: httpx.Response(200, json={"history": None})).scan_history(9) == []
+
+
+def test_export_with_history_id(tmp_path):
+    def handler(req):
+        if req.method == "POST":
+            assert req.url.params["history_id"] == "77"
+            return httpx.Response(200, json={"token": "t", "file": 1})
+        if req.url.path.endswith("/status"):
+            return httpx.Response(200, json={"status": "ready"})
+        return httpx.Response(200, content=b"X")
+
+    dest = tmp_path / "h.nessus"
+    make_client(handler).export_nessus(9, dest, poll=0, timeout=5, history_id=77)
+    assert dest.read_bytes() == b"X"
+
+
+def _keys_handler(calls, keys_body=None):
+    def handler(req):
+        calls.append((req.method, req.url.path))
+        if req.method == "POST" and req.url.path == "/session":
+            assert json.loads(req.content) == {"username": "u", "password": "p"}
+            return httpx.Response(200, json={"token": "T"})
+        if req.method == "PUT" and req.url.path == "/session/keys":
+            assert req.headers["X-Cookie"] == "token=T"
+            return httpx.Response(200, json=keys_body if keys_body is not None
+                                  else {"accessKey": "A", "secretKey": "S"})
+        if req.method == "DELETE" and req.url.path == "/session":
+            assert req.headers["X-Cookie"] == "token=T"
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
+
+    return handler
+
+
+def test_generate_api_keys():
+    calls = []
+    out = generate_api_keys("https://nessus:8834", "u", "p",
+                            transport=httpx.MockTransport(_keys_handler(calls)))
+    assert out == ("A", "S")
+    assert ("DELETE", "/session") in calls
+
+
+def test_generate_api_keys_rejected():
+    with pytest.raises(NessusAuthError) as e:
+        generate_api_keys("https://nessus:8834", "u", "p",
+                          transport=httpx.MockTransport(lambda r: httpx.Response(401)))
+    assert str(e.value) == "Nessus rejected the username or password."
+    assert "p" not in str(e.value).replace("password", "") and "T" not in str(e.value)
+
+
+def test_generate_api_keys_missing_keys():
+    calls = []
+    with pytest.raises(NessusError) as e:
+        generate_api_keys("https://nessus:8834", "u", "p",
+                          transport=httpx.MockTransport(_keys_handler(calls, keys_body={})))
+    assert str(e.value) == "Nessus did not return API keys."
+    assert ("DELETE", "/session") in calls
 
 
 # ---- watcher ----

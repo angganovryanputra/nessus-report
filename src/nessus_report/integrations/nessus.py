@@ -18,6 +18,23 @@ class NessusExportError(NessusError):
     """A scan export errored or timed out."""
 
 
+class NessusAuthError(NessusError):
+    """Nessus rejected the supplied username/password."""
+
+
+@dataclass(frozen=True)
+class FolderInfo:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class RunInfo:
+    history_id: int
+    status: str
+    finished: datetime
+
+
 @dataclass(frozen=True)
 class ScanInfo:
     id: int
@@ -25,6 +42,20 @@ class ScanInfo:
     status: str
     folder_id: int
     last_modified: datetime
+
+
+def _request_json(client: httpx.Client, method: str, path: str, **kw) -> dict:
+    try:
+        resp = client.request(method, path, **kw)
+        resp.raise_for_status()
+        data = resp.json()
+    except httpx.HTTPStatusError as e:
+        raise NessusError(f"Nessus {method} {path} returned HTTP {e.response.status_code}") from None
+    except (httpx.HTTPError, ValueError) as e:
+        raise NessusError(f"Nessus {method} {path} failed: {type(e).__name__}") from None
+    if not isinstance(data, dict):
+        raise NessusError(f"Nessus {method} {path} returned unexpected data")
+    return data
 
 
 class NessusClient:
@@ -54,17 +85,7 @@ class NessusClient:
         self.close()
 
     def _json(self, method: str, path: str, **kw) -> dict:
-        try:
-            resp = self._client.request(method, path, **kw)
-            resp.raise_for_status()
-            data = resp.json()
-        except httpx.HTTPStatusError as e:
-            raise NessusError(f"Nessus {method} {path} returned HTTP {e.response.status_code}") from None
-        except (httpx.HTTPError, ValueError) as e:
-            raise NessusError(f"Nessus {method} {path} failed: {type(e).__name__}") from None
-        if not isinstance(data, dict):
-            raise NessusError(f"Nessus {method} {path} returned unexpected data")
-        return data
+        return _request_json(self._client, method, path, **kw)
 
     def list_scans(self) -> list[ScanInfo]:
         data = self._json("GET", "/scans")
@@ -84,18 +105,54 @@ class NessusClient:
             raise NessusError("Nessus returned a malformed scan list") from None
         return out
 
+    def list_folders(self) -> list[FolderInfo]:
+        data = self._json("GET", "/folders")
+        try:
+            return [FolderInfo(id=int(f["id"]), name=f.get("name") or "")
+                    for f in data.get("folders") or []]
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise NessusError("Nessus returned a malformed folder list") from None
+
+    def scan_history(self, scan_id: int) -> list[RunInfo]:
+        data = self._json("GET", f"/scans/{scan_id}")
+        try:
+            runs = [
+                RunInfo(
+                    history_id=int(h["history_id"]),
+                    status=h.get("status") or "",
+                    finished=datetime.fromtimestamp(
+                        int(h.get("last_modification_date") or 0), tz=timezone.utc
+                    ),
+                )
+                for h in data.get("history") or []
+            ]
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError):
+            raise NessusError("Nessus returned a malformed scan history") from None
+        runs.sort(key=lambda r: r.finished, reverse=True)
+        return runs
+
     def export_nessus(
-        self, scan_id: int, dest: Path, poll: float = 5.0, timeout: float = 1800
+        self,
+        scan_id: int,
+        dest: Path,
+        poll: float = 5.0,
+        timeout: float = 1800,
+        history_id: int | None = None,
     ) -> Path:
         dest = Path(dest)
         try:
-            return self._export(scan_id, dest, poll, timeout)
+            return self._export(scan_id, dest, poll, timeout, history_id)
         except BaseException:
             dest.unlink(missing_ok=True)
             raise
 
-    def _export(self, scan_id: int, dest: Path, poll: float, timeout: float) -> Path:
-        data = self._json("POST", f"/scans/{scan_id}/export", json={"format": "nessus"})
+    def _export(
+        self, scan_id: int, dest: Path, poll: float, timeout: float, history_id: int | None = None
+    ) -> Path:
+        params = {"history_id": history_id} if history_id is not None else None
+        data = self._json(
+            "POST", f"/scans/{scan_id}/export", json={"format": "nessus"}, params=params
+        )
         file_id = data.get("file")
         if file_id is None:
             raise NessusExportError(f"Export of scan {scan_id} was not accepted")
@@ -126,3 +183,42 @@ class NessusClient:
                 f"Nessus download of scan {scan_id} failed: {type(e).__name__}"
             ) from None
         return dest
+
+
+def generate_api_keys(
+    base_url: str,
+    username: str,
+    password: str,
+    verify: bool = False,
+    transport: httpx.BaseTransport | None = None,
+) -> tuple[str, str]:
+    """Log in with username/password, mint API keys, log out. Never leaks secrets."""
+    with httpx.Client(
+        base_url=base_url.rstrip("/"),
+        verify=verify,
+        transport=transport,
+        timeout=httpx.Timeout(30.0),
+    ) as client:
+        try:
+            data = _request_json(
+                client, "POST", "/session", json={"username": username, "password": password}
+            )
+        except NessusError as e:
+            if "HTTP 401" in str(e) or "HTTP 403" in str(e):
+                raise NessusAuthError("Nessus rejected the username or password.") from None
+            raise
+        token = data.get("token")
+        if not token:
+            raise NessusError("Nessus did not return a session token.")
+        headers = {"X-Cookie": f"token={token}"}
+        try:
+            keys = _request_json(client, "PUT", "/session/keys", headers=headers)
+            access, secret = keys.get("accessKey"), keys.get("secretKey")
+            if not access or not secret:
+                raise NessusError("Nessus did not return API keys.")
+            return str(access), str(secret)
+        finally:
+            try:
+                client.request("DELETE", "/session", headers=headers)
+            except Exception:
+                pass
