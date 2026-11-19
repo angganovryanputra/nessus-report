@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from nessus_report.db.models import Client, User
 from nessus_report.services.clients import (
-    COVERS, ClientFormError, delete_impact, validate_client,
+    COVERS, ClientFormError, clean_report_text, delete_impact, validate_client,
 )
 from nessus_report.services.images import ImageError, asset_path, delete_image, save_image
 from nessus_report.services.storage import ClientHasRequestsError, delete_client
@@ -18,6 +18,13 @@ from nessus_report.web.templating import read_upload, render
 router = APIRouter()
 
 DUPLICATE = "A client with this name already exists."
+
+
+TEXT_KEYS = ("report_title", "footer_text", "doc_number_pattern", "default_classification")
+
+
+def _blank_text() -> dict[str, str]:
+    return {k: "" for k in TEXT_KEYS}
 
 
 def _get_client(session: Session, client_id: int) -> Client:
@@ -35,11 +42,13 @@ def _form(request: Request, client: Client | None, values: dict, status_code: in
 
 async def _save(request: Request, session: Session, client: Client | None, name: str,
                 brand_color: str, default_cover: str, logo: UploadFile | None,
-                cover_image: UploadFile | None, remove_logo: bool, remove_cover: bool):
+                cover_image: UploadFile | None, remove_logo: bool, remove_cover: bool,
+                text: dict[str, str]):
     settings = request.app.state.settings
-    values = {"name": name, "brand_color": brand_color, "default_cover": default_cover}
+    values = {"name": name, "brand_color": brand_color, "default_cover": default_cover, **text}
     try:
         fields = validate_client(name, brand_color, default_cover)
+        texts = clean_report_text(text)
         logo_data = await read_upload(logo)
         cover_data = await read_upload(cover_image)
         taken = session.scalar(select(Client.id).where(
@@ -62,6 +71,8 @@ async def _save(request: Request, session: Session, client: Client | None, name:
     old_logo, old_cover = client.logo_path, client.cover_image_path
     client.name, client.brand_color = fields.name, fields.brand_color
     client.default_cover = fields.default_cover
+    for key, val in texts.items():
+        setattr(client, key, val)
     if new_logo or remove_logo:
         client.logo_path = new_logo
     if new_cover or remove_cover:
@@ -90,17 +101,24 @@ def list_clients(request: Request, _: User = Depends(require_user),
 
 @router.get("/clients/new")
 def new_client(request: Request, _: User = Depends(require_user)):
-    return _form(request, None, {"name": "", "brand_color": "#0B6E79", "default_cover": "A"})
+    return _form(request, None, {"name": "", "brand_color": "#0B6E79", "default_cover": "A",
+                                 **_blank_text()})
 
 
 @router.post("/clients")
 async def create_client(request: Request, name: str = Form(""), brand_color: str = Form(""),
                         default_cover: str = Form(""), logo: UploadFile | None = File(None),
                         cover_image: UploadFile | None = File(None),
+                        report_title: str = Form(""), footer_text: str = Form(""),
+                        doc_number_pattern: str = Form(""),
+                        default_classification: str = Form(""),
                         _: User = Depends(require_user),
                         session: Session = Depends(get_session)):
     return await _save(request, session, None, name, brand_color, default_cover, logo,
-                       cover_image, False, False)
+                       cover_image, False, False,
+                       dict(report_title=report_title, footer_text=footer_text,
+                            doc_number_pattern=doc_number_pattern,
+                            default_classification=default_classification))
 
 
 @router.get("/clients/{client_id}/edit")
@@ -108,7 +126,8 @@ def edit_client(request: Request, client_id: int, _: User = Depends(require_user
                 session: Session = Depends(get_session)):
     c = _get_client(session, client_id)
     return _form(request, c, {"name": c.name, "brand_color": c.brand_color,
-                              "default_cover": c.default_cover})
+                              "default_cover": c.default_cover,
+                              **{k: getattr(c, k) or "" for k in TEXT_KEYS}})
 
 
 @router.post("/clients/{client_id}")
@@ -117,11 +136,17 @@ async def update_client(request: Request, client_id: int, name: str = Form(""),
                         logo: UploadFile | None = File(None),
                         cover_image: UploadFile | None = File(None),
                         remove_logo: bool = Form(False), remove_cover: bool = Form(False),
+                        report_title: str = Form(""), footer_text: str = Form(""),
+                        doc_number_pattern: str = Form(""),
+                        default_classification: str = Form(""),
                         _: User = Depends(require_user),
                         session: Session = Depends(get_session)):
     client = _get_client(session, client_id)
     return await _save(request, session, client, name, brand_color, default_cover, logo,
-                       cover_image, remove_logo, remove_cover)
+                       cover_image, remove_logo, remove_cover,
+                       dict(report_title=report_title, footer_text=footer_text,
+                            doc_number_pattern=doc_number_pattern,
+                            default_classification=default_classification))
 
 
 @router.get("/clients/{client_id}/delete")

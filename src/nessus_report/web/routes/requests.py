@@ -142,7 +142,7 @@ class Meta:
 
 
 def _validate_meta(ticket_no: str, requester: str, assessor: str, report_date: str,
-                   classification: str, cover: str) -> Meta:
+                   classification: str, cover: str, fallback: str | None = None) -> Meta:
     ticket_no, requester, assessor = ticket_no.strip(), requester.strip(), assessor.strip()
     if not ticket_no:
         raise FormError("Enter a ticket or document number.")
@@ -157,7 +157,7 @@ def _validate_meta(ticket_no: str, requester: str, assessor: str, report_date: s
     if cover and cover not in COVERS:
         raise FormError("Choose cover A, B or C, or the client default.")
     return Meta(ticket_no[:100], requester[:200], assessor[:200], rd,
-                classification.strip()[:50] or "Confidential", cover or None)
+                classification.strip()[:50] or fallback or "Confidential", cover or None)
 
 
 def _check_extension(filename: str | None) -> str:
@@ -325,6 +325,9 @@ async def new_request(request: Request, client_id: int | None = None, parent_id:
         parent = session.get(Req, parent_id)
         if parent is not None:
             values["client_id"] = parent.client_id
+    chosen = session.get(Client, values["client_id"]) if values["client_id"] else None
+    if chosen is not None and chosen.default_classification:
+        values["classification"] = chosen.default_classification
     return await _form_page(request, session, values)
 
 
@@ -360,7 +363,8 @@ async def create_request(
                 raise FormError("The original request must belong to the same client.")
             if parent.status not in PARENT_STATUSES:
                 raise FormError("The original request has no imported scan yet.")
-        meta = _validate_meta(ticket_no, requester, assessor, report_date, classification, cover)
+        meta = _validate_meta(ticket_no, requester, assessor, report_date, classification, cover,
+                              client.default_classification)
         filename = None
         if source == "upload":
             if nessus_file is None or not nessus_file.filename:

@@ -215,3 +215,32 @@ def test_inventory_import_rejects_non_utf8(admin, app):
     r = admin.post(f"{url}/import", data={"csrf_token": token},
                    files={"file": ("inv.csv", b"ip,server_name\n\xff\xfe,x\n", "text/csv")})
     assert r.status_code == 400
+
+
+def _post_text(c, **over):
+    data = {"name": "Acme", "brand_color": "#0B6E79", "default_cover": "A",
+            "csrf_token": csrf(c, "/clients/new")}
+    data.update(over)
+    return c.post("/clients", data=data)
+
+
+def test_client_form_saves_report_text(admin, app):
+    r = _post_text(admin, report_title=" Pentest ", footer_text="Foot",
+                   doc_number_pattern="VA-{year}-{seq}", default_classification="Restricted")
+    assert r.status_code in (200, 303)
+    c = _client(app)
+    assert (c.report_title, c.footer_text, c.doc_number_pattern, c.default_classification) == (
+        "Pentest", "Foot", "VA-{year}-{seq}", "Restricted")
+    _post_text(admin, name="Beta", report_title="  ")
+    assert _client(app, "Beta").report_title is None
+    page = admin.get(f"/clients/{c.id}/edit").text
+    for label in ("Report text", "Report title", "Footer line", "Document number pattern",
+                  "Default classification"):
+        assert label in page
+
+
+def test_client_form_rejects_bad_pattern(admin, app):
+    r = _post_text(admin, doc_number_pattern="{client}")
+    assert r.status_code == 400
+    assert "Use only {year}, {ticket}, {ip} and {seq} in the document number pattern." in r.text.replace("&#123;", "{").replace("&#125;", "}")
+    assert _client(app) is None

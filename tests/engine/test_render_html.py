@@ -75,7 +75,7 @@ def make_ctx(write_nessus, **over):
     path = write_nessus([{"name": "10.1.1.5", "props": PROPS, "items": ITEMS}])
     host = next(iter_hosts(path))
     kw = dict(
-        consultant_name="PT. PGAS Telekomunikasi Nusantara", consultant_logo=None,
+        consultant_name="PT. PGAS Telekomunikasi Nusantara (PGNCOM)", consultant_logo=None,
         client_name="Example Client Tbk", client_logo=None, brand_color="#0B6E79",
         cover_image=None, cover="A", doc_number="DOC-001", report_date=date(2026, 11, 10),
         assessor="Analyst", classification="Confidential", server_name="Database Prod",
@@ -203,7 +203,7 @@ def test_filename():
 def test_golden_render(golden_host, golden):
     host = golden_host
     ctx = ReportContext(
-        consultant_name="PT. PGAS Telekomunikasi Nusantara", consultant_logo=None,
+        consultant_name="PT. PGAS Telekomunikasi Nusantara (PGNCOM)", consultant_logo=None,
         client_name="Client", client_logo=None, brand_color="#0B6E79", cover_image=None,
         cover="A", doc_number=None, report_date=date(2026, 11, 10), assessor=None,
         classification="Confidential", server_name=None, host=host,
@@ -298,3 +298,19 @@ def test_retest_view_skips_unused_initial_details(write_nessus):
 
     assert build_view(make_ctx(write_nessus)).details  # initial report: detail blocks built
     assert build_view(make_retest_ctx(write_nessus)).details == []  # retest uses r.details
+
+
+def test_view_uses_client_title_and_footer(write_nessus):
+    from nessus_report.engine.render.views import build_view
+    ctx = make_ctx(write_nessus, report_title="Penetration Test", footer_text="Custom footer")
+    v = build_view(ctx)
+    assert v.title == "Penetration Test" and v.footer == "Custom footer"
+    html = render_report_html(ctx)
+    assert "Custom footer" in html
+
+
+def test_view_defaults_unchanged(write_nessus):
+    from nessus_report.engine.render.views import build_view
+    v = build_view(make_ctx(write_nessus))
+    assert v.title == "Vulnerability Assessment Report"
+    assert v.footer == "Confidential — intended recipient only"

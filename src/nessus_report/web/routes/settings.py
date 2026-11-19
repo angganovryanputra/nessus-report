@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nessus_report.db.models import Setting, User
+from nessus_report.engine.render.context import CONSULTANT_DEFAULT
 from nessus_report.integrations.nessus import NessusAuthError, NessusError, generate_api_keys
 from nessus_report.services.images import ImageError, delete_image, save_image
 from nessus_report.services.nessus_conn import (
@@ -37,6 +38,7 @@ def _page(request: Request, session: Session, status_code: int = 200, **ctx):
     return render(
         request, "settings.html", status_code,
         consultant_name=_get(session, "consultant_name") or "",
+        consultant_default=CONSULTANT_DEFAULT,
         consultant_logo=_get(session, "consultant_logo_path"),
         users=list(session.scalars(select(User).order_by(User.username))),
         **ctx,

@@ -193,3 +193,7 @@ def test_remove(admin, app):
     assert r.status_code == 303
     assert _conn(app) is None
     assert "Nessus keys removed." in admin.get(PAGE).text
+
+
+def test_settings_shows_consultant_default_placeholder(admin):
+    assert 'placeholder="PT. PGAS Telekomunikasi Nusantara (PGNCOM)"' in admin.get("/settings").text
