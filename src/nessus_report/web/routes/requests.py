@@ -103,6 +103,11 @@ async def _scans(conn: NessusConn | None) -> tuple[list, list | None, str | None
     return sorted(scans, key=lambda s: s.last_modified, reverse=True), folders, None
 
 
+def _finished_runs(conn: NessusConn, scan_id: int) -> list:
+    with CLIENT_FACTORY(conn) as nc:
+        return [r for r in nc.scan_history(scan_id) if r.status == "completed"]
+
+
 def run_import_pass(factory: sessionmaker, settings: Settings) -> None:
     """Background task: import linked scans Nessus already has, without waiting for the poller."""
     try:
@@ -300,8 +305,7 @@ def scan_history(request: Request, scan_id: int, _: User = Depends(require_user)
     if conn is None:
         return JSONResponse({"error": "Nessus is not connected."}, status_code=503)
     try:
-        with CLIENT_FACTORY(conn) as nc:
-            runs = nc.scan_history(scan_id)
+        runs = _finished_runs(conn, scan_id)
     except NessusError as e:
         return JSONResponse({"error": f"Nessus runs could not be listed: {e}"}, status_code=502)
     return {"runs": [{"history_id": r.history_id, "status": r.status,
@@ -367,6 +371,15 @@ async def create_request(
                 raise FormError("Nessus is not connected. Upload the .nessus file instead.")
             if values["nessus_scan_id"] is None:
                 raise FormError("Choose a Nessus scan.")
+            if values["nessus_history_id"] is not None:
+                conn = resolve_conn(session, settings)
+                try:
+                    runs = await asyncio.to_thread(
+                        _finished_runs, conn, values["nessus_scan_id"])
+                except NessusError as e:
+                    raise FormError(f"Nessus scans could not be listed: {e}") from None
+                if values["nessus_history_id"] not in {r.history_id for r in runs}:
+                    raise FormError("Choose a finished run of this scan, or Latest.")
         else:
             raise FormError("Choose where the scan comes from.")
     except FormError as e:
