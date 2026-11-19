@@ -7,7 +7,8 @@ from sqlalchemy import select
 
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, InventoryEntry, Report, Request
-from nessus_report.integrations.nessus import ScanInfo
+from nessus_report.integrations.nessus import FolderInfo, RunInfo, ScanInfo
+from nessus_report.web.routes import requests as requests_module
 from nessus_report.worker.runner import WorkerPool
 from webhelpers import KEY, csrf
 
@@ -202,11 +203,14 @@ def test_nessus_scan_source(admin, app, settings, monkeypatch):
         def __init__(self, *a, **k): pass
         def __enter__(self): return self
         def __exit__(self, *e): pass
+        def list_folders(self):
+            return []
         def list_scans(self):
             from datetime import datetime, timezone
             return [ScanInfo(5, "Weekly <scan>", "completed", 1, datetime.now(timezone.utc))]
 
     monkeypatch.setattr("nessus_report.services.nessus_conn.NessusClient", FakeNessus)
+    monkeypatch.setattr(requests_module, "run_import_pass", lambda f, st: None)
     page = admin.get("/requests/new").text
     assert "Weekly &lt;scan&gt;" in page
     rid = _rid(admin.post("/requests", data={**_form(cid, source="scan", nessus_scan_id="5"),
@@ -630,3 +634,59 @@ def test_cancelled_upload_marks_failed_and_cleans_part(app, admin, settings, mon
 
 def test_tmp_dir_created_at_startup(admin, settings):
     assert (settings.data_dir / "tmp").is_dir()
+
+
+class _PickerClient:
+    def __init__(self, *a, **k): pass
+    def __enter__(self): return self
+    def __exit__(self, *e): pass
+    def list_scans(self):
+        from datetime import datetime, timezone
+        return [ScanInfo(5, "Weekly Scan", "completed", 3, datetime.now(timezone.utc))]
+    def list_folders(self):
+        return [FolderInfo(3, "Prod")]
+    def scan_history(self, scan_id):
+        from datetime import datetime, timezone
+        return [RunInfo(77, "completed", datetime(2026, 11, 10, 7, 0, tzinfo=timezone.utc))]
+
+
+def _connect(settings, monkeypatch):
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+    monkeypatch.setattr(requests_module, "CLIENT_FACTORY", lambda conn: _PickerClient())
+
+
+def test_history_endpoint(admin, settings, monkeypatch):
+    _connect(settings, monkeypatch)
+    r = admin.get("/nessus/scans/5/history")
+    assert r.status_code == 200
+    run = r.json()["runs"][0]
+    assert run["history_id"] == 77 and run["status"] == "completed"
+    assert run["finished"].startswith("10 Nov 2026")
+
+
+def test_history_endpoint_not_connected(admin):
+    r = admin.get("/nessus/scans/5/history")
+    assert r.status_code == 503
+    assert r.json() == {"error": "Nessus is not connected."}
+
+
+def test_form_lists_scans_with_folder_and_status_data(admin, settings, monkeypatch):
+    _connect(settings, monkeypatch)
+    page = admin.get("/requests/new").text
+    assert 'data-folder="3"' in page
+    assert 'data-status="completed"' in page
+    assert 'data-search="weekly scan"' in page
+    assert "Prod" in page and "All folders" in page
+
+
+def test_create_scan_request_stores_history_and_kicks_import(admin, app, settings, monkeypatch):
+    _connect(settings, monkeypatch)
+    calls = []
+    monkeypatch.setattr(requests_module, "run_import_pass", lambda f, s: calls.append((f, s)))
+    cid = _make_client(app)
+    rid = _rid(admin.post("/requests", data={
+        **_form(cid, source="scan", nessus_scan_id="5", nessus_history_id="77"),
+        "csrf_token": csrf(admin, "/requests/new")}))
+    with _db(app) as s:
+        assert s.get(Request, rid).nessus_history_id == 77
+    assert len(calls) == 1

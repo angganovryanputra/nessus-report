@@ -60,15 +60,46 @@
         <input type="file" name="nessus_file" accept=".nessus,.xml">
       </label>
       {% if nessus_ok %}
-      <label id="scan-field">Nessus scan
-        <select name="nessus_scan_id">
-          <option value="">Choose a scan</option>
-          {% for s in scans %}
-          <option value="{{ s.id }}" {% if values.nessus_scan_id == s.id %}selected{% endif %}>{{ s.name }} ({{ s.status }}, {{ s.last_modified | localtime }})</option>
-          {% endfor %}
-        </select>
-        <span class="hint">The scan is imported automatically once Nessus reports it as completed.</span>
-      </label>
+      <div id="scan-field">
+        <div class="grid">
+          <label>Search scans <input type="search" id="scan-search" autocomplete="off"></label>
+          {% if folders %}
+          <label>Folder
+            <select id="scan-folder">
+              <option value="">All folders</option>
+              {% for f in folders %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          <label>Status
+            <select id="scan-status">
+              <option value="">Any</option>
+              <option value="completed">Completed</option>
+              <option value="running">Running</option>
+            </select>
+          </label>
+        </div>
+        <table id="scan-table">
+          <thead><tr><th></th><th>Scan</th><th>Status</th><th>Last modified</th></tr></thead>
+          <tbody>
+            {% for s in scans %}
+            <tr data-folder="{{ s.folder_id }}" data-status="{{ s.status }}" data-search="{{ s.name | lower }}">
+              <td><input type="radio" name="nessus_scan_id" value="{{ s.id }}" aria-label="Choose {{ s.name }}" {% if values.nessus_scan_id == s.id %}checked{% endif %}></td>
+              <td>{{ s.name }}</td>
+              <td>{{ s.status }}</td>
+              <td>{{ s.last_modified | localtime }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="muted" id="scan-empty" hidden>No scans match these filters.</p>
+        <label>Run
+          <select name="nessus_history_id" id="scan-run">
+            <option value="">Latest</option>
+          </select>
+          <span class="hint">A finished scan is imported now. A running scan is imported when Nessus marks it completed. Choose a past run to import that one instead.</span>
+        </label>
+      </div>
       {% if scan_error %}<p class="error">{{ scan_error }}</p>{% endif %}
       {% endif %}
     </fieldset>

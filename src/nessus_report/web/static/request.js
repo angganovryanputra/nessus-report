@@ -53,6 +53,58 @@
     sync();
   }
 
+  // Scan picker: client-side filters and the past-runs list of the chosen scan.
+  var scanTable = document.getElementById("scan-table");
+  if (scanTable) {
+    var rows = Array.prototype.slice.call(scanTable.querySelectorAll("tbody tr"));
+    var search = document.getElementById("scan-search");
+    var folderSel = document.getElementById("scan-folder");
+    var statusSel = document.getElementById("scan-status");
+    var empty = document.getElementById("scan-empty");
+    var run = document.getElementById("scan-run");
+    var applyFilters = function () {
+      var q = search.value.trim().toLowerCase();
+      var folder = folderSel ? folderSel.value : "";
+      var status = statusSel.value;
+      var shown = 0;
+      rows.forEach(function (row) {
+        var ok = (!q || row.dataset.search.indexOf(q) !== -1) &&
+          (!folder || row.dataset.folder === folder) &&
+          (!status || row.dataset.status === status);
+        row.hidden = !ok;
+        if (ok) { shown += 1; }
+      });
+      if (empty) { empty.hidden = shown > 0 || rows.length === 0; }
+    };
+    [search, folderSel, statusSel].forEach(function (el) {
+      if (el) { el.addEventListener("input", applyFilters); el.addEventListener("change", applyFilters); }
+    });
+    var loadRuns = function (scanId) {
+      run.length = 1;
+      run.value = "";
+      if (!scanId) { return; }
+      fetch("/nessus/scans/" + encodeURIComponent(scanId) + "/history",
+            { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || !d.runs) { return; }
+          d.runs.forEach(function (item) {
+            var opt = document.createElement("option");
+            opt.value = String(item.history_id);
+            opt.textContent = item.finished + " (" + item.status + ")";
+            run.appendChild(opt);
+          });
+        })
+        .catch(function () { /* the Latest option still works */ });
+    };
+    scanTable.addEventListener("change", function (e) {
+      if (e.target && e.target.name === "nessus_scan_id") { loadRuns(e.target.value); }
+    });
+    var current = scanTable.querySelector('input[name="nessus_scan_id"]:checked');
+    if (current) { loadRuns(current.value); }
+    applyFilters();
+  }
+
   // Select-all checkbox for host and storage tables.
   var all = document.getElementById("select-all");
   if (all) {
