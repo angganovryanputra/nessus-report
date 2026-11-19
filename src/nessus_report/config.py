@@ -10,7 +10,9 @@ class Settings(BaseSettings):
     data_dir: Path = Path("/data")
     workers: int = 4
     max_upload_mb: int = 2048
-    secret_key: str
+    # Required; empty here so create_app() can explain what is missing instead of a
+    # pydantic "Field required" traceback.
+    secret_key: str = ""
     # Tailscale/LAN is plain HTTP by default; set true behind TLS so the cookie is Secure.
     session_https_only: bool = False
     nessus_url: str | None = None
