@@ -1,7 +1,7 @@
 # Nessus Report Generator — Design
 
 Tanggal: 2026-11-10
-Pemilik: PT. PGAS Telekomunikasi Nusantara (tim pentest/VA)
+Pemilik: tim pentest/VA internal
 Status: draft, menunggu persetujuan
 
 ## 1. Intent

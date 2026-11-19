@@ -343,7 +343,7 @@ tests/ (mirrors src; tests/conftest.py holds nessus_xml() builder)
 - [ ] **Step 2:** `docker-compose.yml`: service `nessus-report`, `ports: ["${BIND_ADDR:-0.0.0.0}:8080:8080"]`, `volumes: ["./data:/data"]`, `env_file: .env`, `mem_limit: 12g`, `restart: unless-stopped`, `shm_size: 1gb` (Chromium).
 - [ ] **Step 3:** `.env.example` with every `Settings` field and comments (`SECRET_KEY` generation command, `WORKERS=4`, Nessus URL/keys optional, `BIND_ADDR` = Tailscale IP recommendation).
 - [ ] **Step 4:** README: deploy (`cp .env.example .env` → edit → `docker compose up -d --build` → open `http://<mini-pc>:8080/setup`), update (`git pull && docker compose up -d --build`), backup (`./data`), CLI usage, golden tests (`NESSUS_GOLDEN_FIXTURE=… pytest`), note to rotate the Nessus API key used during design.
-- [ ] **Step 5: verify** `docker compose up -d --build` → `curl -fsS localhost:8080/healthz` → 200; create admin, client, upload `scan.nessus`, generate 10 hosts, download ZIP, open one PDF and compare visually with the mockups; record wall time for 177 hosts with 4 workers in README.
+- [ ] **Step 5: verify** `docker compose up -d --build` → `curl -fsS localhost:8080/healthz` → 200; create admin, client, upload `scan.nessus`, generate 10 hosts, download ZIP, open one PDF and compare visually with the mockups; record wall time for a full scan with 4 workers in README.
 - [ ] **Step 6:** Commit `chore: docker packaging and docs`.
 
 ---

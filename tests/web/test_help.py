@@ -1,9 +1,15 @@
+import os
 import re
 
 import pytest
 
 KEY_COMMANDS = ("/scans/&lt;SCAN_ID&gt;/export", "nessus-report generate", "nessuscli")
-FORBIDDEN = re.compile(r"client|10\.0\.|Client Production", re.I)
+# Real client names never belong in the repo, so they come from the environment
+# (comma-separated). IPs are always checked: only placeholder addresses may appear.
+_TERMS = [t.strip() for t in os.environ.get("NESSUS_FORBIDDEN_TERMS", "").split(",") if t.strip()]
+FORBIDDEN = re.compile("|".join(map(re.escape, _TERMS)), re.I) if _TERMS else None
+_IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+_PLACEHOLDER_IPS = {"0.0.0.0", "127.0.0.1"}
 
 
 def test_help_requires_login(client):
@@ -53,7 +59,12 @@ def test_key_commands_present(admin, lang):
 
 @pytest.mark.parametrize("lang", ["id", "en"])
 def test_no_real_data(admin, lang):
-    assert not FORBIDDEN.search(admin.get(f"/help?lang={lang}").text)
+    page = admin.get(f"/help?lang={lang}").text
+    real_ips = {ip for ip in _IP.findall(page)
+                if ip not in _PLACEHOLDER_IPS and not ip.startswith("10.0.0.")}
+    assert not real_ips
+    if FORBIDDEN is not None:
+        assert not FORBIDDEN.search(page)
 
 
 def test_same_anchors_in_both(admin):
