@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from nessus_report.engine.grouping import FindingGroup, group_findings, package_key
+from nessus_report.engine.grouping import group_findings, package_key
 from nessus_report.engine.models import Finding
 
 
