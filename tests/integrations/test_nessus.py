@@ -162,12 +162,16 @@ def test_generate_api_keys():
     assert ("DELETE", "/session") in calls
 
 
-def test_generate_api_keys_rejected():
+@pytest.mark.parametrize("status", [401, 403])
+def test_generate_api_keys_rejected(status):
+    def handler(req):
+        return httpx.Response(status, json={"error": "tok-XYZ s3cr3t-pw"})
+
     with pytest.raises(NessusAuthError) as e:
-        generate_api_keys("https://nessus:8834", "u", "p",
-                          transport=httpx.MockTransport(lambda r: httpx.Response(401)))
+        generate_api_keys("https://nessus:8834", "u", "s3cr3t-pw",
+                          transport=httpx.MockTransport(handler))
     assert str(e.value) == "Nessus rejected the username or password."
-    assert "p" not in str(e.value).replace("password", "") and "T" not in str(e.value)
+    assert "s3cr3t-pw" not in str(e.value) and "tok-XYZ" not in str(e.value)
 
 
 def test_generate_api_keys_missing_keys():

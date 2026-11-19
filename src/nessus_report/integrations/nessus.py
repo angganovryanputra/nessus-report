@@ -13,6 +13,10 @@ CHUNK = 1024 * 1024
 class NessusError(Exception):
     """Nessus API call failed. Messages never contain credentials."""
 
+    def __init__(self, message: str = "", status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class NessusExportError(NessusError):
     """A scan export errored or timed out."""
@@ -50,7 +54,10 @@ def _request_json(client: httpx.Client, method: str, path: str, **kw) -> dict:
         resp.raise_for_status()
         data = resp.json()
     except httpx.HTTPStatusError as e:
-        raise NessusError(f"Nessus {method} {path} returned HTTP {e.response.status_code}") from None
+        raise NessusError(
+            f"Nessus {method} {path} returned HTTP {e.response.status_code}",
+            status_code=e.response.status_code,
+        ) from None
     except (httpx.HTTPError, ValueError) as e:
         raise NessusError(f"Nessus {method} {path} failed: {type(e).__name__}") from None
     if not isinstance(data, dict):
@@ -204,7 +211,7 @@ def generate_api_keys(
                 client, "POST", "/session", json={"username": username, "password": password}
             )
         except NessusError as e:
-            if "HTTP 401" in str(e) or "HTTP 403" in str(e):
+            if e.status_code in (401, 403):
                 raise NessusAuthError("Nessus rejected the username or password.") from None
             raise
         token = data.get("token")
