@@ -41,7 +41,7 @@
       <label>Requested by <input name="requester" value="{{ values.requester }}" maxlength="200" required></label>
       <label>Assessor <input name="assessor" value="{{ values.assessor }}" maxlength="200" required></label>
       <label>Report date <input type="date" name="report_date" value="{{ values.report_date }}" required></label>
-      <label>Classification <input name="classification" value="{{ values.classification }}" maxlength="50"></label>
+      <label>Classification <input name="classification" value="{{ values.classification }}" maxlength="50"{% if not req and not values.parent_id %} placeholder="Client default"{% endif %}></label>
       <label>Cover
         <select name="cover">
           <option value="">Client default</option>
@@ -94,7 +94,7 @@
         </table>
         <p class="muted" id="scan-empty" hidden>No scans match these filters.</p>
         <label>Run
-          <select name="nessus_history_id" id="scan-run">
+          <select name="nessus_history_id" id="scan-run" data-selected="{{ values.nessus_history_id or '' }}">
             <option value="">Latest</option>
           </select>
           <span class="hint" id="scan-run-note" hidden>Past runs could not be loaded.</span>

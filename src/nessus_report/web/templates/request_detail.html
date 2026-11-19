@@ -135,6 +135,8 @@
             {% endif %}
           </td>
         </tr>
+      {% else %}
+        <tr><td colspan="10" class="muted">No hosts match these filters.</td></tr>
       {% endfor %}
       </tbody>
     </table>

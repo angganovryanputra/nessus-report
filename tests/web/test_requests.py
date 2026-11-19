@@ -836,14 +836,65 @@ def test_detail_min_sev_filter_and_dash_for_unknown(admin, app, imported):
     assert admin.get(f"/requests/{rid}?min_sev=abc&valid=zzz").status_code == 200
 
 
-def test_new_request_prefills_client_classification(admin, app, write_nessus):
+def test_new_request_classification_falls_back_to_client_default(admin, app, write_nessus):
     cid = _make_client(app)
+    cid2 = _make_client(app, "Plain")
     with _db(app) as s:
         s.get(Client, cid).default_classification = "Restricted"
         s.commit()
-    assert 'value="Restricted"' in admin.get(f"/requests/new?client_id={cid}").text
+    page = admin.get("/requests/new").text
+    assert re.search(r'name="classification" value=""[^>]*placeholder="Client default"', page)
+    # the form sends the empty field as-is
     r = _create(admin, cid, write_nessus(_hosts(1)).read_bytes(), classification="")
     assert r.status_code == 303, r.text
+    r2 = _create(admin, cid2, write_nessus(_hosts(1)).read_bytes(), classification="")
+    assert r2.status_code == 303, r2.text
     with _db(app) as s:
-        req = s.scalar(select(Request).where(Request.client_id == cid))
-        assert req is not None and req.classification == "Restricted"
+        assert s.scalar(select(Request).where(Request.client_id == cid)).classification == "Restricted"
+        assert s.scalar(select(Request).where(Request.client_id == cid2)).classification == "Confidential"
+
+
+def test_retest_form_keeps_classification_prefill(admin, app, imported):
+    rid, cid = imported
+    page = admin.get(f"/requests/new?parent_id={rid}").text
+    assert 'name="classification" value="Confidential"' in page
+
+
+def test_select_ips_with_nothing_usable_keeps_selection(admin, app, imported):
+    rid, _ = imported
+    before = _selected_ips(app, rid)
+    assert before
+    for text in ("", "   \n ", "10.0.0.1, 10.0.0.2"):
+        assert _select_ips(admin, rid, text).status_code == 303
+        assert _selected_ips(app, rid) == before
+    page = admin.get(f"/requests/{rid}").text
+    assert "Enter at least one IP, range or CIDR." in page
+
+
+def test_run_choice_survives_form_error(admin, app, settings, monkeypatch):
+    cid = _make_client(app)
+    settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key = "https://n", "a", "b"
+
+    class FakeNessus:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *e): pass
+        def list_folders(self):
+            return []
+        def list_scans(self):
+            from datetime import datetime, timezone
+            return [ScanInfo(5, "Weekly", "completed", 1, datetime.now(timezone.utc))]
+
+    monkeypatch.setattr("nessus_report.services.nessus_conn.NessusClient", FakeNessus)
+    r = admin.post("/requests", data={**_form(cid, source="scan", nessus_scan_id="5",
+                                              nessus_history_id="77", ticket_no=""),
+                                      "csrf_token": csrf(admin, "/requests/new")})
+    assert r.status_code == 400
+    assert 'id="scan-run" data-selected="77"' in r.text
+
+
+def test_detail_shows_empty_filter_row(admin, app, imported):
+    rid, _ = imported
+    page = admin.get(f"/requests/{rid}?min_sev=4").text
+    assert "No hosts match these filters." in page
+    assert "No hosts match these filters." not in admin.get(f"/requests/{rid}").text
