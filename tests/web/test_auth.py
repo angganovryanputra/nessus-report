@@ -350,7 +350,7 @@ def test_background_tasks_start_and_stop(tmp_path, monkeypatch):
             pass
 
     monkeypatch.setattr(web_app, "WorkerPool", FakePool)
-    monkeypatch.setattr(web_app, "NessusClient", FakeNessus)
+    monkeypatch.setattr("nessus_report.services.nessus_conn.NessusClient", FakeNessus)
     monkeypatch.setattr(web_app, "watch_once", lambda *a, **kw: events.append("watch") or [])
     monkeypatch.setattr(web_app, "janitor", lambda *a, **kw: events.append("janitor"))
     monkeypatch.setattr(web_app, "_stale_tick", lambda *a, **kw: events.append("stale"))
@@ -368,7 +368,7 @@ def test_background_tasks_start_and_stop(tmp_path, monkeypatch):
     assert all(t.done() for t in app.state.background_tasks)
 
 
-def test_watcher_not_started_without_nessus_settings(tmp_path, monkeypatch):
+def test_watcher_scheduled_but_idle_without_connection(tmp_path, monkeypatch):
     class FakePool:
         def __init__(self, *a):
             pass
@@ -379,10 +379,14 @@ def test_watcher_not_started_without_nessus_settings(tmp_path, monkeypatch):
         async def stop(self):
             pass
 
+    watched = []
     monkeypatch.setattr(web_app, "WorkerPool", FakePool)
     monkeypatch.setattr(web_app, "janitor", lambda *a, **kw: None)
     monkeypatch.setattr(web_app, "_stale_tick", lambda *a, **kw: None)
+    monkeypatch.setattr(web_app, "watch_once", lambda *a, **kw: watched.append(1) or [])
     s = Settings(secret_key=KEY, data_dir=tmp_path / "d", nessus_url="https://n:8834")
     app = create_app(s)
     with TestClient(app):
-        assert len(app.state.background_tasks) == 2  # janitor + stale sweep only
+        assert len(app.state.background_tasks) == 3  # janitor + stale sweep + watcher
+        web_app._watch_tick(s, app.state.session_factory)
+    assert watched == []

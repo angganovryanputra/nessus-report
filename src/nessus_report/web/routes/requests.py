@@ -20,11 +20,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, Report, User
 from nessus_report.db.models import Request as Req
-from nessus_report.integrations.nessus import NessusClient, NessusError
+from nessus_report.integrations.nessus import NessusError
 from nessus_report.services.clients import COVERS
 from nessus_report.services.generate import enqueue_request, missing_in_retest, zip_request
 from nessus_report.services.ingest import ingest_file
 from nessus_report.services.inventory import parse_bulk_names, set_client_names, upsert_names
+from nessus_report.services.nessus_conn import open_client, resolve_conn
 from nessus_report.services.storage import (
     HasRetestsError, RequestBusyError, delete_request, delete_request_files, disk_usage,
 )
@@ -63,8 +64,8 @@ def _settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def _nessus_ok(settings: Settings) -> bool:
-    return bool(settings.nessus_url and settings.nessus_access_key and settings.nessus_secret_key)
+def _nessus_ok(session: Session, settings: Settings) -> bool:
+    return resolve_conn(session, settings) is not None
 
 
 def _get(session: Session, request_id: int) -> Req:
@@ -78,17 +79,19 @@ def _back(request_id: int) -> RedirectResponse:
     return RedirectResponse(f"/requests/{request_id}", status_code=303)
 
 
-def _list_scans(settings: Settings):
-    with NessusClient(settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key,
-                      verify=settings.nessus_verify_tls) as nc:
+def _list_scans(session: Session, settings: Settings):
+    conn = resolve_conn(session, settings)
+    if conn is None:
+        return []
+    with open_client(conn) as nc:
         return nc.list_scans()
 
 
-async def _scans(settings: Settings) -> tuple[list, str | None]:
-    if not _nessus_ok(settings):
+async def _scans(session: Session, settings: Settings) -> tuple[list, str | None]:
+    if not _nessus_ok(session, settings):
         return [], None
     try:
-        scans = await asyncio.to_thread(_list_scans, settings)
+        scans = await asyncio.to_thread(_list_scans, session, settings)
     except NessusError as e:
         return [], f"Nessus scans could not be listed: {e}"
     return sorted(scans, key=lambda s: s.last_modified, reverse=True), None
@@ -259,10 +262,10 @@ def dashboard(request: Request, _: User = Depends(require_user),
 async def _form_page(request: Request, session: Session, values: dict, status_code: int = 200,
                      error: str | None = None):
     settings = _settings(request)
-    scans, scan_error = await _scans(settings)
+    scans, scan_error = await _scans(session, settings)
     return render(request, "request_form.html", status_code, values=values, error=error,
                   clients=list(session.scalars(select(Client).order_by(Client.name))),
-                  parents=_parents(session), covers=COVERS, nessus_ok=_nessus_ok(settings),
+                  parents=_parents(session), covers=COVERS, nessus_ok=_nessus_ok(session, settings),
                   scans=scans, scan_error=scan_error, max_upload_mb=settings.max_upload_mb)
 
 
@@ -318,7 +321,7 @@ async def create_request(
             filename = _check_extension(nessus_file.filename)
             await _sniff(nessus_file)
         elif source == "scan":
-            if not _nessus_ok(settings):
+            if not _nessus_ok(session, settings):
                 raise FormError("Nessus is not connected. Upload the .nessus file instead.")
             if values["nessus_scan_id"] is None:
                 raise FormError("Choose a Nessus scan.")

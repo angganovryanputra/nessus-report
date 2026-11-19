@@ -206,7 +206,7 @@ def test_nessus_scan_source(admin, app, settings, monkeypatch):
             from datetime import datetime, timezone
             return [ScanInfo(5, "Weekly <scan>", "completed", 1, datetime.now(timezone.utc))]
 
-    monkeypatch.setattr("nessus_report.web.routes.requests.NessusClient", FakeNessus)
+    monkeypatch.setattr("nessus_report.services.nessus_conn.NessusClient", FakeNessus)
     page = admin.get("/requests/new").text
     assert "Weekly &lt;scan&gt;" in page
     rid = _rid(admin.post("/requests", data={**_form(cid, source="scan", nessus_scan_id="5"),
