@@ -1,11 +1,51 @@
-# Nessus Report Generator
+<h1 align="center">Nessus Report Generator</h1>
 
-Turns a Nessus scan into one branded PDF report per IP address. Pull the scan straight from Nessus or upload a `.nessus` export, choose the hosts, and download the PDFs as a ZIP. Every client gets its own logo, colours, cover, report title, footer and document numbering, so the same deployment serves any number of clients.
+<p align="center">
+  <strong>Turn Nessus scans into branded, per-host PDF vulnerability reports, in one self-hosted Docker container.</strong>
+</p>
 
-It runs as a single Docker container: a FastAPI web app with a built-in worker pool that renders PDFs with headless Chromium (Playwright). A CLI is included for one-off runs.
+<p align="center">
+  <a href="https://www.python.org/"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white"></a>
+  <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white"></a>
+  <a href="https://playwright.dev/python/"><img alt="Playwright Chromium PDF" src="https://img.shields.io/badge/PDF-Playwright%20Chromium-2EAD33?logo=playwright&logoColor=white"></a>
+  <a href="#quick-start-docker"><img alt="Docker Compose" src="https://img.shields.io/badge/deploy-Docker%20Compose-2496ED?logo=docker&logoColor=white"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/cover-b.png" alt="Branded Nessus PDF report cover with client logo, server name, IP address and document number" width="32%">
+  <img src="docs/images/report-page-1.png" alt="Nessus vulnerability report summary page with severity counts, exploitability indicators, vulnerability age and CVSS v3 distribution" width="32%">
+  <img src="docs/images/report-page-4.png" alt="Nessus finding details page with VPR, CVSS, EPSS, exploit maturity and remediation for each finding" width="32%">
+</p>
+
+**Nessus Report Generator** is an open-source tool for penetration testers, VA teams and MSSPs that converts **Tenable Nessus** `.nessus` (XML) exports into **professional PDF vulnerability assessment reports, one per IP address**. Connect it to your Nessus scanner with API keys or upload an export, pick the hosts, and download every report as a ZIP. Each client gets its own logo, colours, cover page, report title, footer and document numbering, so one deployment serves all your clients.
+
+Nessus's built-in exports are one long document per scan. Clients usually want **one report per server**, with their own branding, a readable executive summary and clear remediation steps. This tool produces exactly that, in seconds per host.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/request-hosts.png" alt="Host selection table with critical, high and medium counts per host, filters and validation status"></td>
+    <td width="50%"><img src="docs/images/client-branding.png" alt="Client branding page with logo, brand colour, cover choice, report text and live cover preview"></td>
+  </tr>
+  <tr>
+    <td align="center">Choose hosts: severity counts, filters, select by IP list</td>
+    <td align="center">Per-client branding with a live cover preview</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/new-request.png" alt="New request form: pick a Nessus scan and a finished past run, or upload a .nessus file"></td>
+    <td width="50%"><img src="docs/images/settings-nessus.png" alt="Nessus connection settings: paste or generate Nessus API keys and test the connection"></td>
+  </tr>
+  <tr>
+    <td align="center">Pull scans and past runs straight from Nessus</td>
+    <td align="center">Nessus API keys: paste, generate, test</td>
+  </tr>
+</table>
+
+## Contents
 
 - [Features](#features)
 - [Quick start (Docker)](#quick-start-docker)
+- [Try it with demo data](#try-it-with-demo-data)
 - [Using the app](#using-the-app)
 - [What a report contains](#what-a-report-contains)
 - [Configuration](#configuration)
@@ -14,24 +54,29 @@ It runs as a single Docker container: a FastAPI web app with a built-in worker p
 - [CLI](#cli)
 - [Development](#development)
 - [Troubleshooting](#troubleshooting)
+- [FAQ](#faq)
+- [License](#license)
 
 ## Features
 
-- **Nessus connection in the UI.** Paste API keys, or generate them from a Nessus login. Keys are encrypted at rest; a connection set in `.env` takes precedence.
+- **One PDF per IP address.** Every host in a Nessus scan becomes its own branded report, named `<IP>_<ServerName>.pdf`, ready to send.
+- **Nessus API integration.** Paste Nessus API keys, or generate them from a Nessus login. Keys are encrypted at rest; a connection set in `.env` takes precedence.
 - **Two ways to get a scan.** Pick a scan (and a finished past run) from Nessus, with search and folder/status filters, or upload a `.nessus` / `.xml` export of up to 2 GB.
-- **Streaming parser.** Handles very large exports (a 165 MB, 177-host scan imports in about 45 seconds). Every host is checked before it can be reported.
-- **Host selection.** Critical/high/medium counts per host, search and filters, select by a pasted list of IPs, ranges (`a-b`) or CIDR blocks, and server names remembered per client.
-- **Per-client branding.** Logo, brand colour, cover A, B or C, optional cover image, report title, footer line, document-number pattern (`{year}`, `{ticket}`, `{ip}`, `{seq}`) and default classification, with a live cover preview.
-- **Retests.** A retest request compares each host with the original assessment and reports what was fixed, what remains and what is new.
+- **Built for large scans.** A streaming parser imports a 165 MB, 177-host scan in about 45 seconds. Every host is validated before it can be reported.
+- **Fast host selection.** Critical/high/medium counts per host, search and filters, select by a pasted list of IPs, ranges (`a-b`) or CIDR blocks; server names are remembered per client.
+- **Multi-client branding.** Logo, brand colour, three cover designs, optional cover image, report title, footer, document-number pattern (`{year}`, `{ticket}`, `{ip}`, `{seq}`) and default classification, with a live cover preview.
+- **Readable risk summary.** Severity counts, exploitability (public exploit, EPSS, CISA KEV, malware, Metasploit), vulnerability age, CVSS v3 distribution, remediation priorities, affected packages, exposed services and exploit maturity, each with a plain-language caption.
+- **Retest reports.** Compare a host with the original assessment: remediated, remaining and new findings.
+- **Self-hosted and private.** One Docker container, SQLite, no cloud service; scan data never leaves your machine.
 - **Parallel PDF rendering** with progress, per-host regeneration, ZIP download, retention and storage housekeeping.
-- **Built-in help** in English and Bahasa Indonesia at `/help`.
+- **Built-in help** in English and Bahasa Indonesia at `/help`, plus a CLI for one-off runs.
 
 ## Quick start (Docker)
 
-Requirements: an x86_64 Linux host with Docker Engine and the Compose plugin. About 3 GB of free disk for the image (2.7 GB, mostly Chromium) plus room for scans and PDFs.
+Requirements: an x86_64 Linux host with Docker Engine and the Compose plugin (Docker Desktop works too). About 3 GB of free disk for the image (2.7 GB, mostly Chromium) plus room for scans and PDFs.
 
 ```sh
-git clone <this repository> nessus-report && cd nessus-report
+git clone https://github.com/angganovryanputra/nessus-report.git && cd nessus-report
 ./scripts/setup.sh 100.64.0.5        # your Tailscale/LAN IP; omit to listen on 127.0.0.1 only
 docker compose up -d --build
 ```
@@ -46,6 +91,16 @@ Check health at any time:
 docker compose ps                          # STATUS shows (healthy)
 curl -fsS http://<BIND_ADDR>:8080/healthz  # {"status":"ok"}
 ```
+
+## Try it with demo data
+
+No scan at hand? Generate a synthetic one (six made-up hosts on `10.0.0.0/24`):
+
+```sh
+python scripts/make_demo_scan.py demo.nessus
+```
+
+Then create a client, start a new request, upload `demo.nessus` and click **Generate selected**. The screenshots in this README were made this way.
 
 ## Using the app
 
@@ -100,6 +155,13 @@ Create a request of kind *Retest* and choose the original request. Each host is 
 Shows disk usage and lets you delete uploaded scans and generated files of old requests. `RETENTION_DAYS` can archive generated requests automatically.
 
 ## What a report contains
+
+<p align="center">
+  <img src="docs/images/cover-a.png" alt="Nessus report cover A: IP address as the headline with a severity strip" width="30%">
+  <img src="docs/images/cover-b.png" alt="Nessus report cover B: client brand band with logo" width="30%">
+  <img src="docs/images/cover-c.png" alt="Nessus report cover C: header image or brand pattern" width="30%">
+</p>
+<p align="center"><em>Covers A, B and C, coloured with each client's brand colour.</em></p>
 
 1. **Cover** (A, B or C) with client and consultant logos, server name, IP, FQDN, date, document number and classification.
 2. **Retest summary** (retests only): remediated, remaining and new findings compared with the original scan.
@@ -339,3 +401,30 @@ Without them those tests are skipped. `NESSUS_GOLDEN_EXPECTED` defaults to the f
 | "The saved keys can't be read because SECRET_KEY changed" | Enter the Nessus keys again, or restore the previous `.env`. |
 | A host shows "Validation failed" | Its parsed counts do not reconcile, so it is skipped on purpose; the reason is shown on the request page. Re-export the scan from Nessus and import it again. |
 | PDF generation is slow or the host runs out of memory | Lower `WORKERS` in `.env`. |
+
+## FAQ
+
+**How do I convert a Nessus `.nessus` file to PDF?**
+Upload the export (in Nessus: open the scan, *Report › Nessus*) on *Requests › New request*, select the hosts and click *Generate selected*. You get one PDF per IP address, or all of them as a ZIP. From the command line: `nessus-report generate scan.nessus --out reports/`.
+
+**Can it download scans from Nessus automatically?**
+Yes. Add the Nessus address and API keys under *Settings › Nessus connection*, then pick a scan on the new-request form. Finished scans are imported right away; running scans are imported as soon as Nessus marks them completed.
+
+**Which Tenable products does it work with?**
+It talks to the Nessus REST API (`/scans`, `/scans/{id}/export`) with `X-ApiKeys`, as provided by Nessus Professional and Nessus Manager. Any `.nessus` (v2) export can also be uploaded by hand.
+
+**Can I brand reports for different clients?**
+Yes. Each client has its own logo, brand colour, cover design, report title, footer, document-number pattern and default classification. The consultant name and logo are set once in Settings.
+
+**Is my scan data sent anywhere?**
+No. Everything runs in your own container: the database, uploads and PDFs stay in `./data`. The only outbound connection is to your Nessus server, if you configure one.
+
+**How long does it take?**
+About 2 seconds per PDF with 4 workers: a 177-host scan imports in under a minute and renders in about 7 minutes. See [Performance](#performance-reference).
+
+**Can I customise the report template?**
+Covers A, B and C and the report body ship with the app; per client you change data (logo, colour, text, numbering), not templates. To change the layout itself, edit the Jinja templates under `src/nessus_report/engine/render/templates/` and rebuild the image.
+
+## License
+
+[MIT](LICENSE). Nessus and Tenable are trademarks of Tenable, Inc. This project is not affiliated with or endorsed by Tenable.

@@ -10,3 +10,4 @@ __pycache__/
 .pytest_tmp/
 *.expected.json
 .omc/
+build/

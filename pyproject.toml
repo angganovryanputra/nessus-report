@@ -1,11 +1,15 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "nessus-report"
 version = "0.1.0"
 requires-python = ">=3.12"
+description = "Turn Nessus scans into branded, per-host PDF vulnerability reports"
+readme = "README.md"
+license = "MIT"
+keywords = ["nessus", "tenable", "vulnerability-assessment", "pdf-report", "report-generator", "pentest"]
 dependencies = [
   "fastapi",
   "uvicorn[standard]",
