@@ -834,3 +834,16 @@ def test_detail_min_sev_filter_and_dash_for_unknown(admin, app, imported):
     assert 'aria-label="Select 10.0.0.2"' in page
     assert "–" in admin.get(f"/requests/{rid}").text
     assert admin.get(f"/requests/{rid}?min_sev=abc&valid=zzz").status_code == 200
+
+
+def test_new_request_prefills_client_classification(admin, app, write_nessus):
+    cid = _make_client(app)
+    with _db(app) as s:
+        s.get(Client, cid).default_classification = "Restricted"
+        s.commit()
+    assert 'value="Restricted"' in admin.get(f"/requests/new?client_id={cid}").text
+    r = _create(admin, cid, write_nessus(_hosts(1)).read_bytes(), classification="")
+    assert r.status_code == 303, r.text
+    with _db(app) as s:
+        req = s.scalar(select(Request).where(Request.client_id == cid))
+        assert req is not None and req.classification == "Restricted"

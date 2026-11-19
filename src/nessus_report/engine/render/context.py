@@ -10,7 +10,7 @@ from ..models import HostData
 from ..retest import RetestResult
 
 DEFAULT_BRAND = "#0B6E79"
-CONSULTANT_DEFAULT = "PT. PGAS Telekomunikasi Nusantara"
+CONSULTANT_DEFAULT = "PT. PGAS Telekomunikasi Nusantara (PGNCOM)"
 
 
 @dataclass
@@ -32,6 +32,8 @@ class ReportContext:
     os_family: str
     retest: RetestResult | None = None
     out_of_initial_scope: bool = False
+    report_title: str | None = None
+    footer_text: str | None = None
 
 
 def _sanitize(name: str | None, keep: str = "") -> str:

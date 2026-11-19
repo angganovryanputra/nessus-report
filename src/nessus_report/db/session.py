@@ -32,6 +32,10 @@ _ADDED_COLUMNS = (
     ("reports", "started_at", "DATETIME"),
     ("requests", "nessus_history_id", "INTEGER"),
     ("hosts", "sev_counts", "JSON"),
+    ("clients", "report_title", "VARCHAR(200)"),
+    ("clients", "footer_text", "VARCHAR(300)"),
+    ("clients", "doc_number_pattern", "VARCHAR(200)"),
+    ("clients", "default_classification", "VARCHAR(50)"),
 )
 
 

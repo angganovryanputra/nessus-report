@@ -270,3 +270,22 @@ def test_generation_time_reconcile_failure_fails_report(engine, settings, write_
             assert x.pdf_path is None
         assert not list((settings.data_dir / "output").rglob("*.pdf"))
         assert s.get(Request, rid).status == "generated"
+
+
+def test_context_uses_client_fields(engine, settings, write_nessus):
+    from nessus_report.db.models import Setting
+    p = write_nessus(_hosts())
+    with SessionLocal(bind=engine) as s:
+        r = _req(s, p)
+        c = s.get(Client, r.client_id)
+        c.doc_number_pattern, c.report_title, c.footer_text = "X-{seq}", "Pentest", "Foot"
+        s.commit()
+        ingest_file(s, r.id, p, settings=settings)
+        ids = [h.id for h in s.query(Host).filter_by(request_id=r.id).order_by(Host.id)]
+        ctx = generate.build_context_for_host(s, ids[1], settings)
+        assert ctx.doc_number == "X-002"
+        assert (ctx.report_title, ctx.footer_text) == ("Pentest", "Foot")
+        assert ctx.consultant_name == "PT. PGAS Telekomunikasi Nusantara (PGNCOM)"
+        s.add(Setting(key="consultant_name", value="Other Firm"))
+        s.commit()
+        assert generate.build_context_for_host(s, ids[0], settings).consultant_name == "Other Firm"

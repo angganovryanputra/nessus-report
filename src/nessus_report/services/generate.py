@@ -17,6 +17,7 @@ from nessus_report.engine.validate import reconcile
 from nessus_report.engine.render.assets import logo_data_uri
 from nessus_report.engine.render.context import (
     CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext, build_filename)
+from nessus_report.services.clients import format_doc_number
 from nessus_report.services.inventory import _norm
 
 
@@ -137,6 +138,10 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
         raise ReportValidationError(
             "Report not generated: host data failed validation (" + "; ".join(check.errors)
             + ").")
+    host_ids = list(session.scalars(
+        select(Host.id).where(Host.request_id == request.id).order_by(Host.id)))
+    seq = host_ids.index(host.id) + 1
+    report_date = request.report_date or date.today()
     return ReportContext(
         consultant_name=_setting(session, "consultant_name") or CONSULTANT_DEFAULT,
         consultant_logo=_logo(settings, _setting(session, "consultant_logo_path")),
@@ -145,8 +150,11 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
         brand_color=client.brand_color or DEFAULT_BRAND,
         cover_image=_logo(settings, client.cover_image_path),
         cover=request.cover or client.default_cover or "A",
-        doc_number=request.ticket_no or None,
-        report_date=request.report_date or date.today(),
+        doc_number=format_doc_number(
+            client.doc_number_pattern, request.ticket_no or "", host.ip, report_date, seq) or None,
+        report_date=report_date,
+        report_title=client.report_title,
+        footer_text=client.footer_text,
         assessor=request.assessor or None,
         classification=request.classification or "Confidential",
         server_name=host.server_name,
