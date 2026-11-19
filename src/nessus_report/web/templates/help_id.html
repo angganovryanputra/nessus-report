@@ -43,6 +43,11 @@
   <section class="card" id="api-keys">
     <h2>Membuat API key</h2>
     <p>Di Nessus buka <strong>Settings</strong>, lalu <strong>My Account</strong>, lalu <strong>API Keys</strong>, kemudian klik <strong>Generate</strong>. Anda mendapat access key dan secret key.</p>
+    <p>Setelah itu buka <strong>Settings</strong>, lalu <strong>Nessus connection</strong> di aplikasi ini, dan tempel key tersebut, atau isi login Nessus Anda untuk membuat dan menyimpannya otomatis. Key yang diatur di Settings disimpan terenkripsi.</p>
+    <ul>
+      <li>Kalau <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code>, dan <code>NESSUS_SECRET_KEY</code> diisi di <code>.env</code>, nilai itu yang dipakai dan Settings hanya menampilkannya (tidak bisa diubah).</li>
+      <li>Kalau <code>SECRET_KEY</code> diganti, key yang tersimpan tidak bisa dibaca lagi. Masukkan ulang key-nya.</li>
+    </ul>
     <div class="warn">
       <ul>
         <li>Key hanya ditampilkan satu kali. Langsung salin ke password manager atau ke <code>.env</code>.</li>

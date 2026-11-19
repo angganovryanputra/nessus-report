@@ -60,6 +60,8 @@ There is no TLS and the app is meant for a trusted network. The published port b
 
 ## Configuration
 
+The Nessus connection can also be set in the web UI under Settings, Nessus connection (paste API keys, or generate them from a Nessus login); keys are stored encrypted. If `NESSUS_URL`, `NESSUS_ACCESS_KEY` and `NESSUS_SECRET_KEY` are set in `.env`, they win and the page is read-only. Changing `SECRET_KEY` makes saved keys unreadable, so enter them again.
+
 All settings are environment variables; see `.env.example` for the full annotated list (`SECRET_KEY`, `DATA_DIR`, `WORKERS`, `MAX_UPLOAD_MB`, `AUTO_DELETE_NESSUS`, `RETENTION_DAYS`, `TMP_TTL_DAYS`, `SESSION_HTTPS_ONLY`, `NESSUS_URL`, `NESSUS_ACCESS_KEY`, `NESSUS_SECRET_KEY`, `NESSUS_VERIFY_TLS`, `BIND_ADDR`, `DISPLAY_TZ`). Timestamps are stored in UTC and shown in `DISPLAY_TZ` (default `Asia/Jakarta`, labelled WIB).
 
 **Security note:** rotate (revoke and regenerate) any Nessus API key that has ever been pasted into a chat, ticket or log, including those used while this tool was designed.

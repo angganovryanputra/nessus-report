@@ -43,6 +43,11 @@
   <section class="card" id="api-keys">
     <h2>Create API keys</h2>
     <p>In Nessus open <strong>Settings</strong>, then <strong>My Account</strong>, then <strong>API Keys</strong>, and click <strong>Generate</strong>. You get an access key and a secret key.</p>
+    <p>Then open <strong>Settings</strong>, then <strong>Nessus connection</strong> in this app and paste the keys, or enter your Nessus login to generate and save them. Keys set in Settings are stored encrypted.</p>
+    <ul>
+      <li>If <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code> and <code>NESSUS_SECRET_KEY</code> are set in <code>.env</code>, they win and Settings shows them read-only.</li>
+      <li>If you change <code>SECRET_KEY</code>, the saved keys can no longer be read. Enter them again.</li>
+    </ul>
     <div class="warn">
       <ul>
         <li>The keys are shown only once. Copy them straight into a password manager or into <code>.env</code>.</li>
