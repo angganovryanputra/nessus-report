@@ -96,6 +96,30 @@ def test_short_secret_key_refused(tmp_path):
         create_app(Settings(secret_key="short", data_dir=tmp_path / "d"))
 
 
+def test_missing_secret_key_explains_itself(tmp_path, monkeypatch):
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    s = Settings(_env_file=None, data_dir=tmp_path / "d")  # no SECRET_KEY anywhere
+    with pytest.raises(ValueError, match="SECRET_KEY must be at least 32"):
+        create_app(s)
+
+
+def test_unwritable_data_dir_explains_fix(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    def deny(self, *a, **kw):
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "write_bytes", deny)
+    with pytest.raises(RuntimeError, match="chown -R 1001:1001 data"):
+        web_app.check_data_dir(tmp_path / "d")
+
+
+def test_data_dir_check_creates_tmp(tmp_path):
+    web_app.check_data_dir(tmp_path / "d")
+    assert (tmp_path / "d" / "tmp").is_dir()
+    assert not (tmp_path / "d" / ".write-test").exists()
+
+
 def test_setup_rejects_mismatched_or_short_password(client, app):
     token = csrf(client, "/setup")
     r = client.post("/setup", data={"username": "admin", "password": "short",

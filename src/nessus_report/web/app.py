@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -79,6 +80,24 @@ def _stale_tick(factory: sessionmaker) -> None:
             log.warning("requeued %d report(s) stuck in running", n)
 
 
+def check_data_dir(data_dir: Path) -> None:
+    """Create DATA_DIR (and its tmp/) and prove it is writable, or fail with the fix."""
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        # TMPDIR points here in the container, so large multipart uploads spool on /data.
+        (data_dir / "tmp").mkdir(exist_ok=True)
+        probe = data_dir / ".write-test"
+        probe.write_bytes(b"")
+        probe.unlink()
+    except PermissionError as e:
+        uid = getattr(os, "getuid", lambda: "?")()
+        raise RuntimeError(
+            f"DATA_DIR {data_dir} is not writable by this process (uid {uid}). With Docker "
+            "Compose, recreate the container so the entrypoint can fix ownership, or run "
+            "`sudo chown -R 1001:1001 data` on the host."
+        ) from e
+
+
 def create_app(settings: Settings | None = None, start_background: bool = True) -> FastAPI:
     settings = settings or get_settings()
     if len(settings.secret_key or "") < MIN_SECRET_KEY:
@@ -95,9 +114,7 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
-        # TMPDIR points here in the container, so large multipart uploads spool on /data.
-        (Path(settings.data_dir) / "tmp").mkdir(exist_ok=True)
+        check_data_dir(Path(settings.data_dir))
         engine = make_engine(Path(settings.data_dir) / "app.db")
         init_db(engine)
         factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
