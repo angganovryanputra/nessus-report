@@ -11,7 +11,7 @@ The app already exports `.nessus` from Nessus, parses it, lets the user tick hos
 1. Nessus credentials exist only in `.env`; the watcher is scheduled only if they were present at start-up.
 2. The scan picker is one `<select>`: no search, folder, status, or choice of an older run (history).
 3. The host table has no search or filters, no per-host severity counts, and no way to select by a list of IPs.
-4. Report title and footer are hard-coded in `engine/render/views.py`; the document number is the ticket number; the consultant name falls back to a hard-coded firm (`CONSULTANT_DEFAULT`).
+4. Report title and footer are hard-coded in `engine/render/views.py`; the document number is the ticket number; the consultant name falls back to `CONSULTANT_DEFAULT`, whose value is outdated.
 5. There is no way to see a client's cover before generating.
 
 ## Decisions
@@ -43,7 +43,7 @@ The app already exports `.nessus` from Nessus, parses it, lets the user tick hos
 - Defaults when empty: title "Vulnerability Assessment Report"; footer "{classification} — intended recipient only"; document number = ticket number; classification "Confidential".
 - Doc-number placeholders: `{year}` (report date year), `{ticket}`, `{ip}`, `{seq}` (1-based position of the host among the request's hosts by id, zero-padded to 3). Any other `{…}` is rejected when the client is saved.
 - Retest reports append " (Retest)" to the title.
-- `CONSULTANT_DEFAULT` is removed. Without a consultant name in Settings the report shows no consultant name; the Settings page and dashboard show "Set the consultant name in Settings so it appears on every report."
+- The consultant is persistent: it is the firm that issues every report, whatever the client. `CONSULTANT_DEFAULT` stays as the fallback and becomes exactly `PT. PGAS Telekomunikasi Nusantara (PGNCOM)`. The consultant name in Settings overrides it; the Settings field shows the default as its placeholder. The CLI `--consultant-name` default is the same constant.
 - Templates stay fixed in the package (covers A/B/C and the body). Uploading Jinja templates is rejected: it would allow server-side template injection.
 
 ### D5. Cover preview
