@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Configure Nessus from the UI (paste or generate API keys), pick scans and past runs comfortably, narrow and select hosts quickly, and let each client set its report title, footer, document number and classification, with a cover preview.
+**Goal:** Configure Nessus from the UI (paste or generate API keys), pick scans and past runs comfortably, narrow and select hosts quickly, and let each client set its report title, footer, document number and classification, with a cover preview. The consultant stays persistent: `PT. PGAS Telekomunikasi Nusantara (PGNCOM)`.
 
 **Architecture:** A small connection service resolves Nessus credentials (environment first, then encrypted DB setting) and every Nessus caller goes through it. New client columns and one host column are added through the existing `_ADDED_COLUMNS` migration. UI stays server-rendered Jinja with behaviour in static JS (CSP forbids inline scripts).
 
@@ -220,15 +220,15 @@ def test_filter_hosts_valid(): ...
 
 ---
 
-### Task 6: Per-client report text; remove the hard-coded consultant
+### Task 6: Per-client report text; persistent consultant default
 
 **Files:**
-- Modify: `src/nessus_report/db/models.py` (Client: `report_title`, `footer_text`, `doc_number_pattern`, `default_classification`, all `String` nullable, lengths from spec D4), `src/nessus_report/db/session.py` (four `_ADDED_COLUMNS` entries, DDL `VARCHAR(n)`), `src/nessus_report/services/clients.py` (validation), `src/nessus_report/web/routes/clients.py`, `src/nessus_report/web/templates/client_form.html`, `src/nessus_report/engine/render/context.py`, `src/nessus_report/engine/render/views.py:411-414`, `src/nessus_report/services/generate.py:131-158`, `src/nessus_report/cli.py:14,100`, `src/nessus_report/web/routes/requests.py` (classification default), `src/nessus_report/web/templates/settings.html`, `dashboard.html`
+- Modify: `src/nessus_report/db/models.py` (Client: `report_title`, `footer_text`, `doc_number_pattern`, `default_classification`, all `String` nullable, lengths from spec D4), `src/nessus_report/db/session.py` (four `_ADDED_COLUMNS` entries, DDL `VARCHAR(n)`), `src/nessus_report/services/clients.py` (validation), `src/nessus_report/web/routes/clients.py`, `src/nessus_report/web/templates/client_form.html`, `src/nessus_report/engine/render/context.py`, `src/nessus_report/engine/render/views.py:411-414`, `src/nessus_report/services/generate.py:131-158`, `src/nessus_report/web/routes/requests.py` (classification default), `src/nessus_report/web/templates/settings.html` (placeholder)
 - Test: `tests/services/test_clients.py` (create if absent), `tests/engine/test_render_html.py`, `tests/services/test_generate.py`, `tests/web/test_clients.py`, `tests/web/test_requests.py`
 
 **Interfaces:**
 - Produces:
-  - `ReportContext` gains `report_title: str | None = None` and `footer_text: str | None = None` (keyword defaults so CLI and tests keep working). `CONSULTANT_DEFAULT` deleted; CLI `--consultant-name` default `""`.
+  - `ReportContext` gains `report_title: str | None = None` and `footer_text: str | None = None` (keyword defaults so CLI and tests keep working). `CONSULTANT_DEFAULT = "PT. PGAS Telekomunikasi Nusantara (PGNCOM)"` stays in `engine/render/context.py` as the fallback (CLI and `build_context_for_host` already use it).
   - `DOC_PLACEHOLDERS = ("year", "ticket", "ip", "seq")` and `format_doc_number(pattern: str | None, ticket: str, ip: str, report_date: date, seq: int) -> str` in `services/clients.py` (None/blank pattern → `ticket`; `{seq}` → `f"{seq:03d}"`).
   - `validate_doc_pattern(pattern: str) -> str | None` returns an error message or None, using `string.Formatter().parse`; any field name not in `DOC_PLACEHOLDERS`, a format spec, a conversion, or a parse `ValueError` → `"Use only {year}, {ticket}, {ip} and {seq} in the document number pattern."`
   - `build_view`: `title = (ctx.report_title or "Vulnerability Assessment Report") + (" (Retest)" if retest else "")`; `footer = ctx.footer_text or f"{ctx.classification} — intended recipient only"`.
@@ -237,10 +237,10 @@ def test_filter_hosts_valid(): ...
   - `test_format_doc_number`: `("EXC/{year}/{ticket}/{ip}/{seq}", "T-9", "10.0.0.1", date(2026,11,19), 7)` → `"EXC/2026/T-9/10.0.0.1/007"`; `(None, "T-9", …)` → `"T-9"`.
   - `test_pattern_rejects_unknown_placeholder` for `"{client}"`, `"{year:04}"`, `"{"`; accepts `"VA-{year}-{seq}"`.
   - `test_view_uses_client_title_and_footer` and `test_view_defaults_unchanged` in `test_render_html.py`.
-  - `test_context_uses_client_fields`: client with pattern `"X-{seq}"` → second host by id gets `doc_number == "X-002"`; title/footer passed through; no consultant setting → `consultant_name == ""`.
+  - `test_context_uses_client_fields`: client with pattern `"X-{seq}"` → second host by id gets `doc_number == "X-002"`; title/footer passed through; no consultant setting → `consultant_name == "PT. PGAS Telekomunikasi Nusantara (PGNCOM)"`; setting `consultant_name="Other Firm"` → `"Other Firm"`.
   - `test_client_form_saves_report_text` and `test_client_form_rejects_bad_pattern` (400 with the message above).
   - `test_new_request_prefills_client_classification`: client `default_classification="Restricted"`, GET `/requests/new?client_id=…` shows `Restricted`; POST with blank classification stores `Restricted`.
-  - `test_settings_warns_without_consultant` (text "Set the consultant name in Settings so it appears on every report.").
+  - `test_settings_shows_consultant_default_placeholder` (Settings page contains `placeholder="PT. PGAS Telekomunikasi Nusantara (PGNCOM)"`).
 - [ ] **Step 2: Run** them — FAIL.
 - [ ] **Step 3: Implement.** `seq` = 1-based index of the host among `select(Host.id).where(Host.request_id == …).order_by(Host.id)`. Blank client classification falls back to "Confidential" as today. Client form gets a "Report text" section with the four fields and hints (placeholders list under the pattern field).
 - [ ] **Step 4: Run** the full suite — PASS (golden tests stay skipped without the fixture).
@@ -278,4 +278,4 @@ def test_filter_hosts_valid(): ...
 
 - [ ] `.venv/Scripts/python -m pytest` — all pass (golden tests skipped).
 - [ ] Lint: `ruff check src tests --select F,E9,B,PLE --ignore B008` — clean.
-- [ ] Grep for leftovers: `git grep -n "CONSULTANT_DEFAULT\|nessus_configured\|TODO\|test.skip\|\.only(" -- src tests` — no hits.
+- [ ] Grep for leftovers: `git grep -n "nessus_configured\|TODO\|test.skip\|\.only(" -- src tests` — no hits.
