@@ -13,6 +13,7 @@ from nessus_report.integrations.nessus import (
     NessusClient,
     NessusError,
     NessusExportError,
+    ScanInfo,
     generate_api_keys,
 )
 from nessus_report.integrations.watcher import watch_once
@@ -381,3 +382,43 @@ def test_download_5xx_leaves_no_partial(tmp_path):
     with pytest.raises(NessusExportError):
         make_client(handler).export_nessus(1, dest, poll=0, timeout=5)
     assert not dest.exists()
+
+
+class _RecordingClient:
+    def __init__(self, scans):
+        self._scans = scans
+        self.exports = []
+
+    def list_scans(self):
+        return [ScanInfo(s["id"], "n", s["status"], 1, datetime.now(timezone.utc))
+                for s in self._scans]
+
+    def export_nessus(self, scan_id, dest, poll=5.0, timeout=1800, history_id=None):
+        self.exports.append((scan_id, history_id))
+        dest.write_bytes(b"NESSUS")
+
+
+def test_watch_once_history_ignores_scan_status(session, tmp_path, monkeypatch):
+    c = _setup(session)
+    r = _req(session, c.id, 5)
+    r.nessus_history_id = 77
+    session.commit()
+    monkeypatch.setattr("nessus_report.integrations.watcher.ingest_file",
+                        lambda *a, **k: None)
+    client = _RecordingClient([{"id": 5, "status": "running"}])
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    assert watch_once(session, settings, client, poll=0, timeout=5) == [r.id]
+    assert client.exports == [(5, 77)]
+
+
+def test_watch_once_without_history_still_waits(session, tmp_path, monkeypatch):
+    c = _setup(session)
+    r = _req(session, c.id, 5)
+    monkeypatch.setattr("nessus_report.integrations.watcher.ingest_file",
+                        lambda *a, **k: None)
+    client = _RecordingClient([{"id": 5, "status": "running"}])
+    settings = Settings(secret_key="x", data_dir=tmp_path)
+    assert watch_once(session, settings, client, poll=0, timeout=5) == []
+    assert client.exports == []
+    session.refresh(r)
+    assert r.status == "waiting_scan"

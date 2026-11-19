@@ -28,7 +28,10 @@ def make_engine(db_path: Path, busy_timeout_ms: int = BUSY_TIMEOUT_MS) -> Engine
 
 # Columns added after the first release: (table, column, DDL type). create_all() does not
 # alter existing tables, so they are added here on start.
-_ADDED_COLUMNS = (("reports", "started_at", "DATETIME"),)
+_ADDED_COLUMNS = (
+    ("reports", "started_at", "DATETIME"),
+    ("requests", "nessus_history_id", "INTEGER"),
+)
 
 
 def _migrate(engine: Engine) -> None:

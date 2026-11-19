@@ -54,11 +54,12 @@ def watch_once(
         try:
             request = session.get(Request, rid)
             scan_status = status_by_id.get(request.nessus_scan_id)
-            if scan_status in _DEAD_STATUSES:
+            has_history = request.nessus_history_id is not None
+            if not has_history and scan_status in _DEAD_STATUSES:
                 _fail(session, rid,
                       f"Nessus scan {request.nessus_scan_id} ended with status '{scan_status}'")
                 continue
-            if scan_status != "completed":
+            if not has_history and scan_status != "completed":
                 continue
             claimed = session.execute(
                 update(Request)
@@ -72,7 +73,8 @@ def watch_once(
             final = uploads / f"{rid}.nessus"
             part = uploads / f"{rid}.nessus.part"
             try:
-                client.export_nessus(request.nessus_scan_id, part, poll=poll, timeout=timeout)
+                client.export_nessus(request.nessus_scan_id, part, poll=poll, timeout=timeout,
+                                     history_id=request.nessus_history_id)
                 part.replace(final)
             except BaseException:
                 part.unlink(missing_ok=True)

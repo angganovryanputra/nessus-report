@@ -108,6 +108,7 @@ class Request(Base):
     classification: Mapped[str] = mapped_column(String(50), default="Confidential")
     cover: Mapped[str | None] = mapped_column(String(10))
     nessus_scan_id: Mapped[int | None] = mapped_column(Integer)
+    nessus_history_id: Mapped[int | None] = mapped_column(Integer)
     # draft|waiting_scan|importing|imported|generating|generated|archived|failed
     status: Mapped[str] = mapped_column(String(20), index=True)
     source_filename: Mapped[str | None] = mapped_column(String(500))
