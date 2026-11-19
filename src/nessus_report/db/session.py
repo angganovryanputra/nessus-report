@@ -31,6 +31,7 @@ def make_engine(db_path: Path, busy_timeout_ms: int = BUSY_TIMEOUT_MS) -> Engine
 _ADDED_COLUMNS = (
     ("reports", "started_at", "DATETIME"),
     ("requests", "nessus_history_id", "INTEGER"),
+    ("hosts", "sev_counts", "JSON"),
 )
 
 

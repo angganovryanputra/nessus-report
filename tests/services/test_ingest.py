@@ -195,3 +195,16 @@ def test_ip_normalised_for_inventory_prefill(session, write_nessus):
     session.commit()
     ingest_file(session, r.id, p, settings=_settings(False))
     assert {h.name: h.server_name for h in r.hosts}["10.0.0.1"] == "V6"
+
+
+def test_ingest_stores_sev_counts(session, write_nessus):
+    def item(pid, sev):
+        return {"plugin_id": pid, "plugin_name": f"P{pid}", "family": "F", "severity": sev, "port": 443}
+    hosts = [{"name": "10.0.0.1", "props": {"host-ip": "10.0.0.1",
+                                            "HOST_START": "Mon Jan  5 10:00:00 2026"},
+              "items": [item(1, 4), item(2, 3), item(3, 3), item(4, 0)]}]
+    p = write_nessus(hosts)
+    _, r = _req(session, p)
+    ingest_file(session, r.id, p, settings=_settings(False))
+    session.refresh(r)
+    assert r.hosts[0].sev_counts == {"4": 1, "3": 2, "2": 0}

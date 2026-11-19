@@ -138,6 +138,7 @@ class Host(Base):
     validation_ok: Mapped[bool] = mapped_column(Boolean, default=True)
     validation_errors: Mapped[Any] = mapped_column(JSON, default=list)
     data_gz: Mapped[bytes] = mapped_column(LargeBinary, default=b"")
+    sev_counts: Mapped[Any] = mapped_column(JSON, nullable=True)
 
     request: Mapped[Request] = relationship(back_populates="hosts")
     reports: Mapped[list[Report]] = relationship(
