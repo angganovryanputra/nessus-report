@@ -15,9 +15,9 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from nessus_report.config import Settings, get_settings
 from nessus_report.db.session import init_db, make_engine
-from nessus_report.integrations.nessus import NessusClient
 from nessus_report.integrations.watcher import watch_once
 from nessus_report.services.ingest import recover_interrupted_imports
+from nessus_report.services.nessus_conn import open_client, resolve_conn
 from nessus_report.services.storage import janitor, remove_orphaned_parts
 from nessus_report.web.auth import LoginRequired, csrf_protect
 from nessus_report.web.limits import MB, BodyLimitMiddleware, BodyLimits
@@ -46,10 +46,6 @@ _SECURITY_HEADERS = {
 }
 
 
-def nessus_configured(settings: Settings) -> bool:
-    return bool(settings.nessus_url and settings.nessus_access_key and settings.nessus_secret_key)
-
-
 async def _every(interval: float, name: str, fn, *args) -> None:
     """Run the blocking ``fn`` in a thread now and then every ``interval`` seconds."""
     while True:
@@ -63,11 +59,12 @@ async def _every(interval: float, name: str, fn, *args) -> None:
 
 
 def _watch_tick(settings: Settings, factory: sessionmaker) -> None:
-    with factory() as session, NessusClient(
-        settings.nessus_url, settings.nessus_access_key, settings.nessus_secret_key,
-        verify=settings.nessus_verify_tls,
-    ) as client:
-        watch_once(session, settings, client)
+    with factory() as session:
+        conn = resolve_conn(session, settings)
+        if conn is None:
+            return
+        with open_client(conn) as client:
+            watch_once(session, settings, client)
 
 
 def _janitor_tick(settings: Settings, factory: sessionmaker) -> None:
@@ -122,10 +119,9 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
                 tasks = [asyncio.create_task(
                     _every(JANITOR_INTERVAL, "janitor", _janitor_tick, settings, factory)),
                     asyncio.create_task(
-                        _every(STALE_SWEEP_INTERVAL, "stale sweep", _stale_tick, factory))]
-                if nessus_configured(settings):
-                    tasks.append(asyncio.create_task(
-                        _every(WATCH_INTERVAL, "watcher", _watch_tick, settings, factory)))
+                        _every(STALE_SWEEP_INTERVAL, "stale sweep", _stale_tick, factory)),
+                    asyncio.create_task(
+                        _every(WATCH_INTERVAL, "watcher", _watch_tick, settings, factory))]
                 app.state.background_tasks = tasks
             yield
         finally:
