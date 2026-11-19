@@ -130,7 +130,7 @@ class WorkerPool:
 
             request_id, ctx, out = await asyncio.to_thread(prepare)
             html = await asyncio.to_thread(render_report_html, ctx)
-            size = await renderer.render(html, out, ctx.classification)
+            size = await renderer.render(html, out, ctx.classification, ctx.footer_text)
 
             def finish() -> None:
                 # Report status and request finalisation share one write transaction, so

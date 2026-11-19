@@ -1,7 +1,7 @@
 """The Nessus connection: from the environment, else from the encrypted ``settings`` row."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 import httpx
@@ -18,8 +18,8 @@ SETTING_KEY = "nessus_connection"
 @dataclass(frozen=True)
 class NessusConn:
     url: str
-    access_key: str
-    secret_key: str
+    access_key: str = field(repr=False)
+    secret_key: str = field(repr=False)
     verify: bool
     source: Literal["env", "db"]
 

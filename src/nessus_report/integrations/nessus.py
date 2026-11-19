@@ -74,13 +74,16 @@ class NessusClient:
         verify: bool = False,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._client = httpx.Client(
-            base_url=base_url.rstrip("/"),
-            headers={"X-ApiKeys": f"accessKey={access_key}; secretKey={secret_key}"},
-            verify=verify,
-            transport=transport,
-            timeout=httpx.Timeout(30.0, read=300.0),
-        )
+        try:
+            self._client = httpx.Client(
+                base_url=base_url.rstrip("/"),
+                headers={"X-ApiKeys": f"accessKey={access_key}; secretKey={secret_key}"},
+                verify=verify,
+                transport=transport,
+                timeout=httpx.Timeout(30.0, read=300.0),
+            )
+        except httpx.InvalidURL:
+            raise NessusError("Nessus address is not valid.") from None
 
     def close(self) -> None:
         self._client.close()
@@ -200,12 +203,16 @@ def generate_api_keys(
     transport: httpx.BaseTransport | None = None,
 ) -> tuple[str, str]:
     """Log in with username/password, mint API keys, log out. Never leaks secrets."""
-    with httpx.Client(
-        base_url=base_url.rstrip("/"),
-        verify=verify,
-        transport=transport,
-        timeout=httpx.Timeout(30.0),
-    ) as client:
+    try:
+        http = httpx.Client(
+            base_url=base_url.rstrip("/"),
+            verify=verify,
+            transport=transport,
+            timeout=httpx.Timeout(30.0),
+        )
+    except httpx.InvalidURL:
+        raise NessusError("Nessus address is not valid.") from None
+    with http as client:
         try:
             data = _request_json(
                 client, "POST", "/session", json={"username": username, "password": password}

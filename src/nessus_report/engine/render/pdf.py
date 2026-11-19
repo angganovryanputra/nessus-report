@@ -11,11 +11,12 @@ from playwright.async_api import Browser, Playwright, async_playwright
 DEFAULT_CLASSIFICATION = "Confidential"
 
 
-def footer_template(classification: str) -> str:
+def footer_template(classification: str, footer: str | None = None) -> str:
+    text = footer or f"{classification} — intended recipient only"
     return (
         '<div style="width:100%;font-size:7.5px;font-family:Arial,sans-serif;color:#667085;'
         'padding:0 16mm;display:flex;justify-content:space-between;">'
-        f'<span>{escape(classification)} — intended recipient only</span>'
+        f'<span>{escape(text)}</span>'
         '<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>'
         '</div>'
     )
@@ -57,20 +58,22 @@ class PdfRenderer:
             if self._pw:
                 await self._pw.stop()
 
-    async def render(self, html: str, out: Path, classification: str = DEFAULT_CLASSIFICATION) -> int:
+    async def render(self, html: str, out: Path, classification: str = DEFAULT_CLASSIFICATION,
+                     footer: str | None = None) -> int:
         assert self._browser is not None, "use PdfRenderer as an async context manager"
         out = Path(out)
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_suffix(".tmp")
         try:
-            cover = await self._pdf(html, ".cover", classification, cover=True)
-            body = await self._pdf(html, ".cover", classification, cover=False)
+            cover = await self._pdf(html, ".cover", classification, cover=True, footer=footer)
+            body = await self._pdf(html, ".cover", classification, cover=False, footer=footer)
             # pypdf is CPU-bound: merge off the event loop so other workers keep running.
             return await asyncio.to_thread(_merge, (cover, body), tmp, out)
         finally:
             tmp.unlink(missing_ok=True)
 
-    async def _pdf(self, html: str, sel: str, classification: str, cover: bool) -> bytes:
+    async def _pdf(self, html: str, sel: str, classification: str, cover: bool,
+                   footer: str | None = None) -> bytes:
         """Render only the cover (no header/footer) or only the body (numbered footer)."""
         hide = f"body > :not({sel}){{display:none !important}}" if cover else f"{sel}{{display:none !important}}"
         page = await self._browser.new_page()
@@ -82,6 +85,6 @@ class PdfRenderer:
             return await page.pdf(
                 format="A4", print_background=True, prefer_css_page_size=True,
                 display_header_footer=True, header_template="<span></span>",
-                footer_template=footer_template(classification))
+                footer_template=footer_template(classification, footer))
         finally:
             await page.close()

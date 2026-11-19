@@ -197,3 +197,55 @@ def test_remove(admin, app):
 
 def test_settings_shows_consultant_default_placeholder(admin):
     assert 'placeholder="PT. PGAS Telekomunikasi Nusantara (PGNCOM)"' in admin.get("/settings").text
+
+
+def test_save_rejects_malformed_urls(admin, app):
+    for bad in ("https://nessus:88a4", "http://[::1", "https://"):
+        r = _save(admin, url=bad)
+        assert r.status_code == 400, bad
+        assert "Enter the Nessus address, for example https://nessus.local:8834." in r.text
+    assert _conn(app) is None
+    r = admin.post(PAGE + "/generate", data={"url": "https://nessus:88a4", "username": "u",
+                                             "password": "p", "csrf_token": csrf(admin, PAGE)})
+    assert r.status_code == 400
+
+
+def test_malformed_stored_url_does_not_break_new_request(admin, app, settings):
+    from nessus_report.services.nessus_conn import save_conn
+    with _db(app) as s:
+        save_conn(s, app.state.settings, "https://nessus:88a4", "AK", "SK", False)
+        s.commit()
+    r = admin.get("/requests/new")
+    assert r.status_code == 200
+    assert "could not be listed" in r.text
+    assert admin.post(PAGE + "/test", data={"csrf_token": csrf(admin, PAGE)}).status_code == 400
+    assert "AK" not in r.text.replace("Nessus", "")
+
+
+def test_conn_repr_hides_keys(admin, app):
+    _save(admin)
+    text = repr(_conn(app))
+    assert "AK00001234" not in text and "SKSECRET5678" not in text
+
+
+def test_unreadable_page_prefills_url(admin, app, settings):
+    from fastapi.testclient import TestClient
+    _save(admin)
+    other = Settings(secret_key="another-secret-key-0123456789-abcdef", data_dir=settings.data_dir)
+    app2 = app_module.create_app(other, start_background=False)
+    with TestClient(app2, follow_redirects=False) as c2:
+        assert login(c2, "admin", "correct horse battery").status_code == 303
+        assert f'value="{URL}"' in c2.get(PAGE).text
+
+
+def test_env_mode_remove_refused(tmp_path):
+    from fastapi.testclient import TestClient
+    from webhelpers import do_setup
+    s = Settings(secret_key=KEY, data_dir=tmp_path / "data", nessus_url=URL,
+                 nessus_access_key="ENVAK0042", nessus_secret_key="ENVSECRET")
+    with TestClient(app_module.create_app(s, start_background=False),
+                    follow_redirects=False) as c:
+        do_setup(c)
+        r = c.post(PAGE + "/remove", data={"csrf_token": csrf(c, PAGE)})
+        assert r.status_code == 400
+        assert "The connection is set in .env." in r.text

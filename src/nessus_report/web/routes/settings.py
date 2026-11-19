@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
@@ -10,7 +11,7 @@ from nessus_report.engine.render.context import CONSULTANT_DEFAULT
 from nessus_report.integrations.nessus import NessusAuthError, NessusError, generate_api_keys
 from nessus_report.services.images import ImageError, delete_image, save_image
 from nessus_report.services.nessus_conn import (
-    clear_conn, conn_status, key_hint, open_client, resolve_conn, save_conn,
+    _stored, clear_conn, conn_status, key_hint, open_client, resolve_conn, save_conn,
 )
 from nessus_report.services.users import UserError, create_user
 from nessus_report.web.auth import flash, get_session, require_admin
@@ -106,13 +107,18 @@ def delete_user(request: Request, user_id: int, me: User = Depends(require_admin
 # --- Nessus connection ------------------------------------------------------
 
 def _valid_url(url: str) -> bool:
-    return url.lower().startswith(("https://", "http://")) and len(url) > 8
+    try:
+        parsed = httpx.URL(url)
+    except httpx.InvalidURL:
+        return False
+    return parsed.scheme in ("http", "https") and bool(parsed.host)
 
 
 def _nessus_page(request: Request, session: Session, status_code: int = 200, **ctx):
     settings = request.app.state.settings
     conn = resolve_conn(session, settings)
-    ctx.setdefault("url", conn.url if conn else "")
+    stored = _stored(session)
+    ctx.setdefault("url", conn.url if conn else (stored or {}).get("url", ""))
     ctx.setdefault("verify", conn.verify if conn else False)
     return render(
         request, "settings_nessus.html", status_code,
@@ -197,6 +203,8 @@ def generate_nessus(request: Request, url: str = Form(""), username: str = Form(
 @router.post("/nessus/remove")
 def remove_nessus(request: Request, _: User = Depends(require_admin),
                   session: Session = Depends(get_session)):
+    if conn_status(session, request.app.state.settings) == "env":
+        return _nessus_page(request, session, 400, error="The connection is set in .env.")
     clear_conn(session)
     session.commit()
     flash(request, "Nessus keys removed.")

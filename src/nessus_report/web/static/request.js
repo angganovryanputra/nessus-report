@@ -74,13 +74,15 @@
           (!status || row.dataset.status === status);
         row.hidden = !ok;
         if (ok) { shown += 1; }
+        var radio = row.querySelector('input[name="nessus_scan_id"]');
+        if (!ok && radio && radio.checked) { radio.checked = false; loadRuns(""); }
       });
       if (empty) { empty.hidden = shown > 0 || rows.length === 0; }
     };
     [search, folderSel, statusSel].forEach(function (el) {
       if (el) { el.addEventListener("input", applyFilters); el.addEventListener("change", applyFilters); }
     });
-    var loadRuns = function (scanId) {
+    var loadRuns = function (scanId, wanted) {
       run.length = 1;
       run.value = "";
       if (runNote) { runNote.hidden = true; }
@@ -96,6 +98,7 @@
             opt.textContent = item.finished + " (" + item.status + ")";
             run.appendChild(opt);
           });
+          if (wanted) { run.value = wanted; if (run.value !== wanted) { run.value = ""; } }
         })
         .catch(function () { if (runNote) { runNote.hidden = false; } });
     };
@@ -103,7 +106,7 @@
       if (e.target && e.target.name === "nessus_scan_id") { loadRuns(e.target.value); }
     });
     var current = scanTable.querySelector('input[name="nessus_scan_id"]:checked');
-    if (current) { loadRuns(current.value); }
+    if (current) { loadRuns(current.value, run.dataset.selected || ""); }
     applyFilters();
   }
 

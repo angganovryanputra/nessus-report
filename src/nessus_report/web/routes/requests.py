@@ -318,7 +318,8 @@ async def new_request(request: Request, client_id: int | None = None, parent_id:
                       _: User = Depends(require_user), session: Session = Depends(get_session)):
     values = {"kind": "retest" if parent_id else "new", "client_id": client_id,
               "parent_id": parent_id, "ticket_no": "", "requester": "", "assessor": "",
-              "report_date": date.today().isoformat(), "classification": "Confidential",
+              "report_date": date.today().isoformat(),
+              "classification": "Confidential" if parent_id else "",
               "cover": "", "source": "upload", "nessus_scan_id": None,
               "nessus_history_id": None}
     if parent_id:
@@ -326,7 +327,7 @@ async def new_request(request: Request, client_id: int | None = None, parent_id:
         if parent is not None:
             values["client_id"] = parent.client_id
     chosen = session.get(Client, values["client_id"]) if values["client_id"] else None
-    if chosen is not None and chosen.default_classification:
+    if parent_id and chosen is not None and chosen.default_classification:
         values["classification"] = chosen.default_classification
     return await _form_page(request, session, values)
 
@@ -590,6 +591,11 @@ def select_by_ips(request: Request, request_id: int, ips: str = Form(""),
     req = _get(session, request_id)
     hosts = list(session.scalars(select(Host).where(Host.request_id == req.id)))
     nets, bad = parse_ip_spec(ips)
+    if not nets:
+        flash(request, "Enter at least one IP, range or CIDR.")
+        if bad:
+            flash(request, "These lines matched no host or could not be read: " + ", ".join(bad))
+        return _back(req.id)
     chosen = match_hosts(hosts, nets)
     for h in hosts:
         h.selected = h.id in chosen
