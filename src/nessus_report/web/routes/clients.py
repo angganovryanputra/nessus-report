@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -10,6 +10,9 @@ from nessus_report.db.models import Client, User
 from nessus_report.services.clients import (
     COVERS, ClientFormError, clean_report_text, delete_impact, validate_client,
 )
+from nessus_report.engine.render.context import CONSULTANT_DEFAULT
+from nessus_report.engine.render.html import render_cover_preview_html
+from nessus_report.services.generate import _logo, _setting, sample_context
 from nessus_report.services.images import ImageError, asset_path, delete_image, save_image
 from nessus_report.services.storage import ClientHasRequestsError, delete_client
 from nessus_report.web.auth import flash, get_session, require_user
@@ -147,6 +150,35 @@ async def update_client(request: Request, client_id: int, name: str = Form(""),
                        dict(report_title=report_title, footer_text=footer_text,
                             doc_number_pattern=doc_number_pattern,
                             default_classification=default_classification))
+
+
+# The cover needs inline <style>, style="" attributes and data: fonts/images, which the app CSP
+# blocks, so this route sends its own, stricter-in-other-ways policy (no scripts at all).
+_PREVIEW_HEADERS = {
+    "X-Frame-Options": "SAMEORIGIN",
+    "Content-Security-Policy": (
+        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+    ),
+}
+
+
+@router.get("/clients/{client_id}/cover-preview")
+def cover_preview(request: Request, client_id: int, cover: str = "",
+                  _: User = Depends(require_user), session: Session = Depends(get_session)):
+    client = _get_client(session, client_id)
+    settings = request.app.state.settings
+    if cover not in COVERS:
+        cover = client.default_cover if client.default_cover in COVERS else "A"
+    ctx = sample_context(
+        client,
+        _setting(session, "consultant_name") or CONSULTANT_DEFAULT,
+        _logo(settings, _setting(session, "consultant_logo_path")),
+        _logo(settings, client.logo_path),
+        _logo(settings, client.cover_image_path),
+        cover,
+    )
+    return HTMLResponse(render_cover_preview_html(ctx), headers=_PREVIEW_HEADERS)
 
 
 @router.get("/clients/{client_id}/delete")

@@ -37,4 +37,14 @@
     </div>
   </form>
 </section>
+{% if client %}
+<section class="card">
+  <h2>Cover preview</h2>
+  <div class="cover-preview-box">
+    <iframe id="cover-preview" class="cover-preview" title="Cover preview" src="/clients/{{ client.id }}/cover-preview" data-base="/clients/{{ client.id }}/cover-preview" sandbox></iframe>
+  </div>
+  <p class="hint">Preview of the saved settings. Save to update it.</p>
+</section>
+<script src="/static/client.js"></script>
+{% endif %}
 {% endblock %}

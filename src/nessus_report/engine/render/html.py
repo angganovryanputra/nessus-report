@@ -55,3 +55,10 @@ def render_report_html(ctx: ReportContext) -> str:
     retest = build_retest_view(ctx) if ctx.retest is not None else None
     css = Markup(font_css() + "\n" + report_css())  # trusted, bundled with the package
     return _env().get_template("report.html.j2").render(ctx=ctx, v=view, r=retest, css=css)
+
+
+def render_cover_preview_html(ctx: ReportContext) -> str:
+    """Only the chosen cover, with the same fonts and CSS as the PDF (for the client page)."""
+    view = build_view(ctx)
+    css = Markup(font_css() + "\n" + report_css())  # trusted, bundled with the package
+    return _env().get_template("cover_preview.html.j2").render(ctx=ctx, v=view, css=css)

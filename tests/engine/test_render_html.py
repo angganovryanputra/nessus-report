@@ -314,3 +314,13 @@ def test_view_defaults_unchanged(write_nessus):
     v = build_view(make_ctx(write_nessus))
     assert v.title == "Vulnerability Assessment Report"
     assert v.footer == "Confidential — intended recipient only"
+
+
+def test_cover_preview_html_contains_only_cover(write_nessus):
+    from nessus_report.engine.render.html import render_cover_preview_html
+    ctx = make_ctx(write_nessus, cover="B")
+    html = render_cover_preview_html(ctx)
+    assert "cover-b" in html
+    assert "10.1.1.5" in html
+    assert 'id="summary"' not in html
+    assert "major" not in html.split("</style>")[-1]
