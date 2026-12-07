@@ -1,37 +1,117 @@
 {% extends "base.html" %}
-{% block title %}Requests{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}Dashboard — Nessus Report{% endblock %}
 {% block content %}
-<div class="heading">
-  <h1>Requests</h1>
-  <a class="button" href="/requests/new">New request</a>
+<div class="page-header">
+  <div>
+    <h1>Assessment Requests</h1>
+    <p class="sub">Track Vulnerability Assessment &amp; Penetration Testing report generation.</p>
+  </div>
+  <div class="row">
+    {% if not user or user.can_edit %}
+    <a class="button" href="/requests/new">{{ icon("plus") }} New request</a>
+    {% endif %}
+  </div>
 </div>
 
-<section class="card disk">
-  <div class="heading">
-    <h2>Disk usage</h2>
-    <a href="/storage">Manage storage</a>
-  </div>
-  <meter min="0" max="{{ disk.total }}" value="{{ disk.used }}" high="{{ (disk.total * 0.85) | int }}" optimum="0">{{ disk.used | filesize }} used</meter>
-  <p class="muted">{{ disk.used | filesize }} of {{ disk.total | filesize }} used, {{ disk.free | filesize }} free. Report data takes {{ disk.data_dir_bytes | filesize }}.</p>
-</section>
+{% set in_progress = requests | selectattr('status', 'in', ['waiting_scan', 'importing', 'generating']) | list | length %}
+{% set ready_count = requests | selectattr('status', 'in', ['generated', 'archived']) | list | length %}
+{% set failed_count = requests | selectattr('status', 'equalto', 'failed') | list | length %}
 
-{% if requests %}
-<table>
-  <thead><tr><th>Client</th><th>Type</th><th>Ticket</th><th>Status</th><th>Hosts</th><th>Created</th></tr></thead>
-  <tbody>
-  {% for r in requests %}
-    <tr>
-      <td>{{ r.client.name }}</td>
-      <td>{{ kinds[r.kind] }}</td>
-      <td><a href="/requests/{{ r.id }}">{{ r.ticket_no }}</a></td>
-      <td><span class="status status-{{ r.status }}">{{ labels.get(r.status, r.status) }}</span></td>
-      <td>{{ host_counts.get(r.id, 0) }}</td>
-      <td class="muted">{{ r.created_at | localtime }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p class="muted">No requests yet. Create one to import a Nessus scan.</p>
-{% endif %}
+<div class="kpi-grid">
+  <div class="kpi-card kpi-dark">
+    <div class="kpi-label">Total Requests</div>
+    <div class="kpi-value">{{ requests|length }}</div>
+    <div class="kpi-sub">All assessment runs</div>
+  </div>
+  <div class="kpi-card kpi-cyan">
+    <div class="kpi-label">Active Queue</div>
+    <div class="kpi-value">{{ in_progress }}</div>
+    <div class="kpi-sub">Waiting, importing, or rendering</div>
+  </div>
+  <div class="kpi-card kpi-ok">
+    <div class="kpi-label">Completed</div>
+    <div class="kpi-value">{{ ready_count }}</div>
+    <div class="kpi-sub">Generated &amp; archived PDFs</div>
+  </div>
+  {% set disk_pct = (disk.used * 100 / disk.total) if disk.total else 0 %}
+  <div class="kpi-card {% if disk_pct >= 85 %}kpi-warn{% endif %}">
+    <div class="kpi-label">Disk Usage</div>
+    <div class="kpi-value">{{ disk.used | filesize }}</div>
+    <div class="kpi-sub">{{ disk.free | filesize }} free ({{ "%.0f"|format(disk_pct) }}%)</div>
+    <meter value="{{ disk.used }}" min="0" max="{{ disk.total or 1 }}"></meter>
+  </div>
+</div>
+
+<div class="card">
+  {% if not requests %}
+  <div class="empty-state">
+    <h3>No requests yet</h3>
+    <p>Create a new assessment request by uploading a <code>.nessus</code> export or linking a Nessus scan.</p>
+    {% if not user or user.can_edit %}
+    <a class="button" href="/requests/new">+ New request</a>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="toolbar">
+    <div class="chip-bar" role="group" aria-label="Filter by status">
+      <button type="button" class="chip" data-filter-target="requests-table" data-filter-status="" aria-pressed="true">
+        All ({{ requests|length }})
+      </button>
+      <button type="button" class="chip" data-filter-target="requests-table" data-filter-status="imported" aria-pressed="false">
+        Ready
+      </button>
+      <button type="button" class="chip" data-filter-target="requests-table" data-filter-status="generated" aria-pressed="false">
+        Generated
+      </button>
+      <button type="button" class="chip" data-filter-target="requests-table" data-filter-status="archived" aria-pressed="false">
+        Archived
+      </button>
+      {% if failed_count %}
+      <button type="button" class="chip" data-filter-target="requests-table" data-filter-status="failed" aria-pressed="false">
+        Failed ({{ failed_count }})
+      </button>
+      {% endif %}
+    </div>
+    <div class="row">
+      <input type="search" class="search-box" data-filter-input="requests-table" placeholder="Search ticket, client, requester...">
+      <span class="muted small">Showing <strong data-filter-count="requests-table">{{ requests|length }}</strong></span>
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table id="requests-table" data-sortable>
+      <thead>
+        <tr>
+          <th><button type="button" class="sort-btn">Ticket / Doc No</button></th>
+          <th><button type="button" class="sort-btn">Client</button></th>
+          <th><button type="button" class="sort-btn">Kind</button></th>
+          <th><button type="button" class="sort-btn">Requester</button></th>
+          <th class="num"><button type="button" class="sort-btn" data-sort-type="num">Hosts</button></th>
+          <th><button type="button" class="sort-btn">Status</button></th>
+          <th><button type="button" class="sort-btn">Created</button></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in requests %}
+        {% set st = r.status %}
+        {% set badge_cls = 'badge-ok' if st == 'generated' else ('badge-bad' if st == 'failed' else ('badge-muted' if st == 'archived' else ('badge-warn' if st in ('waiting_scan', 'draft') else 'badge-info'))) %}
+        <tr data-status="{{ st }}"
+            data-search="{{ r.ticket_no }} {{ r.client.name }} {{ r.requester }} {{ r.assessor }} {{ kinds.get(r.kind, r.kind) }} {{ labels.get(st, st) }}">
+          <td>
+            <a href="/requests/{{ r.id }}"><strong>{{ r.ticket_no }}</strong></a>
+          </td>
+          <td>{{ r.client.name }}</td>
+          <td><span class="badge">{{ kinds.get(r.kind, r.kind) }}</span></td>
+          <td>{{ r.requester }}</td>
+          <td class="num" data-sort-val="{{ host_counts.get(r.id, 0) }}">{{ host_counts.get(r.id, 0) }}</td>
+          <td><span class="badge {{ badge_cls }}">{{ labels.get(st, st) }}</span></td>
+          <td class="small muted" data-sort-val="{{ r.created_at.isoformat() if r.created_at else '' }}">{{ r.created_at | localtime }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
 {% endblock %}

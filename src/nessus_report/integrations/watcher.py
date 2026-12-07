@@ -28,7 +28,7 @@ def _fail(session: Session, request_id: int, message: str) -> None:
 def watch_once(
     session: Session,
     settings: Settings,
-    client: NessusClient,
+    client: NessusClient | None,
     poll: float = 5.0,
     timeout: float = 1800,
 ) -> list[int]:
@@ -36,6 +36,8 @@ def watch_once(
 
     Synchronous; callers run it in a thread. Returns the ids that were handed to ingest.
     """
+    if client is None:
+        return []
     waiting = list(session.scalars(
         select(Request.id).where(
             Request.status == "waiting_scan", Request.nessus_scan_id.is_not(None)
@@ -53,6 +55,8 @@ def watch_once(
     for rid in waiting:
         try:
             request = session.get(Request, rid)
+            if request is None or request.nessus_scan_id is None:
+                continue
             scan_status = status_by_id.get(request.nessus_scan_id)
             has_history = request.nessus_history_id is not None
             if not has_history and scan_status in _DEAD_STATUSES:

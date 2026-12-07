@@ -1,14 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ v.lang }}">
 <head>
 <meta charset="utf-8">
 <title>{{ v.title }} — {{ ctx.host.ip }}</title>
 <style>
 {{ css }}
+:root { --accent: {{ v.brand }}; --accentInk: {{ v.brand_ink }}; --accentT: {{ v.brand_tint }}; --accentW: {{ v.brand_wash }}; }
 </style>
 </head>
 <body>
 {% include "covers/" ~ (ctx.cover | lower) ~ ".html.j2" %}
+{% include "partials/toc.html.j2" %}
 {% if ctx.retest is not none %}
 {# Retest pages: comparison + status table come before the summary of the retest scan. #}
 {% include "partials/retest.html.j2" %}
@@ -17,5 +19,6 @@
 {% include "partials/overview.html.j2" %}
 {% include "partials/details.html.j2" %}
 {% include "partials/appendix.html.j2" %}
+{% include "partials/methodology.html.j2" %}
 </body>
 </html>

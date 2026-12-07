@@ -1,40 +1,70 @@
 {% extends "base.html" %}
-{% block title %}Storage{% endblock %}
+{% block title %}Storage — Nessus Report{% endblock %}
 {% block content %}
-<h1>Storage</h1>
+<div class="page-header">
+  <div>
+    <h1>Local Storage</h1>
+    <p class="sub">Inspect disk usage and archive old request artifacts while preserving scan snapshots in SQLite.</p>
+  </div>
+</div>
 
-<section class="card disk">
-  <h2>Disk usage</h2>
-  <meter min="0" max="{{ disk.total }}" value="{{ disk.used }}" high="{{ (disk.total * 0.85) | int }}" optimum="0">{{ disk.used | filesize }} used</meter>
-  <p class="muted">{{ disk.used | filesize }} of {{ disk.total | filesize }} used, {{ disk.free | filesize }} free. Report data takes {{ disk.data_dir_bytes | filesize }}.</p>
-</section>
+{% set disk_pct = (disk.used * 100 / disk.total) if disk.total else 0 %}
+<div class="kpi-grid">
+  <div class="kpi-card kpi-dark">
+    <div class="kpi-label">App Data Directory</div>
+    <div class="kpi-value">{{ disk.data_dir_bytes | filesize }}</div>
+    <div class="kpi-sub">SQLite DB, uploads, PDFs &amp; assets</div>
+  </div>
+  <div class="kpi-card {% if disk_pct >= 85 %}kpi-warn{% endif %}">
+    <div class="kpi-label">Volume Used</div>
+    <div class="kpi-value">{{ disk.used | filesize }}</div>
+    <div class="kpi-sub">{{ disk.free | filesize }} free of {{ disk.total | filesize }}</div>
+    <meter value="{{ disk.used }}" min="0" max="{{ disk.total or 1 }}"></meter>
+  </div>
+</div>
 
-<section class="card">
-  <h2>Requests with local files</h2>
-  {% if rows %}
-  <p class="muted">Archive the PDFs to SharePoint first. Deleting local files keeps the findings, so reports can be generated again and retests still work.</p>
-  <form method="post" action="/storage/delete-files" data-confirm="Delete the local files of the selected requests? Make sure they are archived to SharePoint.">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <table>
-      <thead><tr><th><input type="checkbox" id="select-all" aria-label="Select all requests"></th><th>Client</th><th>Ticket</th><th>Type</th><th>Status</th><th>Size</th></tr></thead>
-      <tbody>
-      {% for req, size in rows %}
-        <tr>
-          <td><input type="checkbox" name="request_id" value="{{ req.id }}" class="host-check" aria-label="Select {{ req.ticket_no }}"></td>
-          <td>{{ req.client.name }}</td>
-          <td><a href="/requests/{{ req.id }}">{{ req.ticket_no }}</a></td>
-          <td>{{ kinds[req.kind] }}</td>
-          <td><span class="status status-{{ req.status }}">{{ labels.get(req.status, req.status) }}</span></td>
-          <td>{{ size | filesize }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <button type="submit" class="danger">Delete local files</button>
-  </form>
+<div class="card">
+  <h2>Request Local Files ({{ rows|length }})</h2>
+  {% if not rows %}
+  <p class="muted">No local upload or generated PDF files are currently stored on disk.</p>
   {% else %}
-  <p class="muted">No request has local files.</p>
+  <form method="post" action="/storage/delete-files"
+        data-confirm="Delete local files for selected requests? They will be archived (DB data kept).">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            {% if not user or user.is_admin %}<th></th>{% endif %}
+            <th>Request</th>
+            <th>Client</th>
+            <th>Kind</th>
+            <th>Status</th>
+            <th class="num">Size on disk</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r, size in rows %}
+          <tr>
+            {% if not user or user.is_admin %}
+            <td><input type="checkbox" name="request_id" value="{{ r.id }}" aria-label="Select {{ r.ticket_no }}"></td>
+            {% endif %}
+            <td><a href="/requests/{{ r.id }}"><strong>{{ r.ticket_no }}</strong></a></td>
+            <td>{{ r.client.name }}</td>
+            <td><span class="badge">{{ kinds.get(r.kind, r.kind) }}</span></td>
+            <td><span class="badge">{{ labels.get(r.status, r.status) }}</span></td>
+            <td class="num">{{ size | filesize }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not user or user.is_admin %}
+    <div class="row">
+      <button type="submit" class="button danger">Delete local files</button>
+    </div>
+    {% endif %}
+  </form>
   {% endif %}
-</section>
-<script src="/static/request.js"></script>
+</div>
 {% endblock %}

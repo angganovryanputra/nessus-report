@@ -1,57 +1,143 @@
 {% extends "base.html" %}
-{% block title %}Settings{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}Settings — Nessus Report{% endblock %}
 {% block content %}
-<h1>Settings</h1>
-<section class="card">
-  <h2>Consultant</h2>
-  <p class="muted">Shown on every report.</p>
+<div class="page-header">
+  <div>
+    <h1>System Settings</h1>
+    <p class="sub">Configure consultant branding, Nessus API connection, and portal users.</p>
+  </div>
+  <div class="row">
+    <a class="button secondary" href="/settings/audit">Audit Log</a>
+    <a class="button secondary" href="/settings/nessus">Nessus Connection</a>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Consultant Branding</h2>
   <form method="post" action="/settings" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Company name <input name="consultant_name" value="{{ consultant_name }}" maxlength="200" placeholder="{{ consultant_default }}"></label>
+    <label for="consultant_name">Assessor / Consultant organisation</label>
+    <input id="consultant_name" name="consultant_name" type="text" value="{{ consultant_name }}" placeholder="{{ consultant_default }}">
+
+    <label>Consultant logo (PNG or JPEG, max 5 MB)</label>
     {% if consultant_logo %}
-    <p><img class="logo" src="/assets/{{ consultant_logo }}" alt="Current consultant logo"></p>
-    <label class="check"><input type="checkbox" name="remove_logo" value="true"> Remove the current logo</label>
+    <div class="row">
+      <img class="client-logo-preview" src="/assets/{{ consultant_logo }}" alt="Consultant logo">
+      <label class="inline-check">
+        <input type="checkbox" name="remove_logo" value="1">
+        Remove current logo
+      </label>
+    </div>
     {% endif %}
-    <label>Logo (PNG or JPG, up to 5 MB) <input type="file" name="consultant_logo" accept="image/png,image/jpeg"></label>
-    <button type="submit">Save settings</button>
+    <div class="dropzone" data-file-drop>
+      <input type="file" name="consultant_logo" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
+      <div class="dropzone-name" data-empty="Drop a logo image or browse (uses built-in PGNCOM logo if empty).">Drop a logo image or browse (uses built-in PGNCOM logo if empty).</div>
+    </div>
+
+    <div class="row mt-sm">
+      <button type="submit">Save branding</button>
+    </div>
   </form>
-</section>
+</div>
 
-<section class="card">
-  <h2>Nessus connection</h2>
-  <p class="muted">The server address and API keys used to list and fetch scans. <a href="/settings/nessus">Open Nessus connection settings</a></p>
-</section>
+<div class="card">
+  <div class="card-head">
+    <h2>Users ({{ users|length }})</h2>
+  </div>
+  {% if user_error %}
+  <div class="error" role="alert">{{ user_error }}</div>
+  {% endif %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Role</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td><strong>{{ u.username }}</strong>{% if user and u.id == user.id %} <span class="badge badge-info">You</span>{% endif %}</td>
+          <td>
+            {% set erole = u.effective_role %}
+            {% if erole == 'admin' %}
+            <span class="badge badge-ok">Admin</span>
+            {% elif erole == 'viewer' %}
+            <span class="badge badge-muted">Viewer</span>
+            {% else %}
+            <span class="badge badge-info">Operator</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="row">
+              {% if not user or u.id != user.id %}
+              <form class="inline row" method="post" action="/settings/users/{{ u.id }}/role">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="role" aria-label="Role for {{ u.username }}">
+                  <option value="admin" {% if erole == 'admin' %}selected{% endif %}>Admin</option>
+                  <option value="operator" {% if erole == 'operator' %}selected{% endif %}>Operator</option>
+                  <option value="viewer" {% if erole == 'viewer' %}selected{% endif %}>Viewer</option>
+                </select>
+                <button type="submit" class="button secondary sm">Set role</button>
+              </form>
+              {% endif %}
+              <form class="inline row" method="post" action="/settings/users/{{ u.id }}/password">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="password" class="inline-input" name="new_password" autocomplete="new-password" placeholder="New password (min 10)" required>
+                <button type="submit" class="button secondary sm">Reset password</button>
+              </form>
+              {% if not user or u.id != user.id %}
+              <form class="inline" method="post" action="/settings/users/{{ u.id }}/delete"
+                    data-confirm="Delete user {{ u.username }}?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="button danger sm">{{ icon("trash-2") }} Delete</button>
+              </form>
+              {% else %}
+              <span class="muted small">Current account</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 
-<section class="card">
-  <h2>Users</h2>
-  {% if user_error %}<p class="error">{{ user_error }}</p>{% endif %}
-  <table>
-    <thead><tr><th>Username</th><th>Role</th><th>Created</th><th></th></tr></thead>
-    <tbody>
-    {% for u in users %}
-      <tr>
-        <td>{{ u.username }}</td>
-        <td>{{ "Admin" if u.is_admin else "User" }}</td>
-        <td>{{ u.created_at | localtime("%d %b %Y", label=False) }}</td>
-        <td class="actions">
-          {% if u.id != user.id %}
-          <form method="post" action="/settings/users/{{ u.id }}/delete" class="inline">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="danger small">Delete</button>
-          </form>
-          {% else %}<span class="muted">You</span>{% endif %}
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  <h3>Add a user</h3>
-  <form method="post" action="/settings/users" class="row">
+  <h3>Add User</h3>
+  <form method="post" action="/settings/users">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Username <input name="username" autocomplete="off" required></label>
-    <label>Password (at least 10 characters) <input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
-    <label class="check"><input type="checkbox" name="is_admin" value="true"> Admin</label>
-    <button type="submit">Add user</button>
+    <div class="grid">
+      <div>
+        <label for="new_username">Username</label>
+        <input id="new_username" name="username" type="text" autocomplete="username" required>
+      </div>
+      <div>
+        <label for="new_password">Password (min 10 characters)</label>
+        <input id="new_password" name="password" type="password" autocomplete="new-password" required>
+      </div>
+      <div>
+        <label for="new_role">Role</label>
+        <select id="new_role" name="role">
+          <option value="operator" selected>Operator (create, edit, generate)</option>
+          <option value="viewer">Viewer (read &amp; download only)</option>
+          <option value="admin">Admin (full system control)</option>
+        </select>
+      </div>
+    </div>
+    <div class="row mt-sm">
+      <button type="submit" class="button secondary">Add user</button>
+    </div>
   </form>
-</section>
+</div>
+
+<div class="card">
+  <h2>Database &amp; Assets Backup</h2>
+  <p class="muted small">Download a consistent online SQLite snapshot (<code>app.db</code>) and branding assets (<code>assets/</code>). Raw scan uploads, temporary PDFs, and <code>.env</code> secrets are excluded.</p>
+  <div class="row mt-sm">
+    <a class="button secondary" href="/settings/backup">{{ icon("database-backup") }} Download backup (ZIP)</a>
+  </div>
+</div>
 {% endblock %}

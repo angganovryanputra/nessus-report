@@ -57,7 +57,22 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(100), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    role: Mapped[str] = mapped_column(String(20), default="operator")
     created_at: Mapped[datetime] = _dt()
+
+    @property
+    def effective_role(self) -> str:
+        """Resolved role across legacy `is_admin` rows and explicit 3-tier `role`."""
+        if self.is_admin:
+            return "admin"
+        if self.role in ("admin", "operator", "viewer"):
+            return self.role
+        return "operator"
+
+    @property
+    def can_edit(self) -> bool:
+        """True for admins and operators; False for read-only viewers."""
+        return self.effective_role in ("admin", "operator")
 
 
 class Setting(Base):
@@ -78,6 +93,7 @@ class Client(Base):
     footer_text: Mapped[str | None] = mapped_column(String(300))
     doc_number_pattern: Mapped[str | None] = mapped_column(String(200))
     default_classification: Mapped[str | None] = mapped_column(String(50))
+    report_language: Mapped[str | None] = mapped_column(String(8))
     created_at: Mapped[datetime] = _dt()
 
     inventory: Mapped[list[InventoryEntry]] = relationship(
@@ -111,6 +127,7 @@ class Request(Base):
     report_date: Mapped[date] = mapped_column(Date)
     classification: Mapped[str] = mapped_column(String(50), default="Confidential")
     cover: Mapped[str | None] = mapped_column(String(10))
+    report_language: Mapped[str | None] = mapped_column(String(8))
     nessus_scan_id: Mapped[int | None] = mapped_column(Integer)
     nessus_history_id: Mapped[int | None] = mapped_column(Integer)
     # draft|waiting_scan|importing|imported|generating|generated|archived|failed
@@ -118,7 +135,9 @@ class Request(Base):
     source_filename: Mapped[str | None] = mapped_column(String(500))
     nessus_path: Mapped[str | None] = mapped_column(String(500))
     zip_path: Mapped[str | None] = mapped_column(String(500))
+    rollup_pdf_path: Mapped[str | None] = mapped_column(String(500))
     scan_start: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    details_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _dt()
 
@@ -141,7 +160,7 @@ class Host(Base):
     selected: Mapped[bool] = mapped_column(Boolean, default=True)
     validation_ok: Mapped[bool] = mapped_column(Boolean, default=True)
     validation_errors: Mapped[Any] = mapped_column(JSON, default=list)
-    data_gz: Mapped[bytes] = mapped_column(LargeBinary, default=b"")
+    data_gz: Mapped[bytes] = mapped_column(LargeBinary, default=b"", deferred=True)
     sev_counts: Mapped[Any] = mapped_column(JSON, nullable=True)
 
     request: Mapped[Request] = relationship(back_populates="hosts")
@@ -171,3 +190,18 @@ class Report(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     host: Mapped[Host] = relationship(back_populates="reports")
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = _dt()
+    actor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    actor_username: Mapped[str] = mapped_column(String(100), default="system")
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    target_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)

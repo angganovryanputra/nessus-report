@@ -1,115 +1,200 @@
 {% extends "base.html" %}
-{% block title %}{{ "Edit request" if req else "New request" }}{% endblock %}
+{% block title %}{{ 'Edit request ' + req.ticket_no if req else 'New request' }} — Nessus Report{% endblock %}
 {% block content %}
-<section class="card">
+<div class="breadcrumb">
+  <a href="/">Dashboard</a>
+  <span class="sep">/</span>
   {% if req %}
-  <h1>Edit request {{ req.ticket_no }}</h1>
-  <p class="muted">{{ kinds[req.kind] }} for {{ req.client.name }}. The client and request type cannot be changed.</p>
-  <form method="post" action="/requests/{{ req.id }}">
+  <a href="/requests/{{ req.id }}">{{ req.ticket_no }}</a>
+  <span class="sep">/</span>
+  <span>Edit</span>
   {% else %}
-  <h1>New request</h1>
-  {% if not clients %}
-  <p class="notice">Add a client first. <a href="/clients/new">Add client</a></p>
+  <span>New request</span>
   {% endif %}
-  <form method="post" action="/requests" enctype="multipart/form-data" id="request-form">
-    <fieldset>
-      <legend>Type</legend>
-      <label class="check"><input type="radio" name="kind" value="new" {% if values.kind != "retest" %}checked{% endif %}> New assessment</label>
-      <label class="check"><input type="radio" name="kind" value="retest" {% if values.kind == "retest" %}checked{% endif %}> Retest</label>
-    </fieldset>
-    <label>Client
-      <select name="client_id" id="client-select" required>
-        <option value="">Choose a client</option>
-        {% for c in clients %}
-        <option value="{{ c.id }}" {% if values.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label id="parent-field">Original request (retests only)
-      <select name="parent_id" id="parent-select">
-        <option value="">Choose the request this retest follows</option>
-        {% for p in parents %}
-        <option value="{{ p.id }}" data-client="{{ p.client_id }}" {% if values.parent_id == p.id %}selected{% endif %}>{{ p.client.name }} · {{ p.ticket_no }} · {{ p.report_date.strftime("%d %b %Y") }}</option>
-        {% endfor %}
-      </select>
-      <span class="hint">Only requests of the same client with an imported scan can be chosen.</span>
-    </label>
-  {% endif %}
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+</div>
+
+<div class="page-header">
+  <div>
+    <h1>{{ 'Edit ' + req.ticket_no if req else 'New Assessment Request' }}</h1>
+    <p class="sub">{{ 'Update cover metadata, report language, or classification.' if req else 'Set up assessment metadata and link a Nessus scan or upload a .nessus export.' }}</p>
+  </div>
+</div>
+
+<form method="post" action="{{ '/requests/' + req.id|string if req else '/requests' }}"
+      {% if not req %}enctype="multipart/form-data"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="card">
+    <h2>Assessment Metadata</h2>
+    {% if not req %}
     <div class="grid">
-      <label>Ticket or document number <input name="ticket_no" value="{{ values.ticket_no }}" maxlength="100" required></label>
-      <label>Requested by <input name="requester" value="{{ values.requester }}" maxlength="200" required></label>
-      <label>Assessor <input name="assessor" value="{{ values.assessor }}" maxlength="200" required></label>
-      <label>Report date <input type="date" name="report_date" value="{{ values.report_date }}" required></label>
-      <label>Classification <input name="classification" value="{{ values.classification }}" maxlength="50"{% if not req and not values.parent_id %} placeholder="Client default"{% endif %}></label>
-      <label>Cover
-        <select name="cover">
-          <option value="">Client default</option>
-          {% for cv in covers %}<option value="{{ cv }}" {% if values.cover == cv %}selected{% endif %}>Cover {{ cv }}</option>{% endfor %}
+      <div>
+        <label>Assessment kind</label>
+        <div class="row">
+          <label class="inline-check"><input type="radio" name="kind" value="new" {% if values.kind != 'retest' %}checked{% endif %}> New assessment</label>
+          <label class="inline-check"><input type="radio" name="kind" value="retest" {% if values.kind == 'retest' %}checked{% endif %}> Retest</label>
+        </div>
+      </div>
+      <div>
+        <label for="client_id">Client</label>
+        <select id="client_id" name="client_id" required>
+          <option value="">Choose a client...</option>
+          {% for c in clients %}
+          <option value="{{ c.id }}" {% if values.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+          {% endfor %}
         </select>
+      </div>
+    </div>
+
+    <div id="parent-panel" {% if values.kind != 'retest' %}hidden{% endif %}>
+      <label for="parent_id">Parent request (for retest comparison)</label>
+      <select id="parent_id" name="parent_id">
+        <option value="">Choose original assessment...</option>
+        {% for p in parents %}
+        <option value="{{ p.id }}" {% if values.parent_id == p.id %}selected{% endif %}>{{ p.client.name }} — {{ p.ticket_no }} ({{ p.report_date }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+
+    <div class="grid">
+      <div>
+        <label for="ticket_no">Ticket / Document No</label>
+        <input id="ticket_no" name="ticket_no" type="text" value="{{ values.ticket_no }}" required>
+      </div>
+      <div>
+        <label for="report_date">Report date</label>
+        <input id="report_date" name="report_date" type="text" value="{{ values.report_date }}" placeholder="YYYY-MM-DD" required>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <label for="requester">Requester</label>
+        <input id="requester" name="requester" type="text" value="{{ values.requester }}" required>
+      </div>
+      <div>
+        <label for="assessor">Assessor</label>
+        <input id="assessor" name="assessor" type="text" value="{{ values.assessor }}" required>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <label for="classification">Classification</label>
+        <input id="classification" name="classification" value="{{ values.classification }}" placeholder="Client default" type="text">
+      </div>
+      <div>
+        <label for="cover">Cover style</label>
+        <select id="cover" name="cover">
+          <option value="" {% if not values.cover %}selected{% endif %}>Client default</option>
+          {% for c in covers %}
+          <option value="{{ c }}" {% if values.cover == c %}selected{% endif %}>Cover {{ c }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="report_language">Report language</label>
+        <select id="report_language" name="report_language">
+          <option value="" {% if not values.report_language %}selected{% endif %}>Client default</option>
+          <option value="en" {% if values.report_language == 'en' %}selected{% endif %}>English (EN)</option>
+          <option value="id" {% if values.report_language == 'id' %}selected{% endif %}>Bahasa Indonesia (ID)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  {% if not req %}
+  <div class="card">
+    <h2>Scan Source</h2>
+    <div class="row">
+      <label class="inline-check">
+        <input type="radio" name="source" value="upload" {% if values.source != 'scan' %}checked{% endif %}>
+        Upload <code>.nessus</code> / <code>.xml</code> file (max {{ max_upload_mb }} MB)
+      </label>
+      <label class="inline-check">
+        <input type="radio" name="source" value="scan" {% if values.source == 'scan' %}checked{% endif %} {% if not nessus_ok %}disabled{% endif %}>
+        Pull from Nessus{% if not nessus_ok %} (not connected){% endif %}
       </label>
     </div>
-  {% if not req %}
-    <fieldset>
-      <legend>Scan source</legend>
-      <label class="check"><input type="radio" name="source" value="upload" {% if values.source != "scan" %}checked{% endif %}> Upload a .nessus file</label>
-      {% if nessus_ok %}
-      <label class="check"><input type="radio" name="source" value="scan" {% if values.source == "scan" %}checked{% endif %}> Link a Nessus scan</label>
-      {% endif %}
-      <label id="upload-field">Nessus export (.nessus, up to {{ max_upload_mb }} MB)
+
+    <div id="upload-panel">
+      <div class="dropzone" data-file-drop>
         <input type="file" name="nessus_file" accept=".nessus,.xml">
-      </label>
+        <div class="dropzone-name" data-empty="Drop a .nessus or .xml file here, or click to browse.">Drop a .nessus or .xml file here, or click to browse.</div>
+      </div>
+    </div>
+
+    <div id="scan-panel" hidden>
+      {% if scan_error %}
+      <div class="error" role="alert">{{ scan_error }}</div>
+      {% endif %}
       {% if nessus_ok %}
-      <div id="scan-field">
-        <div class="grid">
-          <label>Search scans <input type="search" id="scan-search" autocomplete="off"></label>
+      <div class="toolbar">
+        <input type="search" id="scan-search" class="search-box" placeholder="Search Nessus scan name...">
+        <div class="row">
           {% if folders %}
-          <label>Folder
-            <select id="scan-folder">
-              <option value="">All folders</option>
-              {% for f in folders %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}
-            </select>
-          </label>
+          <select id="scan-folder">
+            <option value="">All folders</option>
+            {% for f in folders %}
+            <option value="{{ f.id }}">{{ f.name }}</option>
+            {% endfor %}
+          </select>
           {% endif %}
-          <label>Status
-            <select id="scan-status">
-              <option value="">Any</option>
-              <option value="completed">Completed</option>
-              <option value="running">Running</option>
-            </select>
-          </label>
+          <select id="scan-status">
+            <option value="">All statuses</option>
+            <option value="completed">Completed</option>
+            <option value="running">Running</option>
+          </select>
         </div>
+      </div>
+
+      <div class="table-scroll">
         <table id="scan-table">
-          <thead><tr><th></th><th>Scan</th><th>Status</th><th>Last modified</th></tr></thead>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Scan Name</th>
+              <th>Status</th>
+              <th>Last Modified</th>
+            </tr>
+          </thead>
           <tbody>
             {% for s in scans %}
-            <tr data-folder="{{ s.folder_id }}" data-status="{{ s.status }}" data-search="{{ s.name | lower }}">
-              <td><input type="radio" name="nessus_scan_id" value="{{ s.id }}" aria-label="Choose {{ s.name }}" {% if values.nessus_scan_id == s.id %}checked{% endif %}></td>
-              <td>{{ s.name }}</td>
-              <td>{{ s.status }}</td>
-              <td>{{ s.last_modified | localtime }}</td>
+            <tr data-scan-row data-pick-scan
+                data-folder="{{ s.folder_id if s.folder_id is not none else '' }}"
+                data-status="{{ s.status }}"
+                data-search="{{ s.name | lower }}"
+                class="{% if values.nessus_scan_id == s.id %}row-selected{% endif %}">
+              <td>
+                <input type="radio" name="nessus_scan_id" value="{{ s.id }}" {% if values.nessus_scan_id == s.id %}checked{% endif %}>
+              </td>
+              <td><strong>{{ s.name }}</strong></td>
+              <td><span class="badge">{{ s.status }}</span></td>
+              <td class="small muted">{{ s.last_modified | localtime }}</td>
             </tr>
+            {% else %}
+            <tr><td colspan="4" class="muted">No Nessus scans found.</td></tr>
             {% endfor %}
           </tbody>
         </table>
-        <p class="muted" id="scan-empty" hidden>No scans match these filters.</p>
-        <label>Run
-          <select name="nessus_history_id" id="scan-run" data-selected="{{ values.nessus_history_id or '' }}">
-            <option value="">Latest</option>
-          </select>
-          <span class="hint" id="scan-run-note" hidden>Past runs could not be loaded.</span>
-          <span class="hint">A finished scan is imported now. A running scan is imported when Nessus marks it completed. Choose a past run to import that one instead.</span>
-        </label>
       </div>
-      {% if scan_error %}<p class="error">{{ scan_error }}</p>{% endif %}
+
+      <label for="scan-run">Scan run</label>
+      <select id="scan-run" data-selected="{{ values.nessus_history_id or '' }}" name="nessus_history_id">
+        <option value="">Latest completed run</option>
+      </select>
       {% endif %}
-    </fieldset>
-  {% endif %}
-    <div class="buttons">
-      <button type="submit">{{ "Save changes" if req else "Create request" }}</button>
-      <a href="{{ '/requests/%d' % req.id if req else '/' }}">Cancel</a>
     </div>
-  </form>
-</section>
+  </div>
+  {% endif %}
+
+  <div class="row">
+    <button type="submit">{{ 'Save details' if req else 'Create request' }}</button>
+    <a class="button secondary" href="{{ '/requests/' + req.id|string if req else '/' }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
 <script src="/static/request.js"></script>
 {% endblock %}

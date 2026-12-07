@@ -26,10 +26,12 @@ dependencies = [
   "pypdf",
   "cryptography",
   "tzdata",  # IANA zones for DISPLAY_TZ where the OS has none (Windows, slim images)
+  "pillow",
+  "openpyxl",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio"]
+dev = ["pytest", "pytest-asyncio", "ruff", "mypy"]
 
 [project.scripts]
 nessus-report = "nessus_report.cli:app"
@@ -38,7 +40,7 @@ nessus-report = "nessus_report.cli:app"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"nessus_report.engine.render" = ["templates/*.j2", "templates/*.css", "templates/*/*.j2", "fonts/*.ttf", "fonts/OFL.txt"]
+"nessus_report.engine.render" = ["templates/*.j2", "templates/*.css", "templates/*/*.j2", "fonts/*.ttf", "fonts/OFL.txt", "assets/*.png"]
 "nessus_report.web" = ["templates/*.html", "static/*"]
 
 [tool.pytest.ini_options]
@@ -46,3 +48,18 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "--basetemp=.pytest_tmp"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "W", "I"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = true

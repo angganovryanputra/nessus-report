@@ -19,6 +19,7 @@ AGE_MAP: list[tuple[str, str]] = [
 _MATURITY = {
     "unproven": "Unproven",
     "proof-of-concept": "PoC",
+    "proof of concept": "PoC",
     "poc": "PoC",
     "functional": "Functional",
     "high": "High",
@@ -68,11 +69,11 @@ def build_summary(host: HostData, reference_date: date | None = None) -> HostSum
         if label:
             ages[label] += 1
 
-    days = sorted((reference_date - f.patch_pub_date).days for f in fs if f.patch_pub_date)
+    days = sorted(max(0, (reference_date - f.patch_pub_date).days) for f in fs if f.patch_pub_date)
     cvss_bins: dict[int, int] = {}
     for f in fs:
         if f.cvss3_base is not None:
-            b = int(f.cvss3_base)
+            b = max(0, min(10, int(f.cvss3_base)))
             cvss_bins[b] = cvss_bins.get(b, 0) + 1
 
     maturity = {"Unproven": 0, "PoC": 0, "Functional": 0, "High": 0}
@@ -103,3 +104,110 @@ def build_summary(host: HostData, reference_date: date | None = None) -> HostSum
         services=svc,
         maturity=maturity,
     )
+
+
+DEFAULT_SLA_DAYS: dict[str, int] = {
+    "immediate_hours": 72,
+    "critical": 7,
+    "high": 30,
+    "medium": 90,
+    "low": 180,
+}
+
+
+def compute_risk_posture(summary: HostSummary) -> tuple[str, int]:
+    """Compute host Risk Grade ('CRITICAL'|'HIGH'|'MODERATE'|'LOW'|'CLEAN') and 0-100 index."""
+    sc = summary.severity_counts
+    crit = sc.get(4, 0)
+    high = sc.get(3, 0)
+    med = sc.get(2, 0)
+    low = sc.get(1, 0)
+    kev = summary.indicators.get("kev", 0)
+    epss = summary.indicators.get("epss_gt_10", 0)
+    if summary.total == 0:
+        return "CLEAN", 0
+    raw = min(100, crit * 22 + high * 10 + med * 3 + low * 1 + kev * 18 + epss * 4)
+    if kev > 0 or crit > 0:
+        grade = "CRITICAL"
+    elif high > 0 or raw >= 50:
+        grade = "HIGH"
+    elif med > 0:
+        grade = "MODERATE"
+    else:
+        grade = "LOW"
+    return grade, max(5, raw)
+
+
+def compute_sla_tiers(
+    summary: HostSummary,
+    sla_days: dict[str, int] | None = None,
+) -> list[dict]:
+    """Classify findings and action groups into 5 remediation SLA priority tiers."""
+    cfg = {**DEFAULT_SLA_DAYS, **(sla_days or {})}
+    tiers = [
+        {"key": "Immediate", "findings": 0, "groups": 0, "hours": cfg["immediate_hours"], "days": 0},
+        {"key": "Critical", "findings": 0, "groups": 0, "hours": 0, "days": cfg["critical"]},
+        {"key": "High", "findings": 0, "groups": 0, "hours": 0, "days": cfg["high"]},
+        {"key": "Med", "findings": 0, "groups": 0, "hours": 0, "days": cfg["medium"]},
+        {"key": "Low", "findings": 0, "groups": 0, "hours": 0, "days": cfg["low"]},
+    ]
+    for g in summary.groups:
+        has_imm = any(f.kev_date is not None or (f.vpr is not None and f.vpr >= 9.0) for f in g.findings)
+        if has_imm:
+            tiers[0]["groups"] += 1
+        elif g.max_severity >= 4:
+            tiers[1]["groups"] += 1
+        elif g.max_severity == 3:
+            tiers[2]["groups"] += 1
+        elif g.max_severity == 2:
+            tiers[3]["groups"] += 1
+        else:
+            tiers[4]["groups"] += 1
+
+        for f in g.findings:
+            if f.kev_date is not None or (f.vpr is not None and f.vpr >= 9.0):
+                tiers[0]["findings"] += 1
+            elif f.severity >= 4:
+                tiers[1]["findings"] += 1
+            elif f.severity == 3:
+                tiers[2]["findings"] += 1
+            elif f.severity == 2:
+                tiers[3]["findings"] += 1
+            else:
+                tiers[4]["findings"] += 1
+    return tiers
+
+
+def quick_win_packages(summary: HostSummary, top_n: int = 3) -> dict | None:
+    """Count Critical & High findings resolved by updating the top N packages."""
+    ch_total = summary.severity_counts.get(4, 0) + summary.severity_counts.get(3, 0)
+    if not ch_total or not summary.top_packages:
+        return None
+    top = [
+        g for g in summary.top_packages
+        if any(f.severity >= 3 for f in g.findings)
+    ][:top_n]
+    if not top:
+        return None
+    resolved = sum(1 for g in top for f in g.findings if f.severity >= 3)
+    pct = min(100, round(resolved * 100 / ch_total))
+    return {
+        "n": len(top),
+        "packages": [g.title for g in top],
+        "resolved": resolved,
+        "total": ch_total,
+        "pct": pct,
+    }
+
+
+def scored_counts(host: HostData) -> dict[str, int]:
+    """Counts of findings carrying CVSS v3, age_of_vuln, and unspecified exploit maturity."""
+    fs = host.findings
+    cvss = sum(1 for f in fs if f.cvss3_base is not None)
+    age = sum(1 for f in fs if (f.age_of_vuln or "").strip() in {k for k, _ in AGE_MAP})
+    mat = sum(1 for f in fs if (f.exploit_maturity or "").strip().lower() in _MATURITY)
+    return {
+        "cvss_scored": cvss,
+        "age_scored": age,
+        "maturity_unspecified": max(0, len(fs) - mat),
+    }

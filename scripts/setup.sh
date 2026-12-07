@@ -29,11 +29,17 @@ if ! grep -Eq '^SECRET_KEY=.{32,}' .env; then
 fi
 
 if [ "${1:-}" != "" ]; then
-    sed -i.bak "s|^BIND_ADDR=.*|BIND_ADDR=$1|" .env && rm -f .env.bak
+    if grep -q '^BIND_ADDR=' .env; then
+        sed -i.bak "s|^BIND_ADDR=.*|BIND_ADDR=$1|" .env && rm -f .env.bak
+    else
+        echo "BIND_ADDR=$1" >> .env
+    fi
     echo "BIND_ADDR set to $1"
 fi
 
 mkdir -p data
+bind_addr=$(grep '^BIND_ADDR=' .env | head -n 1 | cut -d= -f2- || true)
+[ -n "$bind_addr" ] || bind_addr="127.0.0.1"
 echo
 echo "Next: docker compose up -d --build"
-echo "Then open http://$(grep '^BIND_ADDR=' .env | cut -d= -f2):8080/setup to create the admin account."
+echo "Open http://${bind_addr}:8080/login (uses seeded static credentials in .env, or /setup if cleared)."

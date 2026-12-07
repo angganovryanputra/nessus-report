@@ -1,15 +1,18 @@
 {% from "partials/_macros.html.j2" import run %}
 <section class="major" id="finding-details">
-  {{ run(ctx, v, "Finding Details") }}
-  <h3>Finding Details</h3>
+  {{ run(ctx, v, tr(v.lang, "run_details")) }}
+  <h3>{{ tr(v.lang, "run_details") }}</h3>
   {% if r %}
-  <p class="cap">Critical and High findings that remain after the retest (Still Open or Partially Fixed, showing only what remains) and new Critical and High findings. Fixed findings are listed once in the status table.</p>
+  <p class="cap">{{ tr(v.lang, "details_cap_retest") }}</p>
   {% else %}
-  <p class="cap">Critical and High findings, one block per remediation action. Medium and Low findings are summarised in Appendix A.</p>
+  <p class="cap">{{ tr(v.lang, "details_cap_initial") }}</p>
   {% endif %}
   {% for b in (r.details if r else v.details) %}
-  <div class="fb sev{{ b.severity }}">
-    <div class="hd"><span class="ti">{{ b.title }}</span><span class="tags">{% if b.status_label %}<span class="pill {{ b.status_cls }}">{{ b.status_label }}</span>{% endif %}<span class="sev s{{ b.severity }}">{{ b.severity_label }}</span></span></div>
+  <div class="fb sev{{ b.severity }}"{% if b.anchor %} id="{{ b.anchor }}"{% endif %}>
+    <div class="hd">
+      <span class="ti">{% if b.finding_ref %}<span class="fb-ref mono">{{ b.finding_ref }}</span>{% endif %}{{ b.title }}</span>
+      <span class="tags">{% for cls, label in b.threat_pills %}<span class="pill {{ cls }}">{{ label }}</span>{% endfor %}{% if b.sla_breached %}<span class="pill sla-breach">{{ tr(v.lang, "sla_breached") }}</span>{% endif %}{% if b.status_label %}<span class="pill {{ b.status_cls }}">{{ b.status_label }}</span>{% endif %}<span class="sev s{{ b.severity }}">{{ b.severity_label }}</span></span>
+    </div>
     <div class="id mono">{{ b.id_line }}</div>
     <div class="metrics">
       {% for m in b.metrics %}
@@ -17,42 +20,44 @@
       {% endfor %}
     </div>
     <dl>
-      {% if b.description %}<dt>Description</dt><dd>{{ b.description }}</dd>{% endif %}
-      {% if b.ports %}<dt>Affected ports</dt><dd class="mono">{{ b.ports }}</dd>{% endif %}
+      {% if b.synopsis %}<dt>{{ tr(v.lang, "lbl_synopsis") }}</dt><dd>{{ b.synopsis }}</dd>{% endif %}
+      {% if b.description %}<dt>{{ tr(v.lang, "lbl_desc") }}</dt><dd>{{ b.description }}</dd>{% endif %}
+      {% if b.cvss_vector %}<dt>{{ tr(v.lang, "lbl_vector") }}</dt><dd class="mono cvss-vec">{{ b.cvss_vector }}</dd>{% endif %}
+      {% if b.ports %}<dt>{{ tr(v.lang, "lbl_ports") }}</dt><dd class="mono">{{ b.ports }}</dd>{% endif %}
       {% if b.versions %}
-      <dt>Affected version</dt>
+      <dt>{{ tr(v.lang, "lbl_version") }}</dt>
       <dd>
         <table class="ver">
-          <tr><th>Installed</th><th>Required</th></tr>
+          <tr><th>{{ tr(v.lang, "lbl_installed") }}</th><th>{{ tr(v.lang, "lbl_required") }}</th></tr>
           {% for cur, fix in b.versions %}<tr><td class="bad">{{ cur }}</td><td class="good">{{ fix }}</td></tr>{% endfor %}
         </table>
       </dd>
       {% endif %}
-      {% if b.exposure %}<dt>Exposure</dt><dd>{{ b.exposure }}</dd>{% endif %}
+      {% if b.exposure %}<dt>{{ tr(v.lang, "lbl_exposure") }}</dt><dd>{{ b.exposure }}</dd>{% endif %}
       {% if b.solution or b.command %}
-      <dt>Remediation</dt>
+      <dt>{{ tr(v.lang, "lbl_remed") }}</dt>
       <dd><div class="fix">{{ b.solution }}{% if b.command %}{% if b.solution %}<br>{% endif %}<code>{{ b.command }}</code>{% endif %}</div></dd>
       {% endif %}
-      {% if b.references %}
-      <dt>References</dt>
-      <dd><ul class="refs">{% for r in b.references %}<li>{{ r }}</li>{% endfor %}</ul></dd>
+      {% if b.ref_links %}
+      <dt>{{ tr(v.lang, "lbl_refs") }}</dt>
+      <dd><ul class="refs">{% for url, is_link in b.ref_links %}<li>{% if is_link %}<a href="{{ url }}">{{ url }}</a>{% else %}{{ url }}{% endif %}</li>{% endfor %}</ul></dd>
       {% endif %}
       {% if b.advisories %}
-      <dt>Advisories</dt>
+      <dt>{{ tr(v.lang, "lbl_advisories") }}</dt>
       <dd>
         <ul class="adv">
           {% for name, kev in b.advisories %}<li>{{ name }}{% if kev %}<span class="k">KEV</span>{% endif %}</li>{% endfor %}
-          {% if b.advisories_more %}<li>… {{ b.advisories_more | num }} more (Appendix B)</li>{% endif %}
+          {% if b.advisories_more %}<li>{{ tr(v.lang, "adv_more", n=(b.advisories_more | num)) }}</li>{% endif %}
         </ul>
       </dd>
       {% endif %}
       {% if b.output %}
-      <dt>Plugin output</dt>
-      <dd><pre class="out">{{ b.output }}</pre>{% if b.output_more %}<div class="trunc">(output truncated — {{ b.output_more | num }} more lines)</div>{% endif %}</dd>
+      <dt>{{ tr(v.lang, "lbl_output") }}</dt>
+      <dd><pre class="out">{{ b.output }}</pre>{% if b.output_more %}<div class="trunc">{{ tr(v.lang, "out_trunc", n=(b.output_more | num)) }}</div>{% endif %}</dd>
       {% endif %}
     </dl>
   </div>
   {% else %}
-  <p class="empty">{% if r %}No Critical or High findings remain open and no new Critical or High findings were identified.{% else %}No Critical or High findings were identified on this host.{% endif %}</p>
+  <p class="empty">{% if r %}{{ tr(v.lang, "details_empty_retest") }}{% else %}{{ tr(v.lang, "details_empty_initial") }}{% endif %}</p>
   {% endfor %}
 </section>

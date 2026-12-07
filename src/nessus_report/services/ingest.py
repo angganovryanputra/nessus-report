@@ -5,16 +5,17 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from nessus_report.config import Settings, get_settings
-from nessus_report.db.models import Host, Request, compress_host
+from nessus_report.db.models import Host, InventoryEntry, Request, compress_host
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.parser import NessusParseError, iter_hosts
 from nessus_report.engine.validate import reconcile
 from nessus_report.services.host_select import severity_counts
-from nessus_report.services.inventory import resolve_server_name
+from nessus_report.services.inventory import _norm
+from nessus_report.services.storage import invalidate_disk_usage_cache
 
 log = logging.getLogger(__name__)
 
@@ -108,8 +109,15 @@ def ingest_file(
         staged, earliest = _parse(path, result)
         session.rollback()  # make sure phase 2 starts a fresh, short transaction
         session.execute(delete(Host).where(Host.request_id == request_id))
+        inv_map = {
+            e.ip: e.server_name
+            for e in session.scalars(select(InventoryEntry).where(InventoryEntry.client_id == client_id))
+            if e.server_name
+        }
         added = []
         for st in staged:
+            norm_ip = _norm(st.ip) or st.ip
+            server_name = inv_map.get(norm_ip) or st.fqdn or None
             host = Host(
                 request_id=request_id,
                 name=st.name,
@@ -118,7 +126,7 @@ def ingest_file(
                 os=st.os,
                 validation_ok=st.validation_ok,
                 validation_errors=st.validation_errors,
-                server_name=resolve_server_name(session, client_id, st.ip, st.fqdn),
+                server_name=server_name,
                 data_gz=st.data_gz,
                 sev_counts=st.sev_counts,
             )
@@ -129,6 +137,7 @@ def ingest_file(
         request.scan_start = earliest
         request.status = "imported"
         session.commit()
+        invalidate_disk_usage_cache()
         for host in added:
             session.expunge(host)  # the blobs are not needed after the commit
         del added

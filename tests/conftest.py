@@ -6,6 +6,12 @@ from typing import Callable
 from xml.sax.saxutils import escape, quoteattr
 
 import pytest
+from pydantic_settings import SettingsConfigDict
+
+from nessus_report.config import Settings
+
+# Isolate all test Settings() instantiations from any local developer .env file in CWD.
+Settings.model_config = SettingsConfigDict(env_file=None, env_prefix="", extra="ignore")
 
 _ATTR_KEYS = ("plugin_id", "plugin_name", "family", "severity", "port", "protocol", "svc_name")
 

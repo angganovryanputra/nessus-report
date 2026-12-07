@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Delete local files{% endblock %}
 {% block content %}
-<section class="card narrow">
+<section class="card card-narrow">
   <h1>Delete local files for {{ req.ticket_no }}?</h1>
   <p>This deletes the PDFs, the ZIP and the uploaded .nessus file of this request from this server.
      Archive them to SharePoint first.</p>
@@ -9,9 +9,9 @@
      The request is marked as archived.</p>
   <form method="post" action="/requests/{{ req.id }}/delete-files">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="buttons">
-      <button type="submit" class="danger">Delete local files</button>
-      <a href="/requests/{{ req.id }}">Cancel</a>
+    <div class="row mt-sm">
+      <button type="submit" class="button danger">Delete local files</button>
+      <a class="button secondary" href="/requests/{{ req.id }}">Cancel</a>
     </div>
   </form>
 </section>

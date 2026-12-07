@@ -44,11 +44,13 @@ def reconcile(host: HostData, summary: HostSummary) -> ValidationResult:
     for g in summary.groups:
         for f in g.findings:
             seen.setdefault(id(f), []).append(g.key)
-    expected = {id(f): g.key for g in group_findings(fs) for f in g.findings}
+    expected: dict[int, str] | None = None
     for f in fs:
         keys = seen.get(id(f), [])
         label = f"plugin {f.plugin_id} {f.port}/{f.protocol}"
         if not keys:
+            if expected is None:
+                expected = {id(x): g.key for g in group_findings(fs) for x in g.findings}
             errors.append(f"finding {label} not in any group (expected group {expected[id(f)]})")
         elif len(keys) > 1:
             errors.append(f"finding {label} appears more than once (groups: {', '.join(keys)})")

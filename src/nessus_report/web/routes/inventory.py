@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import csv
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -9,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from nessus_report.db.models import Client, InventoryEntry, User
 from nessus_report.services.inventory import (
-    export_inventory_csv, import_inventory_csv, parse_bulk_names, set_client_names,
+    InventoryError, export_inventory_csv, import_inventory_csv, parse_bulk_names, set_client_names,
 )
-from nessus_report.web.auth import flash, get_session, require_user
+from nessus_report.web.auth import flash, form_max_fields, get_session, require_operator, require_user
 from nessus_report.web.templating import read_upload, render
 
 router = APIRouter(prefix="/clients/{client_id}/inventory")
@@ -45,22 +46,35 @@ def inventory(request: Request, client_id: int, _: User = Depends(require_user),
 
 
 @router.post("")
-def save_table(request: Request, client_id: int, ip: list[str] = Form([]),
-               server_name: list[str] = Form([]), _: User = Depends(require_user),
-               session: Session = Depends(get_session)):
-    client = _client(session, client_id)
-    if len(ip) != len(server_name):
-        return _page(request, session, client, 400, "The table could not be read. Reload and try again.")
+async def save_table(request: Request, client_id: int, _: User = Depends(require_operator)):
+    form = await request.form(max_fields=form_max_fields(request))
+    ip = form.getlist("ip")
+    server_name = form.getlist("server_name")
+    factory = request.app.state.session_factory
+    if (
+        len(ip) != len(server_name)
+        or not all(isinstance(x, str) for x in [*ip, *server_name])
+    ):
+        with factory() as session:
+            client = _client(session, client_id)
+            return _page(request, session, client, 400, "The table could not be read. Reload and try again.")
     names = {i.strip(): n for i, n in zip(ip, server_name, strict=True) if i.strip()}
-    set_client_names(session, client.id, names)
-    session.commit()
+
+    def _save():
+        with factory() as session:
+            client = _client(session, client_id)
+            set_client_names(session, client.id, names)
+            session.commit()
+            return client.id
+
+    cid = await asyncio.to_thread(_save)
     flash(request, "Inventory saved.")
-    return _back(client.id)
+    return _back(cid)
 
 
 @router.post("/paste")
 def paste(request: Request, client_id: int, bulk: str = Form(""),
-          _: User = Depends(require_user), session: Session = Depends(get_session)):
+          _: User = Depends(require_operator), session: Session = Depends(get_session)):
     client = _client(session, client_id)
     names = parse_bulk_names(bulk)
     set_client_names(session, client.id, names)
@@ -81,7 +95,7 @@ def export(client_id: int, _: User = Depends(require_user),
 
 @router.post("/import")
 async def import_csv(request: Request, client_id: int, file: UploadFile | None = File(None),
-                     _: User = Depends(require_user), session: Session = Depends(get_session)):
+                     _: User = Depends(require_operator), session: Session = Depends(get_session)):
     client = _client(session, client_id)
     data = await read_upload(file, MAX_CSV_BYTES)
     if data is None:
@@ -92,11 +106,20 @@ async def import_csv(request: Request, client_id: int, file: UploadFile | None =
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return _page(request, session, client, 400, "The CSV file must be UTF-8 text.")
+
+    factory = request.app.state.session_factory
+
+    def _run_import() -> int:
+        with factory() as db:
+            n = import_inventory_csv(db, client_id, text)
+            db.commit()
+            return n
+
     try:
-        n = import_inventory_csv(session, client.id, text)
+        n = await asyncio.to_thread(_run_import)
+    except InventoryError as e:
+        return _page(request, session, client, 400, str(e))
     except csv.Error:
-        session.rollback()
         return _page(request, session, client, 400, "The CSV file could not be read.")
-    session.commit()
     flash(request, f"{n} rows imported.")
     return _back(client.id)

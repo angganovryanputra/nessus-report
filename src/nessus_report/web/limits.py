@@ -45,9 +45,15 @@ class BodyLimits:
 
 
 class BodyLimitMiddleware:
-    def __init__(self, app: ASGIApp, limits: BodyLimits) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        limits: BodyLimits,
+        security_headers: dict[str, str] | None = None,
+    ) -> None:
         self.app = app
         self.limits = limits
+        self.security_headers = security_headers or {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["method"] in _SAFE_METHODS:
@@ -62,11 +68,12 @@ class BodyLimitMiddleware:
             except ValueError:
                 too_big = True
             if too_big:
-                await _too_large(scope, receive, send)
+                await _too_large(scope, receive, send, self.security_headers)
                 return
         ctype = headers.get(b"content-type", b"").lower()
         if ctype.startswith(b"multipart/") and "user_id" not in scope.get("session", {}):
-            await PlainTextResponse("Sign in first.", status_code=403)(scope, receive, send)
+            resp = PlainTextResponse("Sign in first.", status_code=403, headers=self.security_headers)
+            await resp(scope, receive, send)
             return
 
         received = 0
@@ -99,8 +106,14 @@ class BodyLimitMiddleware:
             if not exceeded:
                 raise
         if exceeded and not started:
-            await _too_large(scope, receive, send)
+            await _too_large(scope, receive, send, self.security_headers)
 
 
-async def _too_large(scope: Scope, receive: Receive, send: Send) -> None:
-    await PlainTextResponse("The upload is too large.", status_code=413)(scope, receive, send)
+async def _too_large(
+    scope: Scope,
+    receive: Receive,
+    send: Send,
+    security_headers: dict[str, str] | None = None,
+) -> None:
+    resp = PlainTextResponse("The upload is too large.", status_code=413, headers=security_headers or {})
+    await resp(scope, receive, send)

@@ -90,7 +90,7 @@ def _item(rng: random.Random, f: tuple) -> str:
         body["age_of_vuln"] = age  # Nessus's own age bucket, used by the age chart
         body["exploit_available"] = "true" if exploit else "false"
         if exploit:
-            body["exploit_code_maturity"] = rng.choice(["Functional", "High", "Proof of concept"])
+            body["exploit_code_maturity"] = rng.choice(["Functional", "High", "Proof-of-Concept"])
     if cvss is not None:
         body["cvss3_base_score"] = cvss
         body["cvss3_vector"] = "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"

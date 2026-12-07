@@ -1,19 +1,27 @@
-{% from "partials/_macros.html.j2" import logo %}
-{# Cover C — optional client header image; without one, a light brand-tint pattern. #}
+{% from "partials/_macros.html.j2" import logo, sevbar %}
+{# Cover C — Hero header image (or refined geometric brand fallback) + risk snapshot. #}
 <div class="cover cover-c">
   <div class="header">
     {% if v.cover_image %}
     <img class="cover-img" src="{{ v.cover_image }}" alt="">
     {% else %}
-    <div class="cover-c-fallback" style="background-color:{{ v.brand_wash }};background-image:repeating-linear-gradient(135deg, {{ v.brand_tint }} 0 2px, transparent 2px 14px), linear-gradient(180deg, {{ v.brand_wash }}, {{ v.brand_tint }});border-bottom:3px solid {{ v.brand }}"></div>
+    <div class="cover-c-fallback" style="background-color:{{ v.brand_wash }};background-image:repeating-linear-gradient(135deg, {{ v.brand_tint }} 0 2px, transparent 2px 14px), linear-gradient(160deg, {{ v.brand_wash }} 0%, {{ v.brand_tint }} 100%);border-bottom:3px solid {{ v.brand }}"></div>
     {% endif %}
     {{ logo(v.client_logo, ctx.client_name, "client") }}
   </div>
   <div class="text">
+    <div class="cover-badges">
+      <span class="cover-badge">{{ v.assessment_badge }}</span>
+      <span class="risk-pill rk-{{ v.risk_grade | lower }}">{{ v.risk_label }}</span>
+    </div>
     <div class="client-name">{{ ctx.client_name }}</div>
     <div class="title">{{ v.title }}</div>
-    <div class="ids"><span class="server">{{ v.server_name }}</span><span class="cover-ip" style="color:{{ v.brand }}">{{ ctx.host.ip }}</span></div>
+    <div class="ids"><span class="server">{{ v.server_name }}</span><span class="cover-ip {{ v.cover_ip_cls }}" style="color:{{ v.brand_ink }}">{{ ctx.host.ip }}</span></div>
     <div class="fqdn mono">{{ v.fqdn }}</div>
+    <div class="c-risk-strip">
+      {{ sevbar(v) }}
+      <div class="meta">{% for sev, label, n in v.severity_totals %}<b>{{ n | num }}</b> {{ label | lower }}{% if not loop.last %} &nbsp;·&nbsp; {% endif %}{% endfor %}</div>
+    </div>
   </div>
   <div class="doc">
     <div>

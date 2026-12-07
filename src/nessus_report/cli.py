@@ -13,45 +13,69 @@ from .engine.parser import NessusParseError, iter_hosts
 from .engine.remediation import os_family
 from .engine.render.context import (CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext,
                                     build_filename)
-from .engine.render.assets import logo_data_uri as _logo_data_uri
-from .engine.render.html import render_report_html
-from .engine.render.pdf import PdfRenderer
+from .engine.render.assets import default_consultant_logo_uri, logo_data_uri as _logo_data_uri
+from .engine.render.html import render_cover_preview_html, render_report_html
+from .engine.render.i18n import tr
+from .engine.render.pdf import PdfRenderer, host_outlines
 from .engine.validate import reconcile
+from .services.inventory import _norm
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Nessus report generator.")
+
 
 def logo_data_uri(path: Path) -> str:
     try:
         return _logo_data_uri(path)
-    except ValueError as e:
+    except (ValueError, OSError) as e:
         raise typer.BadParameter(str(e)) from e
 
 
 def read_names(path: Path) -> dict[str, str]:
     """CSV with columns ip,name; a header row is optional."""
     names: dict[str, str] = {}
-    with open(path, newline="", encoding="utf-8-sig") as fh:
-        for row in csv.reader(fh):
-            if len(row) < 2 or not row[0].strip():
-                continue
-            ip, name = row[0].strip(), row[1].strip()
-            if ip.lower() == "ip" and name.lower() == "name":
-                continue
-            names[ip] = name
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            for row in csv.reader(fh):
+                if len(row) < 2 or not row[0].strip():
+                    continue
+                ip_raw, name = row[0].strip(), row[1].strip()
+                if ip_raw.lower() == "ip" and name.lower() in ("name", "server_name"):
+                    continue
+                ip = _norm(ip_raw) or ip_raw
+                names[ip] = name
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        raise typer.BadParameter(f"could not read names CSV: {e}") from e
     return names
 
 
 async def _run(hosts, ctx_kw, out_dir: Path, names: dict[str, str], workers: int) -> int:
+    if not hosts:
+        return 0
     failed = 0
+    used_names: set[str] = set()
+    jobs = []
+    for idx, h in enumerate(hosts, 1):
+        norm_ip = _norm(h.ip) or h.ip
+        server = names.get(norm_ip) or names.get(h.ip)
+        fname = build_filename(h.ip, server, False)
+        if fname in used_names:
+            stem = fname[:-4]
+            fname = f"{stem}_{idx}.pdf"
+            while fname in used_names:
+                idx += 1
+                fname = f"{stem}_{idx}.pdf"
+        used_names.add(fname)
+        jobs.append((h, server, out_dir / fname))
+
     queue: asyncio.Queue = asyncio.Queue()
-    for h in hosts:
-        queue.put_nowait(h)
+    for job in jobs:
+        queue.put_nowait(job)
 
     async def worker(r: PdfRenderer) -> None:
         nonlocal failed
         while True:
             try:
-                host = queue.get_nowait()
+                host, server, out = queue.get_nowait()
             except asyncio.QueueEmpty:
                 return
             try:
@@ -61,29 +85,36 @@ async def _run(hosts, ctx_kw, out_dir: Path, names: dict[str, str], workers: int
                     failed += 1
                     typer.echo(f"FAIL {host.ip} " + "; ".join(result.errors))
                     continue
-                server = names.get(host.ip)
                 ctx = ReportContext(
                     **ctx_kw, report_date=date.today(), server_name=server, host=host,
                     summary=summary, os_family=os_family(host.os))
-                out = out_dir / build_filename(host.ip, server, False)
-                await r.render(render_report_html(ctx), out, ctx.classification)
+                default_title = tr(ctx.language, "default_title")
+                title = ctx.report_title or default_title
+                outlines = host_outlines(ctx.language, False)
+                metadata = {
+                    "/Title": f"{title} — {host.ip}",
+                    "/Author": ctx.consultant_name,
+                    "/Subject": f"{ctx.client_name} ({ctx.classification})",
+                }
+                await r.render(
+                    render_report_html(ctx),
+                    out,
+                    ctx.classification,
+                    cover_html=render_cover_preview_html(ctx),
+                    header_left=f"{host.ip} · {server or host.ip}",
+                    header_right=f"{title} · {ctx.classification}",
+                    lang=ctx.language,
+                    outlines=outlines,
+                    metadata=metadata,
+                )
                 typer.echo(f"OK {host.ip} {out.name}")
             except Exception as e:  # one bad host must not stop the batch
                 failed += 1
                 typer.echo(f"FAIL {host.ip} {type(e).__name__}: {e}")
 
-    # `workers` concurrent workers, each owning a single PdfRenderer (browser).
-    n = max(1, min(workers, len(hosts) or 1))
-    renderers = [PdfRenderer() for _ in range(n)]
-    started: list[PdfRenderer] = []
-    try:
-        for r in renderers:
-            await r.__aenter__()
-            started.append(r)
-        await asyncio.gather(*(worker(r) for r in renderers))
-    finally:
-        await asyncio.gather(*(r.__aexit__(None, None, None) for r in started),
-                             return_exceptions=True)
+    n = max(1, min(workers, len(hosts)))
+    async with PdfRenderer(max_concurrent=n, idle_timeout=0, lazy=True) as shared_renderer:
+        await asyncio.gather(*(worker(shared_renderer) for _ in range(n)))
     return failed
 
 
@@ -98,35 +129,49 @@ def generate(
     out: Path = typer.Option(..., "--out", help="Output directory"),
     client_name: str = typer.Option("Client", "--client-name"),
     consultant_name: str = typer.Option(CONSULTANT_DEFAULT, "--consultant-name"),
-    cover: str = typer.Option("A", "--cover", help="Cover style A, B or C"),
-    client_logo: Optional[Path] = typer.Option(None, "--client-logo"),
-    consultant_logo: Optional[Path] = typer.Option(None, "--consultant-logo"),
+    cover: str = typer.Option("A", "--cover", help="Cover style A, B, C or D"),
+    lang: str = typer.Option("en", "--lang", help="Report language: en or id"),
+    client_logo: Optional[Path] = typer.Option(None, "--client-logo", exists=True, dir_okay=False),
+    consultant_logo: Optional[Path] = typer.Option(None, "--consultant-logo", exists=True, dir_okay=False),
     hosts: Optional[str] = typer.Option(None, "--hosts", help="Comma-separated IPs to include"),
-    names: Optional[Path] = typer.Option(None, "--names", help="CSV: ip,name"),
+    names: Optional[Path] = typer.Option(None, "--names", exists=True, dir_okay=False, help="CSV: ip,name"),
     classification: str = typer.Option("Confidential", "--classification"),
     workers: int = typer.Option(4, "--workers", min=1),
 ) -> None:
     """Generate one PDF report per host."""
     cover = cover.upper()
-    if cover not in ("A", "B", "C"):
-        raise typer.BadParameter("must be A, B or C", param_hint="--cover")
-    wanted = {h.strip() for h in hosts.split(",") if h.strip()} if hosts else None
+    if cover not in ("A", "B", "C", "D"):
+        raise typer.BadParameter("must be A, B, C or D", param_hint="--cover")
+    lang_clean = lang.strip().lower()
+    if lang_clean not in ("en", "id"):
+        raise typer.BadParameter("must be en or id", param_hint="--lang")
+    wanted = {_norm(h.strip()) or h.strip() for h in hosts.split(",") if h.strip()} if hosts else None
     name_map = read_names(names) if names else {}
     ctx_kw = dict(
         consultant_name=consultant_name,
-        consultant_logo=logo_data_uri(consultant_logo) if consultant_logo else None,
+        consultant_logo=(
+            logo_data_uri(consultant_logo)
+            if consultant_logo
+            else default_consultant_logo_uri(consultant_name)
+        ),
         client_name=client_name,
         client_logo=logo_data_uri(client_logo) if client_logo else None,
         brand_color=DEFAULT_BRAND, cover_image=None, cover=cover, doc_number=None,
-        assessor=None, classification=classification)
+        assessor=None, classification=classification, language=lang_clean)
     try:
-        selected = [h for h in iter_hosts(file) if wanted is None or h.ip in wanted]
+        selected = [
+            h for h in iter_hosts(file)
+            if wanted is None or h.ip in wanted or (_norm(h.ip) or h.ip) in wanted
+        ]
     except NessusParseError as e:
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(2) from e
     except Exception as e:  # malformed XML etc.
         typer.echo(f"error: cannot read {file.name}: {e}", err=True)
         raise typer.Exit(2) from e
+    if not selected:
+        typer.echo("No matching hosts found.")
+        return
     out.mkdir(parents=True, exist_ok=True)
     failed = asyncio.run(_run(selected, ctx_kw, out, name_map, workers))
     if failed:

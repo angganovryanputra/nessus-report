@@ -10,17 +10,22 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 COPY pyproject.toml README.md ./
+RUN mkdir -p src/nessus_report && touch src/nessus_report/__init__.py \
+    && pip install --no-cache-dir . \
+    && rm -rf src /app/build
+
 COPY src ./src
-RUN pip install . && rm -rf /app/build
+RUN pip install --no-cache-dir --no-deps . && rm -rf /app/build
 
 # /data is the only writable location. The entrypoint starts as root, hands /data to
 # pwuser (uid 1001) when needed, then drops privileges: the app never runs as root.
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN id pwuser && chmod 0755 /usr/local/bin/entrypoint.sh     && mkdir -p /data/tmp && chown -R pwuser:pwuser /data
+RUN id pwuser && chmod 0755 /usr/local/bin/entrypoint.sh \
+    && mkdir -p /data/tmp && chown -R pwuser:pwuser /data
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD python -c "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=4).status==200 else 1)"
+HEALTHCHECK --interval=60s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8080/healthz >/dev/null || exit 1
 
-CMD ["uvicorn", "nessus_report.web.app:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["sh", "-c", "exec uvicorn nessus_report.web.app:app_factory --factory --host 0.0.0.0 --port 8080 --proxy-headers --forwarded-allow-ips=\"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""]

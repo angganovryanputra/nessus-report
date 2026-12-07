@@ -1,13 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Sign in{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}Log in — Nessus Report{% endblock %}
 {% block content %}
-<section class="card narrow">
-  <h1>Sign in</h1>
-  <form method="post" action="/login">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Username <input name="username" value="{{ username }}" autocomplete="username" required autofocus></label>
-    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-    <button type="submit">Sign in</button>
-  </form>
-</section>
+<div class="auth-wrap">
+  <div class="auth-brand">
+    <span class="auth-brand-badge" aria-hidden="true">{{ icon("shield-check") }}</span>
+    <div>
+      <h1 class="small">Nessus Report Portal</h1>
+      <div class="muted small">Internal Security Assessment &amp; Reporting</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Sign in</h2>
+    <form method="post" action="/login" data-loading-text="Signing in...">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" value="{{ username or '' }}" autocomplete="username" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div class="row mt-sm">
+        <button type="submit">Log in</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endblock %}

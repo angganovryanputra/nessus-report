@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import weakref
 from typing import Callable
 
 from sqlalchemy import func, select
@@ -10,9 +11,11 @@ from sqlalchemy.orm import Session
 
 from nessus_report.config import Settings
 from nessus_report.db.models import Host, Report, Request
-from nessus_report.engine.render.html import render_report_html
-from nessus_report.engine.render.pdf import PdfRenderer
+from nessus_report.engine.render.html import render_cover_preview_html, render_report_html
+from nessus_report.engine.render.i18n import tr
+from nessus_report.engine.render.pdf import PdfRenderer, host_outlines
 from nessus_report.services import generate
+from nessus_report.services.storage import invalidate_disk_usage_cache
 from nessus_report.worker import queue
 
 log = logging.getLogger(__name__)
@@ -20,6 +23,13 @@ log = logging.getLogger(__name__)
 # Pauses between the attempts of a result write that hit "database is locked":
 # five attempts over about ten seconds (plus SQLite's own busy timeout per attempt).
 LOCK_RETRY_DELAYS = (0.5, 1.5, 3.0, 5.0)
+_ACTIVE_POOLS: weakref.WeakSet[WorkerPool] = weakref.WeakSet()
+
+
+def notify_pools() -> None:
+    """Wake all active WorkerPools immediately when new jobs are enqueued."""
+    for pool in list(_ACTIVE_POOLS):
+        pool.notify()
 
 
 def _is_locked(exc: BaseException) -> bool:
@@ -34,37 +44,66 @@ def _error_text(exc: BaseException) -> str:
 
 class WorkerPool:
     def __init__(self, settings: Settings, session_factory: Callable[[], Session],
-                 idle_sleep: float = 1.0,
+                 idle_sleep: float = 60.0,
                  lock_retry_delays: tuple[float, ...] = LOCK_RETRY_DELAYS) -> None:
         self.settings = settings
         self.session_factory = session_factory
         self.idle_sleep = idle_sleep
         self.lock_retry_delays = tuple(lock_retry_delays)
         self._tasks: list[asyncio.Task] = []
-        self._renderers: list[PdfRenderer] = []
+        self._renderer: PdfRenderer | None = None
         self._stopping = False
+        self._wake: asyncio.Event | None = None
+        self._loop_ref: asyncio.AbstractEventLoop | None = None
+
+    def _pulse_wake(self) -> None:
+        old = self._wake
+        self._wake = asyncio.Event()
+        if old is not None:
+            old.set()
+
+    def notify(self) -> None:
+        wake, loop = self._wake, self._loop_ref
+        if wake is None or loop is None or loop.is_closed():
+            return
+        try:
+            if asyncio.get_running_loop() is loop:
+                self._pulse_wake()
+                return
+        except RuntimeError:
+            pass
+        try:
+            loop.call_soon_threadsafe(self._pulse_wake)
+        except RuntimeError:
+            pass
 
     async def start(self) -> None:
+        self._stopping = False
+        self._loop_ref = asyncio.get_running_loop()
+        self._wake = asyncio.Event()
         with self.session_factory() as s:
             queue.requeue_stale(s)
+        n = max(1, self.settings.workers)
+        self._renderer = PdfRenderer(max_concurrent=n, idle_timeout=300.0, max_renders=250, lazy=True)
         try:
-            for _ in range(max(1, self.settings.workers)):
-                r = PdfRenderer()
-                await r.__aenter__()
-                self._renderers.append(r)
+            await self._renderer.__aenter__()
         except BaseException:
             await self.stop()
             raise
-        self._tasks = [asyncio.create_task(self._loop(r)) for r in self._renderers]
+        _ACTIVE_POOLS.add(self)
+        self._tasks = [asyncio.create_task(self._loop(self._renderer)) for _ in range(n)]
 
     async def stop(self) -> None:
         self._stopping = True
+        _ACTIVE_POOLS.discard(self)
+        if self._wake is not None:
+            self._wake.set()
         for t in self._tasks:
             t.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
-        await asyncio.gather(*(r.__aexit__(None, None, None) for r in self._renderers),
-                             return_exceptions=True)
-        self._tasks, self._renderers = [], []
+        if self._renderer is not None:
+            await asyncio.gather(self._renderer.__aexit__(None, None, None), return_exceptions=True)
+        self._tasks, self._renderer = [], None
 
     async def wait_idle(self, timeout: float | None = None) -> None:
         """Return once no report is pending or running (mainly for tests)."""
@@ -79,13 +118,23 @@ class WorkerPool:
 
         await asyncio.wait_for(_wait(), timeout)
 
+    async def _sleep_until_wake(self, ev: asyncio.Event | None) -> None:
+        if ev is None:
+            await asyncio.sleep(self.idle_sleep)
+            return
+        try:
+            await asyncio.wait_for(ev.wait(), timeout=self.idle_sleep)
+        except asyncio.TimeoutError:
+            pass
+
     async def _loop(self, renderer: PdfRenderer) -> None:
         with self.session_factory() as session:  # each worker owns its session
             while not self._stopping:
                 try:
+                    ev = self._wake
                     report = await asyncio.to_thread(queue.claim_next, session)
                     if report is None:
-                        await asyncio.sleep(self.idle_sleep)
+                        await self._sleep_until_wake(ev)
                         continue
                     await self._process(session, renderer, report.id, report.host_id)
                 except asyncio.CancelledError:
@@ -93,7 +142,7 @@ class WorkerPool:
                 except Exception:  # noqa: BLE001 - keep the worker alive
                     log.exception("worker loop error")
                     session.rollback()
-                    await asyncio.sleep(self.idle_sleep)
+                    await asyncio.sleep(min(1.0, self.idle_sleep))
 
     async def _write(self, session: Session, fn: Callable[[], object], what: str) -> bool:
         """Run the committing write ``fn`` in a thread, retrying while SQLite is locked.
@@ -130,7 +179,29 @@ class WorkerPool:
 
             request_id, ctx, out = await asyncio.to_thread(prepare)
             html = await asyncio.to_thread(render_report_html, ctx)
-            size = await renderer.render(html, out, ctx.classification, ctx.footer_text)
+            cover_html = await asyncio.to_thread(render_cover_preview_html, ctx)
+            header_left = f"{ctx.host.ip} · {ctx.server_name or ctx.host.ip}"
+            default_title = tr(ctx.language, "default_title")
+            report_title = ctx.report_title or default_title
+            header_right = f"{report_title} · {ctx.classification}"
+            outlines = host_outlines(ctx.language, ctx.retest is not None)
+            metadata = {
+                "/Title": f"{report_title} — {ctx.host.ip}",
+                "/Author": ctx.assessor or ctx.consultant_name,
+                "/Subject": f"{ctx.client_name} ({ctx.classification})",
+            }
+            size = await renderer.render(
+                html,
+                out,
+                ctx.classification,
+                ctx.footer_text,
+                cover_html=cover_html,
+                header_left=header_left,
+                header_right=header_right,
+                lang=ctx.language,
+                outlines=outlines,
+                metadata=metadata,
+            )
 
             def finish() -> None:
                 # Report status and request finalisation share one write transaction, so
@@ -140,9 +211,17 @@ class WorkerPool:
                 session.commit()
 
             if await self._write(session, finish, f"completing report {report_id}"):
+                invalidate_disk_usage_cache(self.settings.data_dir)
                 return
             error = "Could not save the finished report: database is locked."
         except asyncio.CancelledError:
+            if self._stopping:
+                try:
+                    await asyncio.shield(
+                        asyncio.to_thread(queue.revert_cancelled, session, report_id)
+                    )
+                except Exception:  # noqa: BLE001 - best effort on shutdown
+                    pass
             raise
         except Exception as e:  # noqa: BLE001 - one bad host must not stop the pool
             await asyncio.to_thread(session.rollback)
@@ -167,6 +246,13 @@ class WorkerPool:
             if await self._write(session, fail, f"failing report {report_id}"):
                 return
         except asyncio.CancelledError:
+            if self._stopping:
+                try:
+                    await asyncio.shield(
+                        asyncio.to_thread(queue.revert_cancelled, session, report_id)
+                    )
+                except Exception:  # noqa: BLE001 - best effort on shutdown
+                    pass
             raise
         except Exception:  # noqa: BLE001 - fall through to the best-effort reset
             await asyncio.to_thread(session.rollback)
@@ -178,6 +264,13 @@ class WorkerPool:
                           report_id)
                 return
         except asyncio.CancelledError:
+            if self._stopping:
+                try:
+                    await asyncio.shield(
+                        asyncio.to_thread(queue.revert_cancelled, session, report_id)
+                    )
+                except Exception:  # noqa: BLE001 - best effort on shutdown
+                    pass
             raise
         except Exception:  # noqa: BLE001
             await asyncio.to_thread(session.rollback)

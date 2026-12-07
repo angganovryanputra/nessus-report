@@ -1,0 +1,59 @@
+{% from "partials/_macros.html.j2" import run %}
+<section class="major" id="toc">
+  {{ run(ctx, v, tr(v.lang, "toc_title")) }}
+  <h3>{{ tr(v.lang, "toc_title") }}</h3>
+  <p class="cap">{{ tr(v.lang, "toc_subtitle") }}</p>
+
+  <table class="t doc-control">
+    <tbody>
+      <tr><th>{{ tr(v.lang, "doc_scope") }}</th><td class="mono"><b>{{ ctx.host.ip }}</b> · {{ v.server_name }}{% if v.fqdn != "—" %} ({{ v.fqdn }}){% endif %}</td><th>{{ tr(v.lang, "doc_no") }}</th><td>{{ ctx.doc_number or "—" }}</td></tr>
+      <tr><th>{{ tr(v.lang, "doc_type") }}</th><td>{{ v.assessment_type_label }}</td><th>{{ tr(v.lang, "doc_date") }}</th><td>{{ v.report_date }}</td></tr>
+      <tr><th>{{ tr(v.lang, "doc_window") }}</th><td>{{ v.scan_text }}{% if v.scan_duration != "—" %} ({{ v.scan_duration }}){% endif %}</td><th>{{ tr(v.lang, "doc_assessor") }}</th><td>{{ ctx.assessor or "—" }}</td></tr>
+      <tr><th>{{ tr(v.lang, "doc_requester") }}</th><td>{{ ctx.requester or "—" }}</td><th>{{ tr(v.lang, "doc_source_scan") }}</th><td>{{ ctx.report_name or "—" }}</td></tr>
+      <tr><th>{{ tr(v.lang, "doc_auth") }}</th><td>{{ v.credentialed }}</td><th>{{ tr(v.lang, "doc_class") }}</th><td>{{ ctx.classification }}</td></tr>
+    </tbody>
+  </table>
+
+  <section class="sub">
+    <h3>{{ tr(v.lang, "doc_signoff") }}</h3>
+    <div class="signoff-grid">
+      <div class="signoff-box">
+        <div class="signoff-role">{{ tr(v.lang, "signoff_prepared") }}</div>
+        <div class="signoff-name">{{ ctx.assessor or ctx.consultant_name }}</div>
+        <div class="signoff-line">{{ v.report_date }}</div>
+      </div>
+      <div class="signoff-box">
+        <div class="signoff-role">{{ tr(v.lang, "signoff_reviewed") }}</div>
+        <div class="signoff-name">{{ ctx.requester or ctx.client_name }}</div>
+        <div class="signoff-line">{{ tr(v.lang, "signoff_pending") }}</div>
+      </div>
+      <div class="signoff-box">
+        <div class="signoff-role">{{ tr(v.lang, "signoff_approved") }}</div>
+        <div class="signoff-name">{{ ctx.client_name }}</div>
+        <div class="signoff-line">{{ tr(v.lang, "signoff_pending") }}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sub">
+    <h3>{{ tr(v.lang, "toc_contents") }}</h3>
+    <ol class="toc-list">
+      {% if ctx.retest is not none %}
+      <li><a href="#retest-comparison">{{ tr(v.lang, "toc_retest_cmp") }}</a></li>
+      <li><a href="#retest-status">{{ tr(v.lang, "toc_retest_st") }}</a></li>
+      {% endif %}
+      <li><a href="#summary">{{ tr(v.lang, "toc_summary") }}</a></li>
+      <li><a href="#priorities">{{ tr(v.lang, "toc_priorities") }}</a></li>
+      <li><a href="#findings-overview">{{ tr(v.lang, "toc_overview") }}</a></li>
+      <li><a href="#finding-details">{{ tr(v.lang, "toc_details") }}</a></li>
+      <li><a href="#appendix-a">{{ tr(v.lang, "toc_apx_a") }}</a></li>
+      <li><a href="#appendix-b">{{ tr(v.lang, "toc_apx_b") }}</a></li>
+      <li><a href="#appendix-c">{{ tr(v.lang, "toc_apx_c") }}</a></li>
+      <li><a href="#appendix-d">{{ tr(v.lang, "toc_apx_d") }}</a></li>
+    </ol>
+  </section>
+
+  {% if not v.credentialed_bool %}
+  <div class="warn-banner">{{ tr(v.lang, "uncredentialed_warn") }}</div>
+  {% endif %}
+</section>

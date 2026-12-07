@@ -50,6 +50,8 @@ class RetestResult:
     # there is nothing to compare.
     remediated_pct: float
     initial_scan_date: date | None = None
+    initial_credentialed: bool | None = None
+    retest_credentialed: bool | None = None
 
     @property
     def initial_total(self) -> int:
@@ -64,13 +66,15 @@ def _counts(findings: list[Finding]) -> dict[int, int]:
     return out
 
 
-def _reason(f: Finding, initial_scan_date: date) -> Reason:
+def _reason(f: Finding, initial_scan_date: date | None) -> Reason:
+    if initial_scan_date is None:
+        return "not_detected"
     published = f.vuln_pub_date or f.plugin_pub_date
     return "published_after" if published is not None and published > initial_scan_date \
         else "not_detected"
 
 
-def compare(initial: HostData, retest: HostData, initial_scan_date: date) -> RetestResult:
+def compare(initial: HostData, retest: HostData, initial_scan_date: date | None) -> RetestResult:
     if isinstance(initial_scan_date, datetime):  # datetime is a date subclass; compare days
         initial_scan_date = initial_scan_date.date()
     # Multiset matching: each retest finding answers for at most one initial finding with
@@ -108,4 +112,6 @@ def compare(initial: HostData, retest: HostData, initial_scan_date: date) -> Ret
         retest_kev=sum(1 for f in retest.findings if f.kev_date is not None),
         remediated_pct=n_fixed * 100 / n_initial if n_initial else 100.0,
         initial_scan_date=initial_scan_date,
+        initial_credentialed=initial.credentialed,
+        retest_credentialed=retest.credentialed,
     )

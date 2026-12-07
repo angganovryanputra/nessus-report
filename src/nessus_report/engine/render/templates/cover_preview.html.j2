@@ -1,11 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ v.lang }}">
 <head>
 <meta charset="utf-8">
 <title>{{ v.title }} — {{ ctx.host.ip }}</title>
 <style>
 {{ css }}
+:root { --accent: {{ v.brand }}; --accentInk: {{ v.brand_ink }}; --accentT: {{ v.brand_tint }}; --accentW: {{ v.brand_wash }}; }
 html, body { margin: 0; padding: 0; background: #fff; }
+@media screen and (max-width: 780px) {
+  body { zoom: 0.53; }
+}
 </style>
 </head>
 <body>

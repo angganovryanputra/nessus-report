@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,8 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="", extra="ignore")
 
     data_dir: Path = Path("/data")
-    workers: int = 4
-    max_upload_mb: int = 2048
+    workers: int = Field(default=4, ge=1, le=16)
+    max_upload_mb: int = Field(default=2048, ge=1, le=2048)
     # Required; empty here so create_app() can explain what is missing instead of a
     # pydantic "Field required" traceback.
     secret_key: str = ""
@@ -20,10 +21,21 @@ class Settings(BaseSettings):
     nessus_secret_key: str | None = None
     nessus_verify_tls: bool = False
     auto_delete_nessus: bool = True
-    retention_days: int = 0
-    tmp_ttl_days: int = 7
+    retention_days: int = Field(default=0, ge=0)
+    tmp_ttl_days: int = Field(default=7, ge=1)
     # IANA time zone for timestamps shown in the web UI (stored values stay UTC).
     display_tz: str = "Asia/Jakarta"
+    # Logging & reverse proxy headers.
+    log_level: str = "INFO"
+    log_format: str = "text"
+    forwarded_allow_ips: str = "127.0.0.1"
+    # Optional static seed accounts (created idempotently on initial boot when empty).
+    default_admin_user: str = ""
+    default_admin_password: str = ""
+    default_operator_user: str = ""
+    default_operator_password: str = ""
+    default_viewer_user: str = ""
+    default_viewer_password: str = ""
 
 
 @lru_cache

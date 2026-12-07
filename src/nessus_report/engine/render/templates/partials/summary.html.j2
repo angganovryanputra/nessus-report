@@ -1,33 +1,47 @@
 {% from "partials/_macros.html.j2" import run %}
-{# ===== Summary page 1: host card, totals, indicators, age, CVSS ===== #}
+{# ===== Summary page 1: host card, risk posture, totals, indicators, age, CVSS ===== #}
 <section class="major" id="summary">
   <div class="run"><span>{{ ctx.consultant_name }} — {{ v.title }}</span><span>{{ ctx.client_name }}</span></div>
 
   <div class="host">
-    <div class="ip mono">{{ ctx.host.ip }}</div>
+    <div class="ip mono {{ v.cover_ip_cls }}">{{ ctx.host.ip }}</div>
     <div>
       <div class="nm">{{ v.server_name }}</div>
       <div class="fq mono">{{ v.fqdn }}</div>
     </div>
     <div class="facts">
       <b>{{ v.os }}</b><br>
-      Scanned {{ v.scan_text }}<br>
-      {{ v.credentialed }}
+      {{ tr(v.lang, "scanned") }} {{ v.scan_text }}<br>
+      {{ v.credentialed }} · {{ v.info_count | num }} {{ tr(v.lang, "info_plugins") | lower }}
     </div>
   </div>
   {% if ctx.out_of_initial_scope %}
-  <div class="note">This host was not part of the initial assessment scope.</div>
+  <div class="note">{{ tr(v.lang, "out_of_scope_note") }}</div>
   {% endif %}
+  {% if not v.credentialed_bool %}
+  <div class="warn-banner">{{ tr(v.lang, "uncredentialed_warn") }}</div>
+  {% endif %}
+
+  <div class="risk-card rk-border-{{ v.risk_grade | lower }}">
+    <div class="rk-head">
+      <div>
+        <span class="rk-kicker">{{ tr(v.lang, "risk_posture") }}</span>
+        <span class="risk-pill rk-{{ v.risk_grade | lower }}">{{ v.risk_label }}</span>
+      </div>
+      <div class="rk-score mono">{{ tr(v.lang, "risk_index") }}: <b>{{ v.risk_score }}/100</b></div>
+    </div>
+    <p class="rk-prose">{{ v.executive_narrative }}</p>
+  </div>
 
   <div class="tot">
     {% for sev, label, n in v.severity_totals %}
     <div><div class="n c{{ sev }}">{{ n | num }}</div><div class="l"><span class="sw bg{{ sev }}"></span>{{ label }}</div></div>
     {% endfor %}
-    <div><div class="n" style="color:var(--mute)">{{ ctx.summary.unique_cves | num }}</div><div class="l">Unique CVEs</div></div>
+    <div><div class="n" style="color:var(--mute)">{{ ctx.summary.unique_cves | num }}</div><div class="l">{{ tr(v.lang, "unique_cves") }}</div></div>
   </div>
 
   <section class="sub">
-    <h3>Exploitability Indicators</h3>
+    <h3>{{ tr(v.lang, "ind_title") }}</h3>
     <p class="cap">{{ v.captions.indicators }}</p>
     <div class="ladder">
       {% for r in v.ladder %}
@@ -40,53 +54,77 @@
 
   <section class="sub two">
     <div>
-      <h3>Vulnerability Age</h3>
+      <h3>{{ tr(v.lang, "age_title") }}</h3>
       <p class="cap">{{ v.captions.age }}</p>
-      <svg class="chart" viewBox="0 0 320 150" role="img" aria-label="Vulnerability age distribution">
+      <svg class="chart" viewBox="0 0 320 150" role="img" aria-label="{{ tr(v.lang, 'age_title') }}">
         <g font-size="9.5" fill="#5E6970">
+          <line x1="0" y1="38" x2="320" y2="38" stroke="#EEF1F0" stroke-dasharray="2,3"/>
+          <line x1="0" y1="78" x2="320" y2="78" stroke="#EEF1F0" stroke-dasharray="2,3"/>
           <line x1="0" y1="118" x2="320" y2="118" stroke="#E2E7E6"/>
           {% for b in v.age_bars %}
-          {% if b.h %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" fill="{{ b.color }}"/>
+          {% if b.h %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" fill="{{ b.color }}" rx="1.5"/>
           <text x="{{ b.cx }}" y="{{ b.y - 5 }}" text-anchor="middle" fill="#1E2328"{% if b.emphasis %} font-weight="700"{% endif %}>{{ b.value | num }}</text>{% endif %}
           <text x="{{ b.cx }}" y="132" text-anchor="middle">{{ b.label }}</text>
           {% endfor %}
-          <text x="0" y="147" font-size="9">Based on vulnerability publication date</text>
+          <text x="0" y="147" font-size="8.5">{{ tr(v.lang, "age_foot", scored=v.scored.age_scored, total=ctx.summary.total) }}</text>
         </g>
       </svg>
     </div>
     <div>
-      <h3>CVSS v3 Score Distribution</h3>
+      <h3>{{ tr(v.lang, "cvss_title") }}</h3>
       <p class="cap">{{ v.captions.cvss }}</p>
       {% if v.cvss_bars %}
-      <svg class="chart" viewBox="0 0 320 150" role="img" aria-label="CVSS v3 score histogram">
+      <svg class="chart" viewBox="0 0 320 150" role="img" aria-label="{{ tr(v.lang, 'cvss_title') }}">
         <g font-size="9.5" fill="#5E6970">
+          <line x1="0" y1="38" x2="320" y2="38" stroke="#EEF1F0" stroke-dasharray="2,3"/>
+          <line x1="0" y1="78" x2="320" y2="78" stroke="#EEF1F0" stroke-dasharray="2,3"/>
           <line x1="0" y1="118" x2="320" y2="118" stroke="#E2E7E6"/>
           {% for b in v.cvss_bars %}
-          {% if b.h %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" fill="{{ b.color }}"/>
+          {% if b.h %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" fill="{{ b.color }}" rx="1.5"/>
           <text x="{{ b.cx }}" y="{{ b.y - 5 }}" text-anchor="middle" fill="#1E2328"{% if b.emphasis %} font-weight="700"{% endif %}>{{ b.value | num }}</text>{% endif %}
           <text x="{{ b.cx }}" y="132" text-anchor="middle">{{ b.label }}</text>
           {% endfor %}
-          <text x="0" y="147" font-size="9">CVSS v3 base score per finding</text>
+          <text x="0" y="147" font-size="8.5">{{ tr(v.lang, "cvss_foot", scored=v.scored.cvss_scored, total=ctx.summary.total) }}</text>
         </g>
       </svg>
+      {% else %}
+      <div class="chart-empty">{{ tr(v.lang, "cvss_empty") }}</div>
       {% endif %}
     </div>
   </section>
 </section>
 
-{# ===== Summary page 2: priorities, packages, services, maturity ===== #}
+{# ===== Summary page 2: SLA matrix, priorities, packages, services, maturity ===== #}
 <section class="major" id="priorities">
-  {{ run(ctx, v, "Remediation Priorities") }}
+  {{ run(ctx, v, tr(v.lang, "run_priorities")) }}
 
   <section class="sub" style="margin-top:0">
-    <h3>Top Remediation Priorities</h3>
+    <h3>{{ tr(v.lang, "sla_heading") }}</h3>
+    <table class="t sla-table">
+      <thead><tr><th>{{ tr(v.lang, "sla_tier") }}</th><th>{{ tr(v.lang, "sla_criteria") }}</th><th class="num">{{ tr(v.lang, "sla_window") }}</th><th class="num">{{ tr(v.lang, "sla_findings") }}</th><th class="num">{{ tr(v.lang, "sla_groups") }}</th></tr></thead>
+      <tbody>
+        {% for t in v.sla_tiers %}
+        <tr>
+          <td><b>{{ tr(v.lang, "sla_" ~ ("immediate" if t.key == "Immediate" else "critical" if t.key == "Critical" else "high_tier" if t.key == "High" else "short" if t.key == "Short" else "medium" if t.key == "Med" else "routine")) }}</b></td>
+          <td>{{ tr(v.lang, "sla_crit_" ~ t.key) }}</td>
+          <td class="num">{% if t.hours %}{{ tr(v.lang, "sla_hours", h=t.hours) }}{% else %}{{ tr(v.lang, "sla_crit", d=t.days) }}{% endif %}</td>
+          <td class="num"><b>{{ t.findings | num }}</b></td>
+          <td class="num">{{ t.groups | num }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="sub">
+    <h3>{{ tr(v.lang, "top_prio_title") }}</h3>
     <p class="cap">{{ v.captions.priorities }}</p>
     {% if v.priorities %}
     <table class="t">
-      <thead><tr><th style="width:52%">Finding</th><th class="num">VPR</th><th class="num">EPSS</th><th class="num">CVSS</th><th>Status</th></tr></thead>
+      <thead><tr><th style="width:46%">{{ tr(v.lang, "col_finding") }}</th><th>{{ tr(v.lang, "col_sev") }}</th><th class="num">VPR</th><th class="num">EPSS</th><th class="num">CVSS</th><th>{{ tr(v.lang, "col_status") }}</th></tr></thead>
       <tbody>
       {% for p in v.priorities %}
-      <tr><td>{{ p.name }}</td><td class="num"><b>{{ p.vpr }}</b></td><td class="num">{{ p.epss }}</td><td class="num">{{ p.cvss }}</td><td>{% if p.kev %}<span class="pill kev">CISA KEV</span>{% endif %}</td></tr>
+      <tr><td>{{ p.name }}</td><td><span class="sev s{{ p.sev }}">{{ p.sev_label }}</span></td><td class="num"><b>{{ p.vpr }}</b></td><td class="num">{{ p.epss }}</td><td class="num">{{ p.cvss }}</td><td>{% if p.kev %}<span class="pill kev">CISA KEV</span>{% endif %}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -94,11 +132,17 @@
   </section>
 
   <section class="sub">
-    <h3>Remediation by Package</h3>
+    <h3>{{ tr(v.lang, "pkg_title") }}</h3>
     <p class="cap">{{ v.captions.packages }}</p>
+    {% if v.quick_win %}
+    <div class="quick-win">
+      <b>{{ tr(v.lang, "quick_win_title") }}:</b> {{ tr(v.lang, "quick_win_text", n=v.quick_win.n, resolved=v.quick_win.resolved, total=v.quick_win.total, pct=v.quick_win.pct) }}
+      {% if v.quick_win_cmd %}<br><code>{{ v.quick_win_cmd }}</code>{% endif %}
+    </div>
+    {% endif %}
     {% if v.packages %}
     <table class="t">
-      <thead><tr><th style="width:32%">Package</th><th>Findings</th><th class="num">CVEs</th></tr></thead>
+      <thead><tr><th style="width:32%">{{ tr(v.lang, "col_package") }}</th><th>{{ tr(v.lang, "col_findings") }}</th><th class="num">{{ tr(v.lang, "col_cves") }}</th></tr></thead>
       <tbody>
       {% for p in v.packages %}
       <tr><td>{{ p.title }}</td><td><span class="ibw"><span class="ib" style="width:{{ p.pct }}%"></span></span> <b>{{ p.findings | num }}</b></td><td class="num">{{ p.cves | num }}</td></tr>
@@ -110,21 +154,22 @@
 
   <section class="sub two">
     <div>
-      <h3>Detected Services</h3>
+      <h3>{{ tr(v.lang, "svc_title") }}</h3>
       <p class="cap">{{ v.captions.services }}</p>
       <div class="ports">
         {% for port, proto, svc in v.services %}<span><b>{{ port }}{% if proto != "tcp" %}/{{ proto }}{% endif %}</b>{{ svc }}</span>{% endfor %}
-        {% if v.services_more %}<span>+{{ v.services_more | num }} more</span>{% endif %}
+        {% if v.services_more %}<span>{{ tr(v.lang, "svc_more", n=v.services_more) }}</span>{% endif %}
       </div>
     </div>
     <div>
-      <h3>Exploit Code Maturity</h3>
+      <h3>{{ tr(v.lang, "mat_title") }}</h3>
       <p class="cap">{{ v.captions.maturity }}</p>
       <div class="matbar">
         {% for label, n, color in v.maturity if n %}<div style="flex:{{ n }};background:{{ color }}"></div>{% endfor %}
       </div>
       <div class="matlegend">
         {% for label, n, color in v.maturity %}<span><i style="background:{{ color }}"></i>{{ label }} {{ n | num }}</span>{% endfor %}
+        {% if v.maturity_unspec %}<span><i style="background:#EDF0F2"></i>{{ tr(v.lang, "mat_unspec", n=v.maturity_unspec) }}</span>{% endif %}
       </div>
     </div>
   </section>

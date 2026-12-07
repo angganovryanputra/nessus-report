@@ -1,0 +1,127 @@
+(function () {
+  "use strict";
+
+  // 1. Declarative confirmation dialogs (CSP-safe: replaces inline onsubmit).
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (!form || !form.dataset) return;
+    var msg = form.dataset.confirm;
+    if (msg && !window.confirm(msg)) {
+      e.preventDefault();
+      return;
+    }
+    var btn = e.submitter || form.querySelector("button[data-loading-text]");
+    var loadingText = (btn && btn.dataset && btn.dataset.loadingText) || form.dataset.loadingText;
+    if (loadingText && btn) {
+      window.setTimeout(function () {
+        btn.disabled = true;
+        btn.textContent = loadingText;
+      }, 0);
+    }
+  });
+
+  // 2. Declarative search + status chip table filtering.
+  function applyTableFilter(tableId) {
+    var table = document.getElementById(tableId);
+    if (!table) return;
+    var input = document.querySelector('[data-filter-input="' + tableId + '"]');
+    var q = input ? input.value.trim().toLowerCase() : "";
+    var activeChip = document.querySelector('[data-filter-target="' + tableId + '"][aria-pressed="true"]');
+    var statusFilter = activeChip ? (activeChip.dataset.filterStatus || "") : "";
+    var shown = 0;
+    table.querySelectorAll("tbody tr[data-search]").forEach(function (tr) {
+      var hay = (tr.dataset.search || "").toLowerCase();
+      var rowStatus = tr.dataset.status || "";
+      var matchQ = !q || hay.indexOf(q) !== -1;
+      var matchS = !statusFilter || rowStatus === statusFilter;
+      var visible = matchQ && matchS;
+      tr.hidden = !visible;
+      if (visible) shown += 1;
+    });
+    var counter = document.querySelector('[data-filter-count="' + tableId + '"]');
+    if (counter) counter.textContent = String(shown);
+  }
+
+  document.querySelectorAll("[data-filter-input]").forEach(function (inp) {
+    inp.addEventListener("input", function () {
+      applyTableFilter(inp.dataset.filterInput);
+    });
+  });
+
+  document.querySelectorAll("[data-filter-status]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var target = btn.dataset.filterTarget;
+      document.querySelectorAll('[data-filter-target="' + target + '"]').forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      applyTableFilter(target);
+    });
+  });
+
+  // 3. Dropzone filename readout & drag-highlight.
+  document.querySelectorAll("[data-file-drop]").forEach(function (zone) {
+    var input = zone.querySelector('input[type="file"]');
+    var readout = zone.querySelector(".dropzone-name");
+    if (!input || !readout) return;
+    function updateName() {
+      var files = input.files;
+      if (!files || !files.length) {
+        readout.textContent = readout.dataset.empty || "No file chosen.";
+      } else if (files.length === 1) {
+        var kb = (files[0].size / 1024).toFixed(1);
+        readout.textContent = files[0].name + " (" + kb + " KB)";
+      } else {
+        readout.textContent = files.length + " files selected";
+      }
+    }
+    input.addEventListener("change", updateName);
+    zone.addEventListener("dragover", function (e) {
+      e.preventDefault();
+      zone.classList.add("drag-over");
+    });
+    zone.addEventListener("dragleave", function () {
+      zone.classList.remove("drag-over");
+    });
+    zone.addEventListener("drop", function (e) {
+      e.preventDefault();
+      zone.classList.remove("drag-over");
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        input.files = e.dataTransfer.files;
+        updateName();
+      }
+    });
+  });
+
+  // 4. Client-side sortable tables.
+  document.querySelectorAll("table[data-sortable]").forEach(function (table) {
+    var tbody = table.querySelector("tbody");
+    if (!tbody) return;
+    table.querySelectorAll("button.sort-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var th = btn.closest("th");
+        var ths = Array.prototype.slice.call(th.parentNode.children);
+        var col = ths.indexOf(th);
+        var numeric = btn.dataset.sortType === "num";
+        var dir = th.getAttribute("aria-sort") === "ascending" ? -1 : 1;
+        ths.forEach(function (h) { h.removeAttribute("aria-sort"); });
+        th.setAttribute("aria-sort", dir === 1 ? "ascending" : "descending");
+        var rows = Array.prototype.slice.call(tbody.querySelectorAll("tr"));
+        rows.sort(function (a, b) {
+          var ca = a.children[col];
+          var cb = b.children[col];
+          var va = (ca && (ca.dataset.sortVal || ca.textContent) || "").trim();
+          var vb = (cb && (cb.dataset.sortVal || cb.textContent) || "").trim();
+          if (numeric) {
+            var na = parseFloat(va);
+            var nb = parseFloat(vb);
+            if (isNaN(na)) na = -1;
+            if (isNaN(nb)) nb = -1;
+            return (na - nb) * dir;
+          }
+          return va.localeCompare(vb) * dir;
+        });
+        rows.forEach(function (r) { tbody.appendChild(r); });
+      });
+    });
+  });
+})();

@@ -9,8 +9,10 @@ from markupsafe import Markup
 
 from ..narratives import fmt_int
 from .context import ReportContext
+from .i18n import tr
 from .views import build_view, date_long, date_short, fmt_epss, fmt_score
 from .views_retest import build_retest_view
+from .views_rollup import RollupContext, build_rollup_view
 
 _PKG = "nessus_report.engine.render"
 
@@ -47,12 +49,20 @@ def _env() -> Environment:
                       trim_blocks=True, lstrip_blocks=True)
     env.filters.update(num=fmt_int, score=fmt_score, epss=fmt_epss, dlong=date_long,
                        dshort=date_short)
+    env.globals["tr"] = tr
     return env
 
 
 def render_report_html(ctx: ReportContext) -> str:
     view = build_view(ctx)
     retest = build_retest_view(ctx) if ctx.retest is not None else None
+    if retest is not None:
+        ref_map = {b.group_key: (b.finding_ref, b.anchor) for b in retest.details if b.group_key}
+        for row in view.overview:
+            if row.group_key in ref_map:
+                row.finding_ref, row.anchor = ref_map[row.group_key]
+            else:
+                row.anchor = ""
     css = Markup(font_css() + "\n" + report_css())  # trusted, bundled with the package
     return _env().get_template("report.html.j2").render(ctx=ctx, v=view, r=retest, css=css)
 
@@ -62,3 +72,13 @@ def render_cover_preview_html(ctx: ReportContext) -> str:
     view = build_view(ctx)
     css = Markup(font_css() + "\n" + report_css())  # trusted, bundled with the package
     return _env().get_template("cover_preview.html.j2").render(ctx=ctx, v=view, css=css)
+
+
+def render_rollup_html(rctx: RollupContext) -> tuple[str, str]:
+    """Return (cover_html, body_html) for a Consolidated Multi-Host Executive Roll-Up PDF."""
+    cover_ctx, view = build_rollup_view(rctx)
+    css = Markup(font_css() + "\n" + report_css())  # trusted, bundled with the package
+    tmpl = _env().get_template("rollup.html.j2")
+    cover_html = tmpl.render(ctx=cover_ctx, v=view, css=css, cover_only=True, body_only=False)
+    body_html = tmpl.render(ctx=cover_ctx, v=view, css=css, cover_only=False, body_only=True)
+    return cover_html, body_html

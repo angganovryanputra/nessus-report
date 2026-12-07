@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -8,6 +9,9 @@ from pathlib import Path
 import httpx
 
 CHUNK = 1024 * 1024
+_RETRYABLE_STATUSES = frozenset({429, 502, 503, 504})
+_MAX_RETRIES = 3
+_RETRY_BACKOFF = 0.05
 
 
 class NessusError(Exception):
@@ -48,18 +52,45 @@ class ScanInfo:
     last_modified: datetime
 
 
-def _request_json(client: httpx.Client, method: str, path: str, **kw) -> dict:
-    try:
-        resp = client.request(method, path, **kw)
-        resp.raise_for_status()
-        data = resp.json()
-    except httpx.HTTPStatusError as e:
-        raise NessusError(
-            f"Nessus {method} {path} returned HTTP {e.response.status_code}",
-            status_code=e.response.status_code,
-        ) from None
-    except (httpx.HTTPError, ValueError) as e:
-        raise NessusError(f"Nessus {method} {path} failed: {type(e).__name__}") from None
+def _request_json(
+    client: httpx.Client,
+    method: str,
+    path: str,
+    stop_event: threading.Event | None = None,
+    **kw,
+) -> dict:
+    last_exc: Exception | None = None
+    for attempt in range(_MAX_RETRIES):
+        if stop_event is not None and stop_event.is_set():
+            raise NessusError(f"Nessus {method} {path} cancelled")
+        try:
+            resp = client.request(method, path, **kw)
+            resp.raise_for_status()
+            data = resp.json()
+            last_exc = None
+            break
+        except httpx.HTTPStatusError as e:
+            last_exc = NessusError(
+                f"Nessus {method} {path} returned HTTP {e.response.status_code}",
+                status_code=e.response.status_code,
+            )
+            if e.response.status_code not in _RETRYABLE_STATUSES or attempt == _MAX_RETRIES - 1:
+                raise last_exc from None
+        except httpx.TransportError as e:
+            last_exc = NessusError(f"Nessus {method} {path} failed: {type(e).__name__}")
+            if attempt == _MAX_RETRIES - 1:
+                raise last_exc from None
+        except (httpx.HTTPError, ValueError) as e:
+            raise NessusError(f"Nessus {method} {path} failed: {type(e).__name__}") from None
+        if attempt < _MAX_RETRIES - 1:
+            delay = _RETRY_BACKOFF * (attempt + 1)
+            if stop_event is not None:
+                if stop_event.wait(delay):
+                    raise NessusError(f"Nessus {method} {path} cancelled")
+            else:
+                time.sleep(delay)
+    if last_exc is not None:
+        raise last_exc
     if not isinstance(data, dict):
         raise NessusError(f"Nessus {method} {path} returned unexpected data")
     return data
@@ -73,7 +104,11 @@ class NessusClient:
         secret_key: str,
         verify: bool = False,
         transport: httpx.BaseTransport | None = None,
+        max_bytes: int | None = None,
+        stop_event: threading.Event | None = None,
     ) -> None:
+        self._max_bytes = max_bytes
+        self._stop_event = stop_event
         try:
             self._client = httpx.Client(
                 base_url=base_url.rstrip("/"),
@@ -95,7 +130,7 @@ class NessusClient:
         self.close()
 
     def _json(self, method: str, path: str, **kw) -> dict:
-        return _request_json(self._client, method, path, **kw)
+        return _request_json(self._client, method, path, stop_event=self._stop_event, **kw)
 
     def list_scans(self) -> list[ScanInfo]:
         data = self._json("GET", "/scans")
@@ -176,13 +211,25 @@ class NessusClient:
                 raise NessusExportError(f"Nessus export of scan {scan_id} failed")
             if time.monotonic() >= deadline:
                 raise NessusExportError(f"Nessus export of scan {scan_id} timed out")
-            time.sleep(poll)
+            if self._stop_event is not None:
+                if self._stop_event.wait(poll):
+                    raise NessusExportError(f"Nessus export of scan {scan_id} cancelled")
+            else:
+                time.sleep(poll)
         dest.parent.mkdir(parents=True, exist_ok=True)
+        written = 0
         try:
             with self._client.stream("GET", f"/scans/{scan_id}/export/{file_id}/download") as r:
                 r.raise_for_status()
                 with open(dest, "wb") as fh:
                     for chunk in r.iter_bytes(CHUNK):
+                        if self._stop_event is not None and self._stop_event.is_set():
+                            raise NessusExportError(f"Nessus download of scan {scan_id} cancelled")
+                        written += len(chunk)
+                        if self._max_bytes is not None and written > self._max_bytes:
+                            raise NessusExportError(
+                                f"Nessus export of scan {scan_id} exceeded maximum upload size"
+                            )
                         fh.write(chunk)
         except httpx.HTTPStatusError as e:
             raise NessusExportError(

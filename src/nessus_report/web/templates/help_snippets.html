@@ -76,7 +76,7 @@ if (-not $ready) { throw "timeout after 30 minutes" }
 curl.exe -sk -H $H "$Nessus/scans/$Scan/export/$($r.file)/download" -o "scan-$Scan.nessus"</code></pre>{% endmacro %}
 
 {% macro cli_generate() %}<pre><code>nessus-report generate scan.nessus --out out/ \
-  --client-name "&lt;Client&gt;" --cover A \
+  --client-name "&lt;Client&gt;" --cover D --lang id \
   --client-logo logo.png --consultant-logo consultant.png \
   --hosts 10.0.0.5,10.0.0.6 --names names.csv \
   --classification Confidential --workers 4</code></pre>{% endmacro %}
@@ -90,7 +90,7 @@ docker compose cp scan.nessus nessus-report:/data/tmp/scan.nessus
 
 # generate inside the container
 docker compose exec -u pwuser nessus-report nessus-report generate /data/tmp/scan.nessus \
-  --out /data/output/cli --client-name "&lt;Client&gt;" --cover A --workers 4
+  --out /data/output/cli --client-name "&lt;Client&gt;" --cover D --lang id --workers 4
 
 # copy the results back out
 docker compose cp nessus-report:/data/output/cli ./cli-out</code></pre>{% endmacro %}
@@ -103,5 +103,5 @@ curl -fsS http://&lt;BIND_ADDR&gt;:8080/healthz
 # update
 git pull &amp;&amp; docker compose up -d --build
 
-# back up (data holds the database, uploads and PDFs)
-docker compose stop &amp;&amp; cp -a data data-backup-$(date +%F) &amp;&amp; docker compose start</code></pre>{% endmacro %}
+# online backup (or via UI: Settings &gt; Download backup ZIP)
+./scripts/backup.sh ./backups</code></pre>{% endmacro %}

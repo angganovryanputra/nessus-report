@@ -1,30 +1,68 @@
 {% extends "base.html" %}
-{% block title %}Clients{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}Clients — Nessus Report{% endblock %}
 {% block content %}
-<div class="heading">
-  <h1>Clients</h1>
-  <a class="button" href="/clients/new">Add client</a>
+<div class="page-header">
+  <div>
+    <h1>Clients</h1>
+    <p class="sub">Manage client branding, report language, cover style, and host inventory.</p>
+  </div>
+  <div class="row">
+    {% if not user or user.can_edit %}
+    <a class="button" href="/clients/new">{{ icon("plus") }} Add client</a>
+    {% endif %}
+  </div>
 </div>
-{% if clients %}
-<table>
-  <thead><tr><th>Logo</th><th>Name</th><th>Brand colour</th><th>Default cover</th><th></th></tr></thead>
-  <tbody>
-  {% for c in clients %}
-    <tr>
-      <td>{% if c.logo_path %}<img class="thumb" src="/assets/{{ c.logo_path }}" alt="">{% endif %}</td>
-      <td>{{ c.name }}</td>
-      <td><code>{{ c.brand_color }}</code></td>
-      <td>{{ c.default_cover }}</td>
-      <td class="actions">
-        <a href="/clients/{{ c.id }}/inventory">Host inventory</a>
-        <a href="/clients/{{ c.id }}/edit">Edit</a>
-        <a class="danger-link" href="/clients/{{ c.id }}/delete">Delete</a>
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p class="muted">No clients yet. Add one to start creating reports.</p>
-{% endif %}
+
+<div class="card">
+  {% if not clients %}
+  <div class="empty-state">
+    <h3>No clients configured</h3>
+    <p>Add your first client to configure report covers, branding color, and host names.</p>
+    {% if not user or user.can_edit %}
+    <a class="button" href="/clients/new">+ Add client</a>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="toolbar">
+    <input type="search" class="search-box" data-filter-input="clients-table" placeholder="Search clients...">
+    <span class="muted small">Showing <strong data-filter-count="clients-table">{{ clients|length }}</strong></span>
+  </div>
+  <div class="table-scroll">
+    <table id="clients-table" data-sortable>
+      <thead>
+        <tr>
+          <th><button type="button" class="sort-btn">Client</button></th>
+          <th><button type="button" class="sort-btn">Brand colour</button></th>
+          <th><button type="button" class="sort-btn">Default cover</button></th>
+          <th><button type="button" class="sort-btn">Language</button></th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in clients %}
+        <tr data-search="{{ c.name }} {{ c.brand_color }} {{ c.default_cover }} {{ c.report_language or 'en' }}">
+          <td><strong>{{ c.name }}</strong></td>
+          <td>
+            <input type="color" class="swatch-input swatch-readonly" value="{{ c.brand_color }}" disabled aria-hidden="true">
+            <code>{{ c.brand_color }}</code>
+          </td>
+          <td><span class="badge badge-info">Cover {{ c.default_cover }}</span></td>
+          <td><span class="badge">{{ (c.report_language or 'en') | upper }}</span></td>
+          <td class="row">
+            <a class="button secondary sm" href="/clients/{{ c.id }}/inventory">Host inventory</a>
+            {% if not user or user.can_edit %}
+            <a class="button secondary sm" href="/clients/{{ c.id }}/edit">Edit</a>
+            {% endif %}
+            {% if not user or user.is_admin %}
+            <a class="button danger sm" href="/clients/{{ c.id }}/delete">Delete</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
 {% endblock %}

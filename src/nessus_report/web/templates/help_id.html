@@ -105,16 +105,16 @@
     <h2>Alur kerja di aplikasi</h2>
     <h3>Pertama kali</h3>
     <ol>
-      <li>Buka <code>/setup</code> dan buat akun pertama (admin).</li>
-      <li>Di <strong>Settings</strong>, unggah logo consultant.</li>
-      <li>Di <strong>Clients</strong>, tambahkan tiap client beserta logonya.</li>
+      <li>Buka <code>/login</code> (jika <code>DEFAULT_ADMIN_*</code> aktif di <code>.env</code> / <code>scripts/seed_demo.py</code>) atau buka <code>/setup</code> untuk membuat akun admin pertama, lalu ganti password bawaan lewat klik username di pojok kanan atas (<code>/account/password</code>).</li>
+      <li>Di <strong>Settings</strong>, unggah logo consultant (kosong memakai logo PGNCOM bawaan) dan atur pengguna serta backup ZIP online.</li>
+      <li>Di <strong>Clients</strong>, tambahkan tiap client beserta logo, bahasa laporan default (<code>EN</code> / <code>ID</code>), dan pilihan Cover (<strong>A, B, C, atau D — PGNCOM Executive</strong>).</li>
     </ol>
     <h3>Assessment baru</h3>
     <ol>
       <li>Buat request, lalu unggah file <code>.nessus</code> atau tautkan scan Nessus.</li>
       <li>Di host review, isi nama server. Anda bisa paste dari Excel dengan format <code>IP&lt;TAB&gt;Name</code>. Host Inventory mengingat nama per client, jadi request berikutnya terisi otomatis.</li>
-      <li>Pilih host yang diinginkan, lalu klik <strong>Generate</strong>.</li>
-      <li>Unduh PDF satu per satu atau sebagai ZIP.</li>
+      <li>Pilih host (atau pakai <em>Bulk Tools</em>), lalu klik <strong>Generate selected</strong>.</li>
+      <li>Unduh PDF per host, <strong>Executive Summary PDF</strong> (ringkasan portofolio multi-host), seluruh ZIP, atau export tracker remediasi ke <strong>Excel (.xlsx)</strong> dan <strong>CSV</strong> lewat menu <em>More</em>.</li>
     </ol>
     <h3>Retest</h3>
     <p>Dari request yang sudah selesai, klik <strong>Start a retest</strong>. Retest harus untuk client yang sama. Setiap temuan dibandingkan dengan scan awal dan mendapat satu status:</p>
@@ -135,7 +135,7 @@
     <h2>CLI aplikasi ini</h2>
     <p>PDF bisa dibuat tanpa web UI:</p>
     {{ cli_generate() }}
-    <p><code>--hosts</code>, <code>--names</code>, dan logo bersifat opsional. <code>--cover</code> berisi A, B, atau C. <code>names.csv</code> punya kolom <code>ip,name</code>; baris header boleh dihilangkan:</p>
+    <p><code>--hosts</code>, <code>--names</code>, dan logo bersifat opsional. <code>--cover</code> berisi A, B, C, atau D; <code>--lang</code> berisi <code>en</code> atau <code>id</code>. <code>names.csv</code> punya kolom <code>ip,name</code>; baris header boleh dihilangkan:</p>
     {{ names_csv() }}
     <h3>Di dalam Docker</h3>
     {{ cli_docker() }}

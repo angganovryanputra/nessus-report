@@ -1,13 +1,22 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from typing import Any
 
 _DATE_FIELDS = ("kev_date", "vuln_pub_date", "patch_pub_date", "plugin_pub_date")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
+class ServiceItem:
+    """Compact representation of a severity-0 ReportItem (port/protocol/service only)."""
+
+    port: int
+    protocol: str
+    svc_name: str
+
+
+@dataclass(frozen=True, slots=True)
 class Finding:
     plugin_id: int
     plugin_name: str
@@ -41,11 +50,34 @@ class Finding:
         return (self.plugin_id, self.port, self.protocol)
 
     def to_dict(self) -> dict[str, Any]:
-        d = asdict(self)
-        for k in _DATE_FIELDS:
-            if d[k] is not None:
-                d[k] = d[k].isoformat()
-        return d
+        return {
+            "plugin_id": self.plugin_id,
+            "plugin_name": self.plugin_name,
+            "family": self.family,
+            "severity": self.severity,
+            "port": self.port,
+            "protocol": self.protocol,
+            "svc_name": self.svc_name,
+            "synopsis": self.synopsis,
+            "description": self.description,
+            "solution": self.solution,
+            "plugin_output": self.plugin_output,
+            "see_also": list(self.see_also),
+            "cves": list(self.cves),
+            "cvss3_base": self.cvss3_base,
+            "cvss3_vector": self.cvss3_vector,
+            "vpr": self.vpr,
+            "epss": self.epss,
+            "exploit_available": self.exploit_available,
+            "exploit_maturity": self.exploit_maturity,
+            "kev_date": self.kev_date.isoformat() if self.kev_date is not None else None,
+            "malware": self.malware,
+            "metasploit": self.metasploit,
+            "age_of_vuln": self.age_of_vuln,
+            "vuln_pub_date": self.vuln_pub_date.isoformat() if self.vuln_pub_date is not None else None,
+            "patch_pub_date": self.patch_pub_date.isoformat() if self.patch_pub_date is not None else None,
+            "plugin_pub_date": self.plugin_pub_date.isoformat() if self.plugin_pub_date is not None else None,
+        }
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> Finding:
@@ -58,7 +90,7 @@ class Finding:
         return cls(**kw)
 
 
-@dataclass
+@dataclass(slots=True)
 class HostData:
     name: str
     ip: str
@@ -68,11 +100,12 @@ class HostData:
     scan_start: datetime | None = None
     scan_end: datetime | None = None
     findings: list[Finding] = field(default_factory=list)
-    services: list[Finding] = field(default_factory=list)
+    services: list[ServiceItem | Finding] = field(default_factory=list)
     raw_counts: dict[int, int] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        has_finding_svcs = any(isinstance(s, Finding) for s in self.services)
+        out: dict[str, Any] = {
             "name": self.name,
             "ip": self.ip,
             "fqdn": self.fqdn,
@@ -81,13 +114,32 @@ class HostData:
             "scan_start": self.scan_start.isoformat() if self.scan_start else None,
             "scan_end": self.scan_end.isoformat() if self.scan_end else None,
             "findings": [f.to_dict() for f in self.findings],
-            "services": [f.to_dict() for f in self.services],
             # JSON object keys are strings; from_dict restores ints.
             "raw_counts": {str(k): v for k, v in self.raw_counts.items()},
         }
+        if has_finding_svcs:
+            out["services"] = [
+                s.to_dict() if isinstance(s, Finding)
+                else {"port": s.port, "protocol": s.protocol, "svc_name": s.svc_name}
+                for s in self.services
+            ]
+        else:
+            out["svcs"] = [[s.port, s.protocol, s.svc_name] for s in self.services]
+        return out
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> HostData:
+        if "svcs" in d:
+            svcs: list[ServiceItem | Finding] = [
+                ServiceItem(int(p), str(pr), str(sn)) for p, pr, sn in d["svcs"]
+            ]
+        else:
+            # Legacy or test Finding dicts stored under "services"
+            svcs = [
+                Finding.from_dict(x) if "plugin_id" in x
+                else ServiceItem(int(x.get("port", 0)), str(x.get("protocol", "")), str(x.get("svc_name", "")))
+                for x in d.get("services", [])
+            ]
         return cls(
             name=d["name"],
             ip=d["ip"],
@@ -97,6 +149,6 @@ class HostData:
             scan_start=datetime.fromisoformat(d["scan_start"]) if d.get("scan_start") else None,
             scan_end=datetime.fromisoformat(d["scan_end"]) if d.get("scan_end") else None,
             findings=[Finding.from_dict(x) for x in d.get("findings", [])],
-            services=[Finding.from_dict(x) for x in d.get("services", [])],
+            services=svcs,
             raw_counts={int(k): v for k, v in d.get("raw_counts", {}).items()},
         )

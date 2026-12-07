@@ -1,15 +1,30 @@
 {% extends "base.html" %}
-{% block title %}First-time setup{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}Initial Setup — Nessus Report{% endblock %}
 {% block content %}
-<section class="card narrow">
-  <h1>Create the admin account</h1>
-  <p class="muted">There are no users yet. The account you create here can add other users later.</p>
-  <form method="post" action="/setup">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Username <input name="username" value="{{ username }}" autocomplete="username" required autofocus></label>
-    <label>Password (at least 10 characters) <input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
-    <label>Confirm password <input type="password" name="confirm" autocomplete="new-password" minlength="10" required></label>
-    <button type="submit">Create admin account</button>
-  </form>
-</section>
+<div class="auth-wrap">
+  <div class="auth-brand">
+    <span class="auth-brand-badge" aria-hidden="true">{{ icon("shield-check") }}</span>
+    <div>
+      <h1 class="small">First-Time Setup</h1>
+      <div class="muted small">Create the initial administrator account</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Administrator Account</h2>
+    <p class="muted small">No users exist yet. Create the first administrator account (minimum 10 characters password).</p>
+    <form method="post" action="/setup" data-loading-text="Creating account...">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" value="{{ username or '' }}" autocomplete="username" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" required>
+      <label for="confirm">Confirm password</label>
+      <input id="confirm" name="confirm" type="password" autocomplete="new-password" required>
+      <div class="row mt-sm">
+        <button type="submit">Create admin account</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endblock %}

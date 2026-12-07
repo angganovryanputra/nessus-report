@@ -24,12 +24,14 @@ def get_session(request: Request) -> Iterator[Session]:
 
 
 def _auth_tag(user: User) -> str:
-    """Binds a session to this account's current password hash.
+    """Binds a session to this account's current password hash and role.
 
-    SQLite can reuse a deleted user's id, and a password change should end old sessions;
-    in both cases the tag no longer matches.
+    SQLite can reuse a deleted user's id, and a password or role change should end old
+    sessions; in all three cases the tag no longer matches.
     """
-    return hashlib.sha256(f"{user.id}:{user.username}:{user.password_hash}".encode()).hexdigest()
+    return hashlib.sha256(
+        f"{user.id}:{user.username}:{user.effective_role}:{user.password_hash}".encode()
+    ).hexdigest()
 
 
 def current_user(request: Request, session: Session) -> User | None:
@@ -50,6 +52,12 @@ def require_user(request: Request, session: Session = Depends(get_session)) -> U
     if user is None:
         raise LoginRequired()
     request.state.user = user
+    return user
+
+
+def require_operator(user: User = Depends(require_user)) -> User:
+    if not user.can_edit:
+        raise HTTPException(status_code=403, detail="Viewers have read-only access.")
     return user
 
 

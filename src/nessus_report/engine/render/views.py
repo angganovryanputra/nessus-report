@@ -9,26 +9,44 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from .. import analytics as an
 from .. import narratives as nv
 from ..grouping import FindingGroup, package_key
 from ..models import Finding
 from ..remediation import remediation_command
-from ..versions import parse_should_be, rpm_name
+from ..versions import is_kernel_package, parse_should_be, pkg_name
+from .assets import default_consultant_logo_uri as _unused  # kept for callers
 from .context import DEFAULT_BRAND, ReportContext
+from .i18n import DASH, date_long as _i18n_date_long, date_short as _i18n_date_short
+from .i18n import maturity_name, norm_lang, risk_label, sev_label, tr
 
 SEV_LABEL = {4: "Critical", 3: "High", 2: "Medium", 1: "Low", 0: "Info"}
-DASH = "—"
 OUTPUT_MAX_LINES = 60
 OUTPUT_MAX_LINE_CHARS = 400
 ADVISORIES_SHOWN = 5
 DESCRIPTION_MAX = 900
 SERVICES_SHOWN = 18
 
-_HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
-_DATA_URI = re.compile(r"^data:image/(?:png|jpeg);base64,[A-Za-z0-9+/=\s]+$")
+_HEX = re.compile(r"\A#[0-9A-Fa-f]{6}\Z")
+_DATA_URI = re.compile(r"\Adata:image/(?:png|jpeg);base64,[A-Za-z0-9+/=\s]+\Z")
 _ADVISORY = re.compile(r"\(([^()]+)\)\s*$")
-_MATURITY = {"unproven": "Unproven", "proof-of-concept": "PoC", "poc": "PoC",
-             "functional": "Functional", "high": "High"}
+_MATURITY = {
+    "unproven": "Unproven",
+    "proof-of-concept": "PoC",
+    "proof of concept": "PoC",
+    "poc": "PoC",
+    "functional": "Functional",
+    "high": "High",
+}
+_AGE_ID = {
+    "0–7 d": "0–7 h",
+    "7–30 d": "7–30 h",
+    "1–2 mo": "1–2 bln",
+    "2–6 mo": "2–6 bln",
+    "6–12 mo": "6–12 bln",
+    "1–2 yr": "1–2 thn",
+    "> 2 yr": "> 2 thn",
+}
 
 
 # ---------------------------------------------------------------- formatting
@@ -41,16 +59,17 @@ def fmt_epss(x: float | None) -> str:
     return DASH if x is None else f"{x * 100:.1f}%"
 
 
-def date_long(d: date | None) -> str:
-    return DASH if d is None else f"{d.day} {d:%B %Y}"
+def date_long(d: date | None, lang: str = "en") -> str:
+    return _i18n_date_long(d, lang)
 
 
-def date_short(d: date | None) -> str:
-    return DASH if d is None else f"{d.day} {d:%b %Y}"
+def date_short(d: date | None, lang: str = "en") -> str:
+    return _i18n_date_short(d, lang)
 
 
-def maturity_label(m: str | None) -> str:
-    return _MATURITY.get((m or "").strip().lower(), DASH)
+def maturity_label(m: str | None, lang: str = "en") -> str:
+    key = _MATURITY.get((m or "").strip().lower())
+    return maturity_name(key, lang) if key else DASH
 
 
 def safe_color(c: str | None) -> str:
@@ -67,6 +86,24 @@ def tint(hex_color: str, amount: float) -> str:
     r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
     mix = (round(255 - (255 - v) * amount) for v in (r, g, b))
     return "#" + "".join(f"{v:02X}" for v in mix)
+
+
+def brand_ink(hex_color: str) -> str:
+    """Darken bright brand colors so text on light paper keeps >= 4.5:1 contrast."""
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    if lum <= 0.42:
+        return hex_color
+    scale = 0.55
+    return "#" + "".join(f"{max(0, min(255, round(c * 255 * scale))):02X}" for c in (r, g, b))
+
+
+def cover_ip_class(ip: str) -> str:
+    if len(ip) > 22:
+        return "cover-ip-xs"
+    if len(ip) > 15:
+        return "cover-ip-sm"
+    return ""
 
 
 def advisory_name(f: Finding) -> str:
@@ -123,13 +160,23 @@ class DetailBlock:
     output_more: int = 0
     status_label: str = ""  # retest only: "Still Open", "Partially Fixed (x/y)", "New – …"
     status_cls: str = ""
+    lang: str = "en"
+    finding_ref: str = ""
+    anchor: str = ""
+    group_key: str = ""
+    sla_breached: bool = False
+    cvss_vector: str = ""
+    synopsis: str = ""
+    threat_pills: list[tuple[str, str]] = field(default_factory=list)
+    ref_links: list[tuple[str, bool]] = field(default_factory=list)
+    sla_breached: bool = False
 
     @property
     def severity_label(self) -> str:
-        return SEV_LABEL[self.severity]
+        return sev_label(self.severity, self.lang)
 
 
-def id_line(g: FindingGroup) -> str:
+def id_line(g: FindingGroup, lang: str = "en") -> str:
     f = g.latest
     cves = sorted(set(f.cves))
     parts = []
@@ -143,15 +190,35 @@ def id_line(g: FindingGroup) -> str:
     return " · ".join(parts)
 
 
-def _multi_id_line(g: FindingGroup) -> str:
+def _multi_id_line(g: FindingGroup, lang: str = "en") -> str:
+    if lang == "id":
+        parts = [f"{nv.fmt_int(len(g.findings))} temuan Nessus",
+                 f"{nv.fmt_int(len(g.unique_cves))} CVE unik"]
+        if g.kev_count:
+            parts.append(f"{nv.fmt_int(g.kev_count)} terdaftar di CISA KEV")
+        if g.unique_cves:
+            cves = sorted(g.unique_cves)
+            sample = ", ".join(cves[:4]) + (f" +{len(cves) - 4}" if len(cves) > 4 else "")
+            parts.append(sample)
+        return " · ".join(parts)
     parts = [_count(len(g.findings), "Nessus finding", "Nessus findings"),
              _count(len(g.unique_cves), "unique CVE", "unique CVEs")]
     if g.kev_count:
         parts.append(f"{nv.fmt_int(g.kev_count)} listed in CISA KEV")
+    if g.unique_cves:
+        cves = sorted(g.unique_cves)
+        sample = ", ".join(cves[:4]) + (f" +{len(cves) - 4}" if len(cves) > 4 else "")
+        parts.append(sample)
     return " · ".join(parts)
 
 
-def _single_metrics(f: Finding) -> list[Metric]:
+def _single_metrics(f: Finding, lang: str = "en") -> list[Metric]:
+    if lang == "id":
+        kev = (Metric("CISA KEV", f"sejak {date_short(f.kev_date, lang)}", kev_pill=True)
+               if f.kev_date else Metric("Tidak", "CISA KEV"))
+        return [Metric(fmt_score(f.vpr), "VPR"), Metric(fmt_score(f.cvss3_base), "CVSS v3"),
+                Metric(fmt_epss(f.epss), "EPSS"), Metric(maturity_label(f.exploit_maturity, lang),
+                                                          "Kematangan eksploit"), kev]
     kev = (Metric("CISA KEV", f"since {date_short(f.kev_date)}", kev_pill=True)
            if f.kev_date else Metric("No", "CISA KEV"))
     return [Metric(fmt_score(f.vpr), "VPR"), Metric(fmt_score(f.cvss3_base), "CVSS v3"),
@@ -159,9 +226,18 @@ def _single_metrics(f: Finding) -> list[Metric]:
                                                       "Exploit maturity"), kev]
 
 
-def _multi_metrics(g: FindingGroup) -> list[Metric]:
+def _multi_metrics(g: FindingGroup, lang: str = "en") -> list[Metric]:
     sc = g.severity_counts
     sevs = [s for s in (4, 3, 2, 1) if s in sc or s >= 3]
+    if lang == "id":
+        return [
+            Metric(fmt_score(g.max_vpr), "VPR Tertinggi"),
+            Metric(" / ".join(nv.fmt_int(sc.get(s, 0)) for s in sevs),
+                   " / ".join(sev_label(s, lang) for s in sevs)),
+            Metric(nv.fmt_int(g.kev_count), "CISA KEV"),
+            Metric(date_short(g.latest.patch_pub_date, lang), "Advisory terbaru"),
+            Metric("1", "Aksi diperlukan"),
+        ]
     return [
         Metric(fmt_score(g.max_vpr), "Highest VPR"),
         Metric(" / ".join(nv.fmt_int(sc.get(s, 0)) for s in sevs),
@@ -178,33 +254,124 @@ def _ports(g: FindingGroup) -> str:
                      for p, proto, svc in seen)
 
 
-def build_detail_block(g: FindingGroup, family: str, reference: date) -> DetailBlock:
-    f = g.latest
+def _effective_family(family: str, findings: list[Finding]) -> str:
+    if family and family != "other":
+        return family
+    text = " ".join(f"{x.family} {x.plugin_name}".lower() for x in findings)
+    if any(k in text for k in ("ubuntu", "debian")):
+        return "debian"
+    if any(k in text for k in ("oracle linux", "red hat", "centos", "rocky", "alma", "fedora", "elsa-", "rhsa-")):
+        return "rhel"
+    if any(k in text for k in ("suse", "opensuse", "sles")):
+        return "suse"
+    return family
+
+
+def _is_sla_breached(
+    findings: list[Finding],
+    reference: date,
+    sla_days: dict[str, int] | None = None,
+) -> bool:
+    cfg = {**an.DEFAULT_SLA_DAYS, **(sla_days or {})}
+    for f in findings:
+        if f.patch_pub_date is None or f.severity < 1:
+            continue
+        if f.kev_date is not None or (f.vpr is not None and f.vpr >= 9.0):
+            target = max(1, cfg["immediate_hours"] // 24)
+        elif f.severity >= 4:
+            target = cfg["critical"]
+        elif f.severity == 3:
+            target = cfg["high"]
+        elif f.severity == 2:
+            target = cfg["medium"]
+        else:
+            target = cfg["low"]
+        if (reference - f.patch_pub_date).days > target:
+            return True
+    return False
+
+
+def build_detail_block(
+    g: FindingGroup,
+    family: str,
+    reference: date,
+    lang: str = "en",
+    finding_ref: str = "",
+    anchor: str = "",
+    sla_days: dict[str, int] | None = None,
+) -> DetailBlock:
+    lang = norm_lang(lang)
+    ranked_desc = sorted(
+        g.findings,
+        key=lambda x: (
+            x.severity,
+            x.kev_date is not None,
+            x.vpr if x.vpr is not None else -1.0,
+            (x.patch_pub_date or date.min).toordinal(),
+        ),
+        reverse=True,
+    )
+    f = ranked_desc[0]
     multi = g.is_package and len(g.findings) > 1
-    pairs = parse_should_be(f.plugin_output)
-    pkgs = list(dict.fromkeys(rpm_name(cur) for cur, _ in pairs))
-    command = remediation_command(family, pkgs, any(p.startswith("kernel") for p in pkgs)) \
+    seen_pairs: set[tuple[str, str]] = set()
+    pairs: list[tuple[str, str]] = []
+    for item in ranked_desc:
+        for pair in parse_should_be(item.plugin_output):
+            if pair not in seen_pairs:
+                seen_pairs.add(pair)
+                pairs.append(pair)
+    pkgs = list(dict.fromkeys(pkg_name(cur) for cur, _ in pairs))
+    eff_family = _effective_family(family, g.findings)
+    command = remediation_command(eff_family, pkgs, any(is_kernel_package(p) for p in pkgs)) \
         if pkgs else None
     patch_dates = [x.patch_pub_date for x in g.findings if x.patch_pub_date]
     exposure = ""
     if patch_dates:
         since = min(patch_dates)
-        exposure = (f"Patch available since {date_short(since)} "
-                    f"({_count(max(0, (reference - since).days), 'day', 'days')}).")
+        days = max(0, (reference - since).days)
+        if lang == "id":
+            exposure = f"Patch tersedia sejak {date_short(since, lang)} ({nv.fmt_int(days)} hari)."
+        else:
+            exposure = (f"Patch available since {date_short(since)} "
+                        f"({_count(days, 'day', 'days')}).")
+    refs = [r.strip() for r in f.see_also if r.strip()]
+    ref_links = [(r, r.lower().startswith(("https://", "http://"))) for r in refs]
+    threat_pills = _pills(g) if multi else [
+        p for cond, p in ((f.metasploit, ("msf", "Metasploit")), (f.malware, ("mal", "Malware")))
+        if cond
+    ]
+    desc = _clip(f.synopsis, 360) if multi else _clip(f.description or f.synopsis)
+    syn = _clip(f.synopsis, 300) if (not multi and f.description and f.synopsis and f.synopsis != f.description) else ""
+    if multi:
+        title = (
+            f"{g.title} — {nv.fmt_int(len(g.findings))} advisory keamanan"
+            if lang == "id"
+            else f"{g.title} — {_count(len(g.findings), 'security advisory', 'security advisories')}"
+        )
+    else:
+        title = g.title
     block = DetailBlock(
-        title=f"{g.title} — {_count(len(g.findings), 'security advisory', 'security advisories')}"
-        if multi else g.title,
+        title=title,
         severity=g.max_severity,
         multi=multi,
-        id_line=_multi_id_line(g) if multi else id_line(g),
-        metrics=_multi_metrics(g) if multi else _single_metrics(f),
-        description="" if multi else _clip(f.description or f.synopsis),
+        id_line=_multi_id_line(g, lang) if multi else id_line(g, lang),
+        metrics=_multi_metrics(g, lang) if multi else _single_metrics(f, lang),
+        description=desc,
         ports="" if g.is_package else _ports(g),
         versions=pairs,
         exposure=exposure,
         solution=" ".join(f.solution.split()),
         command=command,
-        references=[r for r in f.see_also if r.strip()],
+        references=refs,
+        lang=lang,
+        finding_ref=finding_ref,
+        anchor=anchor,
+        group_key=g.key,
+        cvss_vector=f.cvss3_vector or "",
+        synopsis=syn,
+        threat_pills=threat_pills,
+        ref_links=ref_links,
+        sla_breached=_is_sla_breached(g.findings, reference, sla_days),
     )
     if multi:
         ranked = sorted(g.findings, key=lambda x: (-(x.vpr if x.vpr is not None else -1),
@@ -213,7 +380,7 @@ def build_detail_block(g: FindingGroup, family: str, reference: date) -> DetailB
         block.advisories = [(advisory_name(x), x.kev_date is not None)
                             for x in ranked[:ADVISORIES_SHOWN]]
         block.advisories_more = max(0, len(ranked) - ADVISORIES_SHOWN)
-    if not g.is_package and f.plugin_output:
+    if (not g.is_package or not pairs) and f.plugin_output:
         block.output, block.output_more = truncate_lines(f.plugin_output)
     return block
 
@@ -230,10 +397,15 @@ class GroupRow:
     vpr: str
     cvss: str
     pills: list[tuple[str, str]]
+    lang: str = "en"
+    finding_ref: str = ""
+    anchor: str = ""
+    group_key: str = ""
+    sla_breached: bool = False
 
     @property
     def severity_label(self) -> str:
-        return SEV_LABEL[self.severity]
+        return sev_label(self.severity, self.lang)
 
 
 def _pills(g: FindingGroup) -> list[tuple[str, str]]:
@@ -245,10 +417,21 @@ def _pills(g: FindingGroup) -> list[tuple[str, str]]:
     return out
 
 
-def _group_row(i: int, g: FindingGroup) -> GroupRow:
+def _group_row(
+    i: int,
+    g: FindingGroup,
+    lang: str = "en",
+    anchor: str = "",
+    reference: date | None = None,
+    sla_days: dict[str, int] | None = None,
+) -> GroupRow:
     cvss = [f.cvss3_base for f in g.findings if f.cvss3_base is not None]
+    ref = f"F-{i:02d}"
+    breached = _is_sla_breached(g.findings, reference, sla_days) if reference else False
     return GroupRow(i, g.title, g.max_severity, len(g.findings), len(g.unique_cves),
-                    fmt_score(g.max_vpr), fmt_score(max(cvss) if cvss else None), _pills(g))
+                    fmt_score(g.max_vpr), fmt_score(max(cvss) if cvss else None), _pills(g),
+                    lang=lang, finding_ref=ref, anchor=anchor, group_key=g.key,
+                    sla_breached=breached)
 
 
 @dataclass
@@ -287,7 +470,10 @@ def _bars(items: list[tuple[str, int, str]], bar_w: float) -> list[Bar]:
 
 
 def _age_color(i: int, n: int) -> str:
-    return "#C0262D" if i == n - 1 else "#EA6A1F" if i == n - 2 else "#A3ADB5"
+    palette = ("#94A3B8", "#94A3B8", "#64748B", "#D97706", "#EA580C", "#DC2626", "#991B1B")
+    if n == len(palette):
+        return palette[i]
+    return "#C0262D" if i == n - 1 else "#EA6A1F" if i == n - 2 else "#94A3B8"
 
 
 def _cvss_color(b: int) -> str:
@@ -299,6 +485,7 @@ class ReportView:
     title: str
     footer: str
     brand: str
+    brand_ink: str
     brand_tint: str
     brand_wash: str
     client_logo: str | None
@@ -308,7 +495,9 @@ class ReportView:
     fqdn: str
     os: str
     scan_text: str
+    scan_duration: str
     credentialed: str
+    credentialed_bool: bool
     report_date: str
     severity_totals: list[tuple[int, str, int]]
     captions: dict[str, str]
@@ -319,65 +508,103 @@ class ReportView:
     packages: list[dict]
     services: list[tuple[int, str, str]]
     services_more: int
+    all_services: list[tuple[int, str, str]]
     maturity: list[tuple[str, int, str]]
     overview: list[GroupRow]
     overview_rest: dict[str, int]
     details: list[DetailBlock]
     appendix_a: list[GroupRow]
     appendix_b: list[dict]
+    lang: str = "en"
+    cover_ip_cls: str = ""
+    assessment_badge: str = "INITIAL ASSESSMENT"
+    assessment_type_label: str = "Initial Assessment"
+    risk_grade: str = "LOW"
+    risk_label: str = "Low Risk"
+    risk_score: int = 0
+    executive_narrative: str = ""
+    sla_tiers: list[dict] = field(default_factory=list)
+    quick_win: dict | None = None
+    quick_win_cmd: str | None = None
+    scored: dict[str, int] = field(default_factory=dict)
+    info_count: int = 0
+    maturity_unspec: int = 0
+    is_fallback_priorities: bool = False
 
 
-def _scan_text(ctx: ReportContext) -> str:
+def _scan_text(ctx: ReportContext, lang: str = "en") -> tuple[str, str]:
     s, e = ctx.host.scan_start, ctx.host.scan_end
     if s is None:
-        return DASH
-    t = f"{date_short(s.date())}, {s:%H:%M}"
+        return DASH, DASH
+    t = f"{date_short(s.date(), lang)}, {s:%H:%M}"
+    dur = DASH
     if e is not None:
-        t += f"–{e:%H:%M}" if e.date() == s.date() else f" – {date_short(e.date())}, {e:%H:%M}"
-    return t
+        t += f"–{e:%H:%M}" if e.date() == s.date() else f" – {date_short(e.date(), lang)}, {e:%H:%M}"
+        mins = max(0, int((e - s).total_seconds() // 60))
+        if mins >= 60:
+            dur = f"{mins // 60}h {mins % 60}m" if lang == "en" else f"{mins // 60}j {mins % 60}m"
+        else:
+            dur = f"{mins}m"
+    return t, dur
 
 
 def build_view(ctx: ReportContext) -> ReportView:
+    lang = norm_lang(ctx.language)
     s = ctx.summary
     host = ctx.host
     brand = safe_color(ctx.brand_color)
+    b_ink = brand_ink(brand)
     reference = host.scan_start.date() if host.scan_start else ctx.report_date
     retest = ctx.retest is not None
     total = s.indicators["total"] or 1
 
     ind = s.indicators
     ladder = [
-        dict(label="Total findings", sub="Low to Critical severity", value=ind["total"],
+        dict(label=tr(lang, "ind_total"), sub=tr(lang, "ind_total_sub"), value=ind["total"],
              color="#CBD3D6"),
-        dict(label="Public exploit available", sub="Source: Tenable", value=ind["exploit"],
+        dict(label=tr(lang, "ind_exp"), sub=tr(lang, "ind_exp_sub"), value=ind["exploit"],
              color="#F2B705"),
-        dict(label="Exploit probability > 10%", sub="EPSS, next 30 days",
+        dict(label=tr(lang, "ind_epss"), sub=tr(lang, "ind_epss_sub"),
              value=ind["epss_gt_10"], color="#EA6A1F"),
-        dict(label="Actively exploited", sub="Listed in CISA KEV", value=ind["kev"],
+        dict(label=tr(lang, "ind_kev"), sub=tr(lang, "ind_kev_sub"), value=ind["kev"],
              color="#C0262D", alert=True),
-        dict(label="Exploited by malware", sub="Source: Tenable", value=ind["malware"],
+        dict(label=tr(lang, "ind_mal"), sub=tr(lang, "ind_mal_sub"), value=ind["malware"],
              color="#8F1B21"),
-        dict(label="Metasploit module available", sub="Public exploitation framework",
+        dict(label=tr(lang, "ind_msf"), sub=tr(lang, "ind_msf_sub"),
              value=ind["metasploit"], color="#5E1216"),
     ]
     for r in ladder:
-        r["pct"] = round(r["value"] * 100 / total, 1)
+        raw_pct = round(r["value"] * 100 / total, 1)
+        r["pct"] = max(1.5, raw_pct) if r["value"] > 0 else 0
         r.setdefault("alert", False)
 
     ages = s.age_buckets
-    age_bars = _bars([(lbl, n, _age_color(i, len(ages))) for i, (lbl, n) in enumerate(ages)], 36)
+    age_bars = _bars(
+        [(_AGE_ID.get(lbl, lbl) if lang == "id" else lbl, n, _age_color(i, len(ages)))
+         for i, (lbl, n) in enumerate(ages)],
+        36,
+    )
     cvss_bars = []
     if s.cvss_bins:
         lo = min(s.cvss_bins)
         cvss_bars = _bars([(str(b), s.cvss_bins.get(b, 0), _cvss_color(b))
                            for b in range(lo, 11)], 28)
 
+    is_fallback = False
+    prio_src = s.top_priorities
+    if not prio_src and host.findings:
+        is_fallback = True
+        prio_src = sorted(
+            host.findings,
+            key=lambda f: (-(f.cvss3_base if f.cvss3_base is not None else -1.0), -f.severity, f.plugin_id),
+        )[:6]
     priorities = []
-    for f in s.top_priorities:
+    for f in prio_src:
         pkg = package_key(f.plugin_name)
         name = f"{pkg} — {advisory_name(f)}" if pkg else f.plugin_name
         priorities.append(dict(name=name, vpr=fmt_score(f.vpr), epss=fmt_epss(f.epss),
-                               cvss=fmt_score(f.cvss3_base), kev=f.kev_date is not None))
+                               cvss=fmt_score(f.cvss3_base), kev=f.kev_date is not None,
+                               sev=f.severity, sev_label=sev_label(f.severity, lang)))
 
     peak = max((len(g.findings) for g in s.top_packages), default=1)
     packages = [dict(title=g.title, findings=len(g.findings), cves=len(g.unique_cves),
@@ -392,7 +619,7 @@ def build_view(ctx: ReportContext) -> ReportView:
 
     mat_colors = {"Unproven": "#DDE3E5", "PoC": "#F2B705", "Functional": "#EA6A1F",
                   "High": "#C0262D"}
-    maturity = [(k, v, mat_colors[k]) for k, v in s.maturity.items()]
+    maturity = [(maturity_name(k, lang), v, mat_colors[k]) for k, v in s.maturity.items()]
 
     major = [g for g in s.groups if g.max_severity >= 3]
     minor = [g for g in s.groups if g.max_severity < 3]
@@ -404,32 +631,69 @@ def build_view(ctx: ReportContext) -> ReportView:
         appendix_b.append(dict(
             title=g.title, count=len(g.findings),
             entries=[dict(name=advisory_name(f), plugin=f.plugin_id,
-                          severity=SEV_LABEL.get(f.severity, ""),
+                          severity=sev_label(f.severity, lang),
+                          cves=", ".join(sorted(set(f.cves))[:3]),
                           port="" if g.is_package or not f.port else f"{f.port}/{f.protocol}",
                           kev=f.kev_date is not None) for f in entries]))
 
-    title = (ctx.report_title or "Vulnerability Assessment Report") + (" (Retest)" if retest else "")
+    base_title = ctx.report_title or tr(lang, "default_title")
+    title = base_title + (tr(lang, "retest_suffix") if retest else "")
+    footer = ctx.footer_text or tr(lang, "footer_default", classification=ctx.classification)
+    scan_text, scan_dur = _scan_text(ctx, lang)
+    risk_grade, risk_score = an.compute_risk_posture(s)
+    sla_tiers = an.compute_sla_tiers(s, ctx.sla_days)
+    qwin = an.quick_win_packages(s)
+    qwin_cmd = None
+    if qwin:
+        top_pkgs = []
+        top_qwin = [
+            g for g in s.top_packages
+            if any(f.severity >= 3 for f in g.findings)
+        ][: qwin["n"]]
+        for g in top_qwin:
+            pairs = []
+            for item in g.findings:
+                pairs.extend(parse_should_be(item.plugin_output))
+            top_pkgs.extend(pkg_name(cur) for cur, _ in pairs)
+        top_pkgs = list(dict.fromkeys(top_pkgs))[:8]
+        if top_pkgs:
+            eff_qwin_family = _effective_family(
+                ctx.os_family, [f for g in top_qwin for f in g.findings]
+            )
+            qwin_cmd = remediation_command(
+                eff_qwin_family, top_pkgs, any(is_kernel_package(p) for p in top_pkgs),
+            )
+    sc_counts = an.scored_counts(host)
+    c_logo = safe_image(ctx.consultant_logo)
+
     return ReportView(
         title=title,
-        footer=ctx.footer_text or f"{ctx.classification} — intended recipient only",
+        footer=footer,
         brand=brand,
+        brand_ink=b_ink,
         brand_tint=tint(brand, 0.12),
         brand_wash=tint(brand, 0.05),
         client_logo=safe_image(ctx.client_logo),
-        consultant_logo=safe_image(ctx.consultant_logo),
+        consultant_logo=c_logo,
         cover_image=safe_image(ctx.cover_image),
         server_name=ctx.server_name or DASH,
         fqdn=host.fqdn or DASH,
         os=host.os or DASH,
-        scan_text=_scan_text(ctx),
-        credentialed="Credentialed scan" if host.credentialed else "Uncredentialed scan",
-        report_date=date_long(ctx.report_date),
-        severity_totals=[(sev, SEV_LABEL[sev], s.severity_counts.get(sev, 0))
+        scan_text=scan_text,
+        scan_duration=scan_dur,
+        credentialed=tr(lang, "credentialed" if host.credentialed else "uncredentialed"),
+        credentialed_bool=host.credentialed,
+        report_date=date_long(ctx.report_date, lang),
+        severity_totals=[(sev, sev_label(sev, lang), s.severity_counts.get(sev, 0))
                          for sev in (4, 3, 2, 1)],
         captions=dict(
-            indicators=nv.indicators_text(s), age=nv.age_text(s), cvss=nv.cvss_text(s),
-            priorities=nv.priorities_text(s), packages=nv.packages_text(s),
-            services=nv.services_text(s), maturity=nv.maturity_text(s),
+            indicators=nv.indicators_text(s, lang),
+            age=nv.age_text(s, lang),
+            cvss=nv.cvss_text(s, lang),
+            priorities=nv.priorities_text(s, lang, has_fallback=is_fallback),
+            packages=nv.packages_text(s, lang, os_family=ctx.os_family),
+            services=nv.services_text(s, lang),
+            maturity=nv.maturity_text(s, lang),
         ),
         ladder=ladder,
         age_bars=age_bars,
@@ -438,13 +702,38 @@ def build_view(ctx: ReportContext) -> ReportView:
         packages=packages,
         services=chips[:SERVICES_SHOWN],
         services_more=max(0, len(chips) - SERVICES_SHOWN),
+        all_services=chips,
         maturity=maturity,
-        overview=[_group_row(i, g) for i, g in enumerate(major, 1)],
+        overview=[
+            _group_row(i, g, lang=lang, anchor=f"f-{i:02d}", reference=reference, sla_days=ctx.sla_days)
+            for i, g in enumerate(major, 1)
+        ],
         overview_rest=dict(medium=sum(1 for g in minor if g.max_severity == 2),
                            low=sum(1 for g in minor if g.max_severity == 1)),
         # Retest reports render the retest view's own detail blocks (r.details) instead.
-        details=[] if retest else [build_detail_block(g, ctx.os_family, reference)
-                                   for g in major],
-        appendix_a=[_group_row(i, g) for i, g in enumerate(minor, 1)],
+        details=[] if retest else [
+            build_detail_block(g, ctx.os_family, reference, lang=lang,
+                               finding_ref=f"F-{i:02d}", anchor=f"f-{i:02d}",
+                               sla_days=ctx.sla_days)
+            for i, g in enumerate(major, 1)
+        ],
+        appendix_a=[_group_row(i, g, lang=lang, reference=reference, sla_days=ctx.sla_days) for i, g in enumerate(minor, 1)],
         appendix_b=appendix_b,
+        lang=lang,
+        cover_ip_cls=cover_ip_class(host.ip),
+        assessment_badge=tr(lang, "badge_retest" if retest else "badge_initial"),
+        assessment_type_label=tr(lang, "badge_retest" if retest else "badge_initial").title(),
+        risk_grade=risk_grade,
+        risk_label=risk_label(risk_grade, lang),
+        risk_score=risk_score,
+        executive_narrative=nv.executive_posture_narrative(
+            s, host.credentialed, risk_label(risk_grade, lang), lang,
+        ),
+        sla_tiers=sla_tiers,
+        quick_win=qwin,
+        quick_win_cmd=qwin_cmd,
+        scored=sc_counts,
+        info_count=host.raw_counts.get(0, len(host.services)),
+        maturity_unspec=sc_counts["maturity_unspecified"],
+        is_fallback_priorities=is_fallback,
     )

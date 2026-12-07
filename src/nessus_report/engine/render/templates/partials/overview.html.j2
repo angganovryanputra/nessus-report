@@ -1,14 +1,14 @@
 {% from "partials/_macros.html.j2" import run, group_table %}
 <section class="major" id="findings-overview">
-  {{ run(ctx, v, "Findings Overview") }}
-  <h3>Findings Overview</h3>
-  <p class="cap">Findings are grouped by affected package and sorted by highest VPR. Each row represents a single remediation action; the count shows how many Nessus findings it resolves.</p>
+  {{ run(ctx, v, tr(v.lang, "run_overview")) }}
+  <h3>{{ tr(v.lang, "run_overview") }}</h3>
+  <p class="cap">{{ tr(v.lang, "overview_cap") }}</p>
   {% if v.overview %}
-  {{ group_table(v.overview, "Package / Finding") }}
+  {{ group_table(v.overview, tr(v.lang, "col_pkg_finding"), v.lang) }}
   {% else %}
-  <p class="empty">No Critical or High findings were identified on this host.</p>
+  <p class="empty">{{ tr(v.lang, "overview_empty") }}</p>
   {% endif %}
   {% if v.overview_rest.medium or v.overview_rest.low %}
-  <p class="cap" style="margin-top:10px">{{ v.overview_rest.medium | num }} Medium and {{ v.overview_rest.low | num }} Low {{ "group is" if (v.overview_rest.medium + v.overview_rest.low) == 1 else "groups are" }} listed in Appendix A in compact form.</p>
+  <p class="cap" style="margin-top:10px">{% if (v.overview_rest.medium + v.overview_rest.low) == 1 %}{{ tr(v.lang, "overview_rest_one", m=(v.overview_rest.medium | num), l=(v.overview_rest.low | num)) }}{% else %}{{ tr(v.lang, "overview_rest_many", m=(v.overview_rest.medium | num), l=(v.overview_rest.low | num)) }}{% endif %}</p>
   {% endif %}
 </section>

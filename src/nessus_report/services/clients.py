@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from nessus_report.db.models import Request
 
 BRAND_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
-COVERS = ("A", "B", "C")
+COVERS = ("A", "B", "C", "D")
+LANGUAGES = ("en", "id")
 DOC_PLACEHOLDERS = ("year", "ticket", "ip", "seq")
 PATTERN_ERROR = "Use only {year}, {ticket}, {ip} and {seq} in the document number pattern."
 TEXT_LIMITS = (("report_title", "Report title", 200), ("footer_text", "Footer line", 300),
@@ -74,8 +75,13 @@ def validate_client(name: str, brand_color: str, default_cover: str) -> ClientFi
     if not BRAND_COLOR.fullmatch(brand_color or ""):
         raise ClientFormError("Brand colour must be a hex colour such as #0B6E79.")
     if default_cover not in COVERS:
-        raise ClientFormError("Default cover must be A, B or C.")
+        raise ClientFormError("Default cover must be A, B, C or D.")
     return ClientFields(name, brand_color, default_cover)
+
+
+def clean_language(value: str | None) -> str:
+    v = (value or "").strip().lower()
+    return "id" if v == "id" else "en"
 
 
 @dataclass

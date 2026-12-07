@@ -1,20 +1,34 @@
-{% from "partials/_macros.html.j2" import logo %}
-{# Cover B — light tint of the client brand colour with the client logo (no dark block). #}
+{% from "partials/_macros.html.j2" import logo, sevbar %}
+{# Cover B — Corporate Sidebar with contrast-safe brand ink & risk summary. #}
 <div class="cover cover-b">
   <div class="band" style="background:{{ v.brand_tint }};border-right:3px solid {{ v.brand }}">
     {{ logo(v.client_logo, ctx.client_name, "client") }}
-    <div class="client-name" style="color:{{ v.brand }}">{{ ctx.client_name }}</div>
+    <div class="band-risk">
+      <div class="band-risk-lbl">{{ tr(v.lang, "risk_posture") }}</div>
+      <span class="risk-pill rk-{{ v.risk_grade | lower }}">{{ v.risk_label }}</span>
+      <div class="band-sev-list">
+        {% for sev, label, n in v.severity_totals %}
+        <div><span>{{ label }}</span><b>{{ n | num }}</b></div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="client-name" style="color:{{ v.brand_ink }}">{{ ctx.client_name }}</div>
   </div>
   <div class="body">
     <div class="inner">
+      <div class="cover-badges"><span class="cover-badge">{{ v.assessment_badge }}</span></div>
       <div class="kicker">{{ v.title }}</div>
       <div class="server">{{ v.server_name }}</div>
-      <div class="cover-ip" style="color:{{ v.brand }}">{{ ctx.host.ip }}</div>
+      <div class="cover-ip {{ v.cover_ip_cls }}" style="color:{{ v.brand_ink }}">{{ ctx.host.ip }}</div>
       <div class="fqdn mono">{{ v.fqdn }}</div>
+      <div class="rule"></div>
+      {{ sevbar(v) }}
       <div class="rule"></div>
       {% include "covers/_docmeta.html.j2" %}
     </div>
-    {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
-    <div class="foot">{{ v.footer }}</div>
+    <div class="b-bottom">
+      {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
+      <div class="foot">{{ v.footer }}</div>
+    </div>
   </div>
 </div>

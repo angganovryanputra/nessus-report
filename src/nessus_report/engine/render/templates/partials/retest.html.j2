@@ -1,9 +1,18 @@
 {% from "partials/_macros.html.j2" import run %}
-{# ===== Retest page 1: comparison with the initial assessment ===== #}
+{# ===== Retest page 1: comparison with the initial assessment + visual gauges ===== #}
 <section class="major" id="retest-comparison">
   <div class="run"><span>{{ ctx.consultant_name }} — {{ v.title }}</span><span>{{ ctx.client_name }}</span></div>
-  <h3>Comparison with Initial Assessment</h3>
-  <p class="cap">Retest of {{ ctx.host.ip }} ({{ v.server_name }}), scanned {{ v.scan_text }}, compared with the initial assessment of {{ r.initial_date }}.</p>
+  <div class="retest-head">
+    <div>
+      <h3>{{ tr(v.lang, "retest_title") }}</h3>
+      <p class="cap">{% if v.lang == "id" %}Retest pada {{ ctx.host.ip }} ({{ v.server_name }}), dipindai {{ v.scan_text }}, dibandingkan dengan asesmen awal tanggal {{ r.initial_date }}.{% else %}Retest of {{ ctx.host.ip }} ({{ v.server_name }}), scanned {{ v.scan_text }}, compared with the initial assessment of {{ r.initial_date }}.{% endif %}</p>
+    </div>
+    <span class="verdict-pill {{ r.verdict_cls }}">{{ r.verdict_label }}</span>
+  </div>
+
+  {% if r.parity_warning %}
+  <div class="warn-banner">{{ r.parity_warning }}</div>
+  {% endif %}
 
   <div class="remed">
     <div class="pct">{{ r.remediated }}</div>
@@ -12,24 +21,29 @@
 
   <section class="sub two">
     <div>
-      <h3>Initial vs Retest</h3>
-      <p class="cap">Number of findings per severity in each scan.</p>
+      <h3>{% if v.lang == "id" %}Awal vs Retest{% else %}Initial vs Retest{% endif %}</h3>
+      <p class="cap">{% if v.lang == "id" %}Jumlah temuan per tingkat keparahan pada masing-masing scan.{% else %}Number of findings per severity in each scan.{% endif %}</p>
       <table class="t cmp">
-        <thead><tr><th>Severity</th><th class="num">Initial</th><th class="num">Retest</th><th class="num">Change</th></tr></thead>
+        <thead><tr><th>{{ tr(v.lang, "col_sev") }}</th><th class="num">{{ tr(v.lang, "col_initial") }}</th><th class="num">{{ tr(v.lang, "col_retest") }}</th><th class="num">{{ tr(v.lang, "col_change") }}</th></tr></thead>
         <tbody>
         {% for x in r.compare_rows %}
-        <tr{% if x.sev is none %} class="agg"{% endif %}><td>{% if x.sev %}<span class="sw bg{{ x.sev }}"></span>{% endif %}{{ x.label }}</td><td class="num">{{ x.initial | num }}</td><td class="num"><b>{{ x.retest | num }}</b></td><td class="num">{{ x.change }}</td></tr>
+        <tr class="{% if x.sev is none %}agg{% endif %}{% if x.is_kev and x.retest %} kev-alert{% endif %}">
+          <td>{% if x.sev %}<span class="sw bg{{ x.sev }}"></span>{% endif %}{{ x.label }}</td>
+          <td class="num">{{ x.initial | num }}</td>
+          <td class="num"><b>{{ x.retest | num }}</b></td>
+          <td class="num {{ x.delta_cls }}">{{ x.change }}</td>
+        </tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
     <div>
-      <h3>Remediation Status by Severity</h3>
-      <p class="cap">Finding groups (one remediation action each) by status. Initial groups use their initial severity; New groups use their retest severity.</p>
+      <h3>{% if v.lang == "id" %}Status Remediasi per Keparahan{% else %}Remediation Status by Severity{% endif %}</h3>
+      <p class="cap">{% if v.lang == "id" %}Kelompok temuan berdasarkan status penyelesaian.{% else %}Finding groups (one remediation action each) by status. Initial groups use their initial severity; New groups use their retest severity.{% endif %}</p>
       <div class="stack">
         {% for b in r.bars %}
         <div class="lb">{{ b.label }}</div>
-        <div class="tr"><div class="fl" style="width:{{ b.width }}%">{% for s in b.segments %}<span style="flex:{{ s.n }};background:{{ s.color }};color:{{ s.ink }}" title="{{ s.label }}">{{ s.n | num }}</span>{% endfor %}</div></div>
+        <div class="tr"><div class="fl" style="width:{{ b.width }}%">{% for s in b.segments %}<span style="flex:{{ s.n }};background:{{ s.color }};color:{{ s.ink }}" title="{{ s.label }}">{% if s.show_label %}{{ s.n | num }}{% endif %}</span>{% endfor %}</div></div>
         <div class="v">{{ b.total | num }}</div>
         {% endfor %}
       </div>
@@ -39,20 +53,57 @@
     </div>
   </section>
 
-  <section class="sub">
-    <h3>New Findings</h3>
-    <p class="cap">{{ r.new_text }}</p>
+  <section class="sub retest-visuals">
+    <div class="donut-box">
+      {% if r.show_donut %}
+      <svg class="donut" viewBox="0 0 110 110" width="108" height="108" role="img" aria-label="{{ r.remediated_pct_int }}%">
+        <circle cx="55" cy="55" r="40" fill="none" stroke="#E2E7E6" stroke-width="11"/>
+        <circle cx="55" cy="55" r="40" fill="none" stroke="#1D7A3E" stroke-width="11"
+                stroke-dasharray="{{ r.donut_dash }}" stroke-linecap="round"
+                transform="rotate(-90 55 55)"/>
+        <text x="55" y="53" text-anchor="middle" font-size="20" font-weight="800" fill="#1E2328">{{ r.remediated_pct_int }}%</text>
+        <text x="55" y="67" text-anchor="middle" font-size="8.5" fill="#5E6970">{% if v.lang == "id" %}Selesai{% else %}Fixed{% endif %}</text>
+      </svg>
+      {% else %}
+      <svg class="donut" viewBox="0 0 110 110" width="108" height="108" role="img" aria-label="N/A">
+        <circle cx="55" cy="55" r="40" fill="none" stroke="#E2E7E6" stroke-width="11"/>
+        <text x="55" y="55" text-anchor="middle" font-size="18" font-weight="800" fill="#5E6970">—</text>
+        <text x="55" y="69" text-anchor="middle" font-size="8" fill="#5E6970">{% if v.lang == "id" %}Tanpa Dasar{% else %}No Baseline{% endif %}</text>
+      </svg>
+      {% endif %}
+      <div>
+        <h3>{% if v.lang == "id" %}Temuan Baru{% else %}New Findings{% endif %}</h3>
+        <p class="cap" style="margin-bottom:0">{{ r.new_text }}</p>
+      </div>
+    </div>
+    <div>
+      <h3>{{ tr(v.lang, "retest_before_after") }}</h3>
+      <svg class="chart" viewBox="0 0 320 120" role="img" aria-label="{{ tr(v.lang, 'retest_before_after') }}">
+        <g font-size="9" fill="#5E6970">
+          <line x1="0" y1="96" x2="320" y2="96" stroke="#E2E7E6"/>
+          {% for g in r.grouped_bars %}
+          {% if g.h1 %}<rect x="{{ g.x1 }}" y="{{ g.y1 }}" width="{{ g.w }}" height="{{ g.h1 }}" fill="#94A3B8" rx="1.5"/><text x="{{ g.x1 + g.w / 2 }}" y="{{ g.y1 - 3 }}" text-anchor="middle" fill="#475569">{{ g.ini }}</text>{% endif %}
+          {% if g.h2 %}<rect x="{{ g.x2 }}" y="{{ g.y2 }}" width="{{ g.w }}" height="{{ g.h2 }}" fill="var(--accent)" rx="1.5"/><text x="{{ g.x2 + g.w / 2 }}" y="{{ g.y2 - 3 }}" text-anchor="middle" fill="#1E2328" font-weight="700">{{ g.ret }}</text>{% endif %}
+          <text x="{{ g.cx }}" y="110" text-anchor="middle">{{ g.label }}</text>
+          {% endfor %}
+        </g>
+      </svg>
+      <div class="matlegend" style="margin-top:2px">
+        <span><i style="background:#94A3B8"></i>{{ tr(v.lang, "col_initial") }}</span>
+        <span><i style="background:var(--accent)"></i>{{ tr(v.lang, "col_retest") }}</span>
+      </div>
+    </div>
   </section>
 </section>
 
 {# ===== Retest page 2: status of every initial finding group, then new findings ===== #}
 <section class="major" id="retest-status">
-  {{ run(ctx, v, "Status of Initial Findings") }}
-  <h3>Status of Initial Findings</h3>
-  <p class="cap">Every finding group from the initial assessment, in the same order as the initial report. "Remaining" counts the findings of the group still detected in the retest.</p>
+  {{ run(ctx, v, tr(v.lang, "retest_status_title")) }}
+  <h3>{{ tr(v.lang, "retest_status_title") }}</h3>
+  <p class="cap">{% if v.lang == "id" %}Seluruh kelompok temuan dari asesmen awal. Kolom "Tersisa" menunjukkan jumlah temuan yang masih terdeteksi saat retest.{% else %}Every finding group from the initial assessment, in the same order as the initial report. "Remaining" counts the findings of the group still detected in the retest.{% endif %}</p>
   {% if r.status_rows %}
   <table class="t">
-    <thead><tr><th style="width:5%">#</th><th style="width:44%">Package / Finding</th><th>Severity</th><th class="num">Initial</th><th class="num">Remaining</th><th style="width:20%">Status</th></tr></thead>
+    <thead><tr><th style="width:5%">#</th><th style="width:44%">{{ tr(v.lang, "col_pkg_finding") }}</th><th>{{ tr(v.lang, "col_sev") }}</th><th class="num">{{ tr(v.lang, "col_initial") }}</th><th class="num">{{ tr(v.lang, "col_remaining") }}</th><th style="width:20%">{{ tr(v.lang, "col_status") }}</th></tr></thead>
     <tbody>
     {% for s in r.status_rows %}
     <tr><td>{{ s.index }}</td><td>{{ s.title }}</td><td><span class="sev s{{ s.severity }}">{{ s.severity_label }}</span></td><td class="num">{{ s.findings | num }}</td><td class="num">{{ s.remaining | num }}</td><td><span class="pill {{ s.cls }}">{{ s.label }}</span></td></tr>
@@ -60,7 +111,7 @@
     </tbody>
   </table>
   {% else %}
-  <p class="empty">No findings were recorded in the initial assessment.</p>
+  <p class="empty">{% if v.lang == "id" %}Tidak ada temuan pada asesmen awal.{% else %}No findings were recorded in the initial assessment.{% endif %}</p>
   {% endif %}
 
   {% for sec in r.new_sections %}
@@ -69,7 +120,7 @@
     <p class="cap">{{ sec.caption }}</p>
     {% if sec.rows %}
     <table class="t">
-      <thead><tr><th style="width:5%">#</th><th style="width:44%">Package / Finding</th><th>Severity</th><th class="num">Findings</th><th style="width:30%">Status</th></tr></thead>
+      <thead><tr><th style="width:5%">#</th><th style="width:44%">{{ tr(v.lang, "col_pkg_finding") }}</th><th>{{ tr(v.lang, "col_sev") }}</th><th class="num">{{ tr(v.lang, "col_findings") }}</th><th style="width:30%">{{ tr(v.lang, "col_status") }}</th></tr></thead>
       <tbody>
       {% for s in sec.rows %}
       <tr><td>{{ s.index }}</td><td>{{ s.title }}</td><td><span class="sev s{{ s.severity }}">{{ s.severity_label }}</span></td><td class="num">{{ s.findings | num }}</td><td><span class="pill {{ s.cls }}">{{ s.label }}</span></td></tr>
@@ -77,7 +128,7 @@
       </tbody>
     </table>
     {% else %}
-    <p class="empty">None.</p>
+    <p class="empty">{% if v.lang == "id" %}Tidak ada.{% else %}None.{% endif %}</p>
     {% endif %}
   </section>
   {% endfor %}

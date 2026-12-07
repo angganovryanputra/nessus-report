@@ -105,16 +105,16 @@
     <h2>Workflow in this app</h2>
     <h3>First run</h3>
     <ol>
-      <li>Open <code>/setup</code> and create the first (admin) account.</li>
-      <li>In <strong>Settings</strong>, upload the consultant logo.</li>
-      <li>In <strong>Clients</strong>, add each client with its logo.</li>
+      <li>Open <code>/login</code> (when static seed users are set via <code>.env</code> / <code>scripts/seed_demo.py</code>) or <code>/setup</code> to create the first admin account, then update your password via your username link (<code>/account/password</code>).</li>
+      <li>In <strong>Settings</strong>, optionally upload a consultant logo (the built-in PGNCOM logo is used by default), manage users, and download online ZIP backups.</li>
+      <li>In <strong>Clients</strong>, add each client with its logo, default report language (<code>EN</code> / <code>ID</code>), and cover choice (<strong>A, B, C, or D — PGNCOM Executive</strong>).</li>
     </ol>
     <h3>New assessment</h3>
     <ol>
       <li>Create a request, then upload a <code>.nessus</code> file or link a Nessus scan.</li>
       <li>In the host review, fill in the server names. You can paste from Excel as <code>IP&lt;TAB&gt;Name</code>. The Host Inventory remembers names per client, so the next request is pre-filled.</li>
-      <li>Select the hosts you want, then click <strong>Generate</strong>.</li>
-      <li>Download the PDFs one by one or as a ZIP.</li>
+      <li>Select the hosts you want (or use <em>Bulk Tools</em>), then click <strong>Generate selected</strong>.</li>
+      <li>Download single host PDFs, the multi-host <strong>Executive Summary PDF</strong>, all PDFs as a ZIP, or remediation trackers as <strong>Excel (.xlsx)</strong> and <strong>CSV</strong> from the <em>More</em> menu.</li>
     </ol>
     <h3>Retest</h3>
     <p>From a finished request, click <strong>Start a retest</strong>. The retest must belong to the same client. Each finding is compared with the original scan and gets one status:</p>
@@ -135,7 +135,7 @@
     <h2>This app's CLI</h2>
     <p>You can generate PDFs without the web UI:</p>
     {{ cli_generate() }}
-    <p><code>--hosts</code>, <code>--names</code> and the logos are optional. <code>--cover</code> is A, B or C. <code>names.csv</code> has the columns <code>ip,name</code>; the header row is optional:</p>
+    <p><code>--hosts</code>, <code>--names</code> and the logos are optional. <code>--cover</code> is A, B, C or D; <code>--lang</code> is <code>en</code> or <code>id</code>. <code>names.csv</code> has the columns <code>ip,name</code>; the header row is optional:</p>
     {{ names_csv() }}
     <h3>Inside Docker</h3>
     {{ cli_docker() }}

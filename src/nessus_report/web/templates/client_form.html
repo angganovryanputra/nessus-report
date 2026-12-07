@@ -1,51 +1,141 @@
 {% extends "base.html" %}
-{% block title %}{{ "Edit client" if client else "Add client" }}{% endblock %}
+{% block title %}{{ 'Edit client' if client else 'New client' }} — Nessus Report{% endblock %}
 {% block content %}
-<section class="card">
-  <h1>{{ "Edit client" if client else "Add client" }}</h1>
-  <form method="post" action="{{ '/clients/%d' % client.id if client else '/clients' }}" enctype="multipart/form-data">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>Name <input name="name" value="{{ values.name }}" maxlength="200" required></label>
-    <label>Brand colour <input name="brand_color" value="{{ values.brand_color }}" pattern="#[0-9A-Fa-f]{6}" placeholder="#0B6E79" required></label>
-    <fieldset>
-      <legend>Default cover</legend>
-      {% for cv in covers %}
-      <label class="check"><input type="radio" name="default_cover" value="{{ cv }}" {% if values.default_cover == cv %}checked{% endif %}> Cover {{ cv }}</label>
-      {% endfor %}
-    </fieldset>
-    {% if client and client.logo_path %}
-    <p><img class="logo" src="/assets/{{ client.logo_path }}" alt="Current logo"></p>
-    <label class="check"><input type="checkbox" name="remove_logo" value="true"> Remove the current logo</label>
-    {% endif %}
-    <label>Logo (PNG or JPG, up to 5 MB) <input type="file" name="logo" accept="image/png,image/jpeg"></label>
-    {% if client and client.cover_image_path %}
-    <p><img class="logo" src="/assets/{{ client.cover_image_path }}" alt="Current cover image"></p>
-    <label class="check"><input type="checkbox" name="remove_cover" value="true"> Remove the current cover image</label>
-    {% endif %}
-    <label>Cover image for cover C (PNG or JPG, up to 5 MB, optional) <input type="file" name="cover_image" accept="image/png,image/jpeg"></label>
-    <fieldset>
-      <legend>Report text</legend>
-      <label>Report title <input name="report_title" value="{{ values.report_title }}" maxlength="200" placeholder="Vulnerability Assessment Report"></label>
-      <label>Footer line <input name="footer_text" value="{{ values.footer_text }}" maxlength="300" placeholder="Confidential — intended recipient only"></label>
-      <p class="hint">Shown on every page. Leave empty for "&lt;classification&gt; — intended recipient only".</p>
-      <label>Document number pattern <input name="doc_number_pattern" value="{{ values.doc_number_pattern }}" maxlength="200" placeholder="{ticket}"></label>
-      <p class="hint">Uses {year}, {ticket}, {ip}, {seq}</p>
-      <label>Default classification <input name="default_classification" value="{{ values.default_classification }}" maxlength="50" placeholder="Confidential"></label>
-    </fieldset>
-    <div class="buttons">
-      <button type="submit">Save client</button>
-      <a href="/clients">Cancel</a>
-    </div>
-  </form>
-</section>
-{% if client %}
-<section class="card">
-  <h2>Cover preview</h2>
-  <div class="cover-preview-box">
-    <iframe id="cover-preview" class="cover-preview" title="Cover preview" src="/clients/{{ client.id }}/cover-preview" data-base="/clients/{{ client.id }}/cover-preview" sandbox></iframe>
+<div class="breadcrumb">
+  <a href="/clients">Clients</a>
+  <span class="sep">/</span>
+  <span>{{ client.name if client else 'New client' }}</span>
+</div>
+
+<div class="page-header">
+  <div>
+    <h1>{{ 'Edit ' + client.name if client else 'New client' }}</h1>
+    <p class="sub">Configure default PDF cover layout, report language, branding, and naming rules.</p>
   </div>
-  <p class="hint">Preview of the saved settings. Save to update it.</p>
-</section>
+  {% if client %}
+  <div class="row">
+    <a class="button secondary" href="/clients/{{ client.id }}/inventory">Host inventory</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="{% if client %}split-layout{% endif %}">
+  <div class="card">
+    <form method="post" action="{{ '/clients/' + client.id|string if client else '/clients' }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <label for="client-name">Client name</label>
+      <input id="client-name" name="name" type="text" value="{{ values.name }}" required>
+
+      <div class="grid">
+        <div>
+          <label for="brand_color">Brand colour</label>
+          <div class="color-picker-row">
+            <input type="color" id="brand_color_picker" class="swatch-input" value="{{ values.brand_color if values.brand_color and values.brand_color.startswith('#') and values.brand_color|length == 7 else '#007CB0' }}" aria-label="Colour picker">
+            <input id="brand_color" name="brand_color" type="text" value="{{ values.brand_color }}" placeholder="#007CB0" required>
+          </div>
+        </div>
+        <div>
+          <label for="report_language">Default report language</label>
+          <select id="report_language" name="report_language">
+            <option value="en" {% if (values.report_language or 'en') == 'en' %}selected{% endif %}>English (EN)</option>
+            <option value="id" {% if values.report_language == 'id' %}selected{% endif %}>Bahasa Indonesia (ID)</option>
+          </select>
+        </div>
+      </div>
+
+      <label>Default cover</label>
+      <div class="cover-grid">
+        {% set cover_descs = {
+          'A': 'Classic Corporate — formal grid & accent rule',
+          'B': 'Vertical Stripe — bold edge band & executive metadata',
+          'C': 'Full-Bleed Brand — colored backdrop with white card',
+          'D': 'PGNCOM Executive — dark slate canvas & cyan accents'
+        } %}
+        {% for c in covers %}
+        <label class="cover-option">
+          <div class="cover-option-head">
+            <input type="radio" name="default_cover" value="{{ c }}" {% if values.default_cover == c %}checked{% endif %}>
+            <span>Cover {{ c }}</span>
+          </div>
+          <div class="cover-option-desc">{{ cover_descs.get(c, '') }}</div>
+        </label>
+        {% endfor %}
+      </div>
+
+      <label>Client logo (PNG or JPEG, max 5 MB)</label>
+      {% if client and client.logo_path %}
+      <div class="row">
+        <img class="client-logo-preview" src="/assets/{{ client.logo_path }}" alt="{{ client.name }} logo">
+        <label class="inline-check">
+          <input type="checkbox" name="remove_logo" value="1">
+          Remove current logo
+        </label>
+      </div>
+      {% endif %}
+      <div class="dropzone" data-file-drop>
+        <input type="file" name="logo" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
+        <div class="dropzone-name" data-empty="Drop a logo image or browse (PNG / JPEG).">Drop a logo image or browse (PNG / JPEG).</div>
+      </div>
+
+      <label>Custom cover background image (optional, Cover C / D, PNG or JPEG)</label>
+      {% if client and client.cover_image_path %}
+      <div class="row">
+        <img class="client-logo-preview" src="/assets/{{ client.cover_image_path }}" alt="Cover image">
+        <label class="inline-check">
+          <input type="checkbox" name="remove_cover" value="1">
+          Remove cover image
+        </label>
+      </div>
+      {% endif %}
+      <div class="dropzone" data-file-drop>
+        <input type="file" name="cover_image" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
+        <div class="dropzone-name" data-empty="Drop a cover background image or browse (PNG / JPEG).">Drop a cover background image or browse (PNG / JPEG).</div>
+      </div>
+
+      <h3>Report text</h3>
+      <div class="grid">
+        <div>
+          <label for="report_title">Report title</label>
+          <input id="report_title" name="report_title" type="text" value="{{ values.report_title or '' }}" placeholder="Vulnerability Assessment Report">
+        </div>
+        <div>
+          <label for="default_classification">Default classification</label>
+          <input id="default_classification" name="default_classification" type="text" value="{{ values.default_classification or '' }}" placeholder="Confidential">
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="doc_number_pattern">Document number pattern</label>
+          <input id="doc_number_pattern" name="doc_number_pattern" type="text" value="{{ values.doc_number_pattern or '' }}" placeholder="{year}/{ticket}/{ip}/{seq}">
+          <div class="muted small">Placeholders: <code>{year}</code>, <code>{ticket}</code>, <code>{ip}</code>, <code>{seq}</code></div>
+        </div>
+        <div>
+          <label for="footer_text">Footer line</label>
+          <input id="footer_text" name="footer_text" type="text" value="{{ values.footer_text or '' }}" placeholder="Internal Security Assessment">
+        </div>
+      </div>
+
+      <div class="row">
+        <button type="submit">{{ 'Save changes' if client else 'Create client' }}</button>
+        <a class="button secondary" href="/clients">Cancel</a>
+      </div>
+    </form>
+  </div>
+
+  {% if client %}
+  <div class="card split-sticky">
+    <div class="card-head">
+      <h2>Cover Preview</h2>
+      <span id="preview-dirty" class="badge badge-warn" hidden>Unsaved edits</span>
+    </div>
+    <iframe id="cover-preview" class="cover-frame" data-src="/clients/{{ client.id }}/cover-preview" src="/clients/{{ client.id }}/cover-preview?cover={{ values.default_cover }}&lang={{ values.report_language or 'en' }}" title="Cover preview"></iframe>
+    <p class="muted small">Preview updates when you switch Cover A/B/C/D or Language. Save changes to apply brand colour, logo, and title text.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
 <script src="/static/client.js"></script>
-{% endif %}
 {% endblock %}

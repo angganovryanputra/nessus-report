@@ -81,6 +81,6 @@ def group_findings(findings: list[Finding]) -> list[FindingGroup]:
         g.findings.append(f)
     return sorted(
         groups.values(),
-        key=lambda g: (-(g.max_vpr if g.max_vpr is not None else -1), -g.max_severity,
+        key=lambda g: (-(-1.0 if (mv := g.max_vpr) is None else mv), -g.max_severity,
                        -len(g.findings), g.title),
     )

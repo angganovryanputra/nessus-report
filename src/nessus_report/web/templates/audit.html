@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Audit Log — Nessus Report{% endblock %}
+{% block main_class %}main-wide{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="/settings">Settings</a>
+  <span class="sep">/</span>
+  <span>Audit Log</span>
+</div>
+
+<div class="page-header">
+  <div>
+    <h1>Security Audit Log</h1>
+    <p class="sub">Authentication, role changes, configuration updates, backups, and destructive actions.</p>
+  </div>
+  <div class="row">
+    <a class="button secondary" href="/settings/audit.csv{% if flt.action or flt.actor %}?action={{ flt.action | urlencode }}&amp;actor={{ flt.actor | urlencode }}{% endif %}">{{ icon("download") }} Export CSV</a>
+    <a class="button secondary" href="/settings">Back to Settings</a>
+  </div>
+</div>
+
+<div class="card">
+  <form class="row filter-row" method="get" action="/settings/audit">
+    <input type="text" name="actor" value="{{ flt.actor }}" placeholder="Filter actor username...">
+    <input type="text" name="action" value="{{ flt.action }}" placeholder="Filter action (e.g. auth.login)...">
+    <button type="submit" class="button secondary sm">Filter</button>
+    {% if flt.actor or flt.action %}
+    <a class="button secondary sm" href="/settings/audit">Reset</a>
+    {% endif %}
+  </form>
+
+  {% if not events %}
+  <p class="muted">No audit events match this filter.</p>
+  {% else %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Target</th>
+          <th>IP Address</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in events %}
+        <tr>
+          <td class="small muted">{{ ev.created_at | localtime }}</td>
+          <td><strong>{{ ev.actor_username }}</strong></td>
+          <td><code>{{ ev.action }}</code></td>
+          <td class="small">
+            {% if ev.target_type %}{{ ev.target_type }}{% if ev.target_id %} #{{ ev.target_id }}{% endif %}{% else %}—{% endif %}
+          </td>
+          <td class="small"><code>{{ ev.ip_address or '—' }}</code></td>
+          <td class="small">{{ ev.detail or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if has_prev or has_next %}
+  <div class="row mt-sm">
+    {% if has_prev %}
+    <a class="button secondary sm" href="/settings/audit?page={{ page - 1 }}&amp;actor={{ flt.actor | urlencode }}&amp;action={{ flt.action | urlencode }}">Previous</a>
+    {% endif %}
+    <span class="muted small">Page {{ page }}</span>
+    {% if has_next %}
+    <a class="button secondary sm" href="/settings/audit?page={{ page + 1 }}&amp;actor={{ flt.actor | urlencode }}&amp;action={{ flt.action | urlencode }}">Next</a>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

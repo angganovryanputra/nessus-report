@@ -1,0 +1,238 @@
+{% from "partials/_macros.html.j2" import logo %}
+<!doctype html>
+<html lang="{{ v.lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ v.title }} — {{ ctx.client_name }}</title>
+<style>{{ css }}
+:root { --accent: {{ v.brand }}; --accentInk: {{ v.brand_ink }}; --accentT: {{ v.brand_tint }};
+        --brand: {{ v.brand }}; --brand-ink: {{ v.brand_ink }}; --brand-tint: {{ v.brand_tint }}; --brand-wash: {{ v.brand_wash }}; }
+</style>
+</head>
+<body>
+{% if not body_only %}
+  {% include "covers/" ~ (ctx.cover | lower) ~ ".html.j2" %}
+{% endif %}
+
+{% if not cover_only %}
+<section class="major">
+  <div class="run"><span>{{ ctx.client_name }} · {{ ctx.host.ip }}</span><span>{{ tr(v.lang, "toc_title") }}</span></div>
+  <h2>{{ tr(v.lang, "toc_title") }}</h2>
+  <p class="cap">{{ tr(v.lang, "toc_subtitle") }}</p>
+  <dl class="cover-docmeta" style="margin-bottom: 16px;">
+    <dt>{{ tr(v.lang, "doc_date") }}</dt><dd>{{ v.report_date }}</dd>
+    {% if ctx.doc_number %}<dt>{{ tr(v.lang, "doc_no") }}</dt><dd>{{ ctx.doc_number }}</dd>{% endif %}
+    {% if ctx.requester is defined and ctx.requester %}<dt>{{ tr(v.lang, "doc_requester") }}</dt><dd>{{ ctx.requester }}</dd>{% endif %}
+    {% if ctx.assessor %}<dt>{{ tr(v.lang, "doc_assessor") }}</dt><dd>{{ ctx.assessor }}</dd>{% endif %}
+    <dt>{{ tr(v.lang, "doc_class") }}</dt><dd>{{ ctx.classification }}</dd>
+    <dt>{{ tr(v.lang, "rollup_hosts_in_scope") }}</dt><dd>{{ v.summary.total_hosts }}</dd>
+    <dt>{{ tr(v.lang, "rollup_cred_hosts") }}</dt><dd>{{ v.summary.credentialed_hosts }} / {{ v.summary.total_hosts }}</dd>
+  </dl>
+  <h3>{{ tr(v.lang, "doc_signoff") }}</h3>
+  <div class="signoff-grid" style="margin-bottom: 16px;">
+    <div class="signoff-box">
+      <div class="signoff-role">{{ tr(v.lang, "signoff_prepared") }}</div>
+      <div class="signoff-name">{{ ctx.assessor or ctx.consultant_name }}</div>
+      <div class="signoff-line">{{ v.report_date }}</div>
+    </div>
+    <div class="signoff-box">
+      <div class="signoff-role">{{ tr(v.lang, "signoff_reviewed") }}</div>
+      <div class="signoff-name">{{ ctx.requester if ctx.requester is defined and ctx.requester else ctx.client_name }}</div>
+      <div class="signoff-line">{{ tr(v.lang, "signoff_pending") }}</div>
+    </div>
+    <div class="signoff-box">
+      <div class="signoff-role">{{ tr(v.lang, "signoff_approved") }}</div>
+      <div class="signoff-name">{{ ctx.client_name }}</div>
+      <div class="signoff-line">{{ tr(v.lang, "signoff_pending") }}</div>
+    </div>
+  </div>
+  <h3>{{ tr(v.lang, "toc_contents") }}</h3>
+  <ol class="toc-list">
+    <li><a href="#sec-kpis">{{ tr(v.lang, "rollup_toc_1") }}</a></li>
+    <li><a href="#sec-hosts">{{ tr(v.lang, "rollup_toc_2") }}</a></li>
+    <li><a href="#sec-top">{{ tr(v.lang, "rollup_toc_3") }}</a></li>
+    {% if v.summary.is_retest %}<li><a href="#sec-retest">{{ tr(v.lang, "rollup_toc_4") }}</a></li>{% endif %}
+  </ol>
+</section>
+
+<section class="major" id="sec-kpis">
+  <div class="run"><span>{{ ctx.client_name }} · {{ ctx.host.ip }}</span><span>{{ tr(v.lang, "rollup_kpis") }}</span></div>
+  <h2>{{ tr(v.lang, "rollup_kpis") }}</h2>
+  <div class="risk-card rk-border-{{ v.risk_grade | lower }}">
+    <div class="rk-head">
+      <div><span class="rk-kicker">{{ tr(v.lang, "risk_posture") }}</span><span class="risk-pill rk-{{ v.risk_grade | lower }}">{{ v.risk_label }}</span></div>
+      <div class="rk-score">{{ tr(v.lang, "risk_index") }}: <b>{{ v.risk_score }}/100</b> &middot; {{ tr(v.lang, "unique_cves") }}: <b>{{ ctx.summary.unique_cves | num }}</b> &middot; {{ tr(v.lang, "rollup_kev_total") }}: <b>{{ v.summary.total_kev | num }}</b></div>
+    </div>
+  </div>
+
+  <div class="rollup-kpi-grid">
+    <div class="rollup-kpi">
+      <div class="kl">{{ tr(v.lang, "rollup_hosts_in_scope") }}</div>
+      <div class="kv">{{ v.summary.total_hosts | num }}</div>
+      <div class="ks">{{ tr(v.lang, "rollup_cred_hosts") }}: {{ v.summary.credentialed_hosts }}</div>
+    </div>
+    <div class="rollup-kpi">
+      <div class="kl">{{ sev_crit_lbl if sev_crit_lbl is defined else v.severity_totals[0][1] }} / {{ v.severity_totals[1][1] }}</div>
+      <div class="kv">{{ v.summary.total_crit | num }} / {{ v.summary.total_high | num }}</div>
+      <div class="ks">{{ v.severity_totals[2][1] }}: {{ v.summary.total_med }} · {{ v.severity_totals[3][1] }}: {{ v.summary.total_low }}</div>
+    </div>
+    <div class="rollup-kpi">
+      <div class="kl">{{ tr(v.lang, "unique_cves") }}</div>
+      <div class="kv">{{ ctx.summary.unique_cves | num }}</div>
+      <div class="ks">{{ tr(v.lang, "info_plugins") }}: {{ v.summary.total_info | num }}</div>
+    </div>
+    <div class="rollup-kpi">
+      <div class="kl">{{ tr(v.lang, "rollup_kev_total") }}</div>
+      <div class="kv">{{ v.summary.total_kev | num }}</div>
+      <div class="ks">{{ tr(v.lang, "rollup_kev_sub") }}</div>
+    </div>
+  </div>
+
+  <h3>{{ tr(v.lang, "sla_heading") }}</h3>
+  <table class="t">
+    <thead>
+      <tr>
+        <th>{{ tr(v.lang, "sla_tier") }}</th>
+        <th>{{ tr(v.lang, "sla_window") }}</th>
+        <th>{{ tr(v.lang, "sla_criteria") }}</th>
+        <th class="num">{{ tr(v.lang, "sla_findings") }}</th>
+        <th class="num">{{ tr(v.lang, "hosts_count_lbl") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for srow in v.sla_rows %}
+      <tr>
+        <td><b>{{ srow.tier }}</b></td>
+        <td>{{ srow.window }}</td>
+        <td>{{ srow.criteria }}</td>
+        <td class="num">{{ srow.findings | num }}</td>
+        <td class="num">{{ srow.hosts | num }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="major" id="sec-hosts">
+  <div class="run"><span>{{ ctx.client_name }} · {{ ctx.host.ip }}</span><span>{{ tr(v.lang, "rollup_host_matrix") }}</span></div>
+  <h2>{{ tr(v.lang, "rollup_host_matrix") }}</h2>
+  <table class="t">
+    <thead>
+      <tr>
+        <th>{{ tr(v.lang, "rollup_col_host") }}</th>
+        <th>OS</th>
+        <th>{{ tr(v.lang, "rollup_col_auth") }}</th>
+        <th class="num">Crit</th>
+        <th class="num">High</th>
+        <th class="num">Med</th>
+        <th class="num">Low</th>
+        <th class="num">VPR</th>
+        <th class="num">KEV</th>
+        <th>{{ tr(v.lang, "rollup_col_grade") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for h in v.host_rows %}
+      <tr>
+        <td><b>{{ h.ip }}</b>{% if h.out_of_scope %} <span class="pill msf">{{ tr(v.lang, "out_of_scope_badge") }}</span>{% endif %}{% if h.server_name != "—" %}<br><span class="muted">{{ h.server_name }}</span>{% endif %}</td>
+        <td>{{ h.os_family }}</td>
+        <td>{{ h.auth_short }}</td>
+        <td class="num"><b>{{ h.crit | num }}</b></td>
+        <td class="num">{{ h.high | num }}</td>
+        <td class="num">{{ h.med | num }}</td>
+        <td class="num">{{ h.low | num }}</td>
+        <td class="num">{{ h.max_vpr }}</td>
+        <td class="num">{{ h.kev | num }}</td>
+        <td><span class="risk-pill rk-{{ h.risk_grade | lower }}">{{ h.risk_label }}</span> ({{ h.risk_score }})</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="major" id="sec-top">
+  <div class="run"><span>{{ ctx.client_name }} · {{ ctx.host.ip }}</span><span>{{ tr(v.lang, "rollup_top_cross") }}</span></div>
+  <h2>{{ tr(v.lang, "rollup_top_cross") }}</h2>
+  {% if not v.top_findings %}
+    <p class="muted">{{ tr(v.lang, "rollup_empty_findings") }}</p>
+  {% else %}
+    <table class="t">
+      <thead>
+        <tr>
+          <th style="width:9%">Plugin</th>
+          <th style="width:36%">{{ tr(v.lang, "col_finding") }}</th>
+          <th>{{ tr(v.lang, "col_sev") }}</th>
+          <th class="num">VPR</th>
+          <th class="num">{{ tr(v.lang, "rollup_affected") }}</th>
+          <th style="width:28%">{{ tr(v.lang, "lbl_remed") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in v.top_findings %}
+        <tr>
+          <td class="mono">{{ f.plugin_id }}</td>
+          <td><b>{{ f.title }}</b>{% if f.is_kev %} <span class="pill kev">KEV</span>{% endif %}<br><span class="muted">{{ f.affected_hosts }}</span></td>
+          <td><span class="sev s{{ f.severity }}">{{ f.severity_label }}</span></td>
+          <td class="num"><b>{{ f.max_vpr }}</b></td>
+          <td class="num">{{ f.affected_count }}</td>
+          <td>{{ f.solution_summary }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</section>
+
+{% if v.summary.is_retest %}
+<section class="major" id="sec-retest">
+  <div class="run"><span>{{ ctx.client_name }} · {{ ctx.host.ip }}</span><span>{{ tr(v.lang, "rollup_retest_summary") }}</span></div>
+  <h2>{{ tr(v.lang, "rollup_retest_summary") }}</h2>
+  <div class="rollup-kpi-grid">
+    <div class="rollup-kpi">
+      <div class="kl">{{ tr(v.lang, "rollup_col_fixed") }}</div>
+      <div class="kv">{{ v.summary.retest_totals.get("fixed", 0) | num }}</div>
+    </div>
+    <div class="rollup-kpi">
+      <div class="kl">{{ tr(v.lang, "rollup_col_open") }}</div>
+      <div class="kv">{{ v.summary.retest_totals.get("still_open", 0) | num }}</div>
+    </div>
+    <div class="rollup-kpi">
+      <div class="kl">{{ tr(v.lang, "rollup_col_new") }}</div>
+      <div class="kv">{{ v.summary.retest_totals.get("new_findings", 0) | num }}</div>
+    </div>
+    <div class="rollup-kpi">
+      <div class="kl">{{ tr(v.lang, "col_initial") }} → {{ tr(v.lang, "col_retest") }}</div>
+      <div class="kv">{{ v.summary.retest_totals.get("initial_total", 0) }} → {{ v.summary.retest_totals.get("retest_total", 0) }}</div>
+    </div>
+  </div>
+
+  <table class="t">
+    <thead>
+      <tr>
+        <th>{{ tr(v.lang, "rollup_col_host") }}</th>
+        <th class="num">{{ tr(v.lang, "rollup_col_fixed") }}</th>
+        <th class="num">{{ tr(v.lang, "rollup_col_open") }}</th>
+        <th class="num">{{ tr(v.lang, "rollup_col_new") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for h in v.host_rows %}
+      <tr>
+        <td><b>{{ h.ip }}</b> {% if h.server_name != "—" %}({{ h.server_name }}){% endif %}</td>
+        <td class="num">{{ h.retest_fixed }}</td>
+        <td class="num">{{ h.retest_open }}</td>
+        <td class="num">{{ h.retest_new }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if v.summary.missing_hosts %}
+  <h3 style="margin-top: 14px;">{{ tr(v.lang, "rollup_missing") }}</h3>
+  <p>{{ v.summary.missing_hosts | map(attribute=0) | join(', ') }}</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endif %}
+</body>
+</html>

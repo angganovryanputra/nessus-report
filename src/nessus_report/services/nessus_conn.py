@@ -1,6 +1,7 @@
 """The Nessus connection: from the environment, else from the encrypted ``settings`` row."""
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -91,6 +92,18 @@ def key_hint(session: Session, settings: Settings) -> str | None:
     return conn.access_key[-4:] if conn else None
 
 
-def open_client(conn: NessusConn, transport: httpx.BaseTransport | None = None) -> NessusClient:
-    return NessusClient(conn.url, conn.access_key, conn.secret_key, verify=conn.verify,
-                        transport=transport)
+def open_client(
+    conn: NessusConn,
+    transport: httpx.BaseTransport | None = None,
+    max_bytes: int | None = None,
+    stop_event: threading.Event | None = None,
+) -> NessusClient:
+    return NessusClient(
+        conn.url,
+        conn.access_key,
+        conn.secret_key,
+        verify=conn.verify,
+        transport=transport,
+        max_bytes=max_bytes,
+        stop_event=stop_event,
+    )

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Delete request{% endblock %}
 {% block content %}
-<section class="card narrow">
+<section class="card card-narrow">
   <h1>Delete request {{ req.ticket_no }}?</h1>
   <p>This deletes the request for {{ req.client.name }} with its hosts, findings, PDFs, ZIP and uploaded scan.
      You will not be able to run a retest against this request afterwards.</p>
@@ -16,11 +16,11 @@
   <form method="post" action="/requests/{{ req.id }}/delete">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if retests %}
-    <label class="check"><input type="checkbox" name="force" value="true" required> Also delete the {{ retests | length }} retest{{ "s" if retests | length != 1 }}</label>
+    <label class="inline-check"><input type="checkbox" name="force" value="true" required> Also delete the {{ retests | length }} retest{{ "s" if retests | length != 1 }}</label>
     {% endif %}
-    <div class="buttons">
-      <button type="submit" class="danger">Delete request</button>
-      <a href="/requests/{{ req.id }}">Cancel</a>
+    <div class="row mt-sm">
+      <button type="submit" class="button danger">Delete request</button>
+      <a class="button secondary" href="/requests/{{ req.id }}">Cancel</a>
     </div>
   </form>
 </section>

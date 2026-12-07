@@ -1,129 +1,293 @@
-// Request pages: progress polling, retest parent filter, scan source toggle, select-all.
-// Loaded as a file because the Content-Security-Policy forbids inline scripts.
 (function () {
   "use strict";
 
-  // Progress: poll the status JSON every 2 s; reload once the request is no longer busy.
-  var progress = document.getElementById("progress");
-  if (progress && progress.dataset.url) {
-    var poll = function () {
-      fetch(progress.dataset.url, { credentials: "same-origin", headers: { Accept: "application/json" } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) {
-          if (!d) { return; }
-          if (!d.busy || d.status !== progress.dataset.status) { window.location.reload(); return; }
-          if (d.status === "generating") {
-            progress.textContent = "Generating reports: " + (d.done + d.failed) + " of " + d.total + " finished.";
-          }
-          window.setTimeout(poll, 2000);
-        })
-        .catch(function () { window.setTimeout(poll, 5000); });
-    };
-    window.setTimeout(poll, 2000);
+  // === Request Create / Edit Form ===========================================
+  var sourceRadios = document.querySelectorAll('input[name="source"]');
+  var uploadPanel = document.getElementById("upload-panel");
+  var scanPanel = document.getElementById("scan-panel");
+  var uploadInput = uploadPanel ? uploadPanel.querySelector('input[type="file"][name="nessus_file"]') : null;
+
+  function syncSource() {
+    var checked = document.querySelector('input[name="source"]:checked');
+    var mode = checked ? checked.value : "upload";
+    if (uploadPanel) uploadPanel.hidden = mode !== "upload";
+    if (scanPanel) scanPanel.hidden = mode !== "scan";
+    if (uploadInput) uploadInput.disabled = mode !== "upload";
   }
 
-  // New request form: show the parent select only for retests, limited to the chosen client.
-  var form = document.getElementById("request-form");
-  if (form) {
-    var client = document.getElementById("client-select");
-    var parent = document.getElementById("parent-select");
-    var parentField = document.getElementById("parent-field");
-    var uploadField = document.getElementById("upload-field");
-    var scanField = document.getElementById("scan-field");
-    var checked = function (name) {
-      var el = form.querySelector('input[name="' + name + '"]:checked');
-      return el ? el.value : "";
-    };
-    var sync = function () {
-      var retest = checked("kind") === "retest";
-      parentField.hidden = !retest;
-      parent.required = retest;
-      Array.prototype.forEach.call(parent.options, function (opt) {
-        if (!opt.value) { return; }
-        var show = opt.dataset.client === client.value;
-        opt.hidden = !show;
-        opt.disabled = !show;
-        if (!show && opt.selected) { parent.value = ""; }
-      });
-      var scan = checked("source") === "scan";
-      if (uploadField) { uploadField.hidden = scan; }
-      if (scanField) { scanField.hidden = !scan; }
-    };
-    form.addEventListener("change", sync);
-    sync();
+  if (sourceRadios.length) {
+    sourceRadios.forEach(function (r) { r.addEventListener("change", syncSource); });
+    syncSource();
   }
 
-  // Scan picker: client-side filters and the past-runs list of the chosen scan.
+  var kindRadios = document.querySelectorAll('input[name="kind"]');
+  var parentPanel = document.getElementById("parent-panel");
+
+  function syncKind() {
+    var checked = document.querySelector('input[name="kind"]:checked');
+    if (parentPanel && checked) {
+      parentPanel.hidden = checked.value !== "retest";
+    }
+  }
+
+  if (kindRadios.length) {
+    kindRadios.forEach(function (r) { r.addEventListener("change", syncKind); });
+    syncKind();
+  }
+
+  // Nessus scan table filter + history loader
   var scanTable = document.getElementById("scan-table");
-  if (scanTable) {
-    var rows = Array.prototype.slice.call(scanTable.querySelectorAll("tbody tr"));
-    var search = document.getElementById("scan-search");
-    var folderSel = document.getElementById("scan-folder");
-    var statusSel = document.getElementById("scan-status");
-    var empty = document.getElementById("scan-empty");
-    var run = document.getElementById("scan-run");
-    var runNote = document.getElementById("scan-run-note");
-    var applyFilters = function () {
-      var q = search.value.trim().toLowerCase();
-      var folder = folderSel ? folderSel.value : "";
-      var status = statusSel.value;
-      var shown = 0;
-      rows.forEach(function (row) {
-        var ok = (!q || row.dataset.search.indexOf(q) !== -1) &&
-          (!folder || row.dataset.folder === folder) &&
-          (!status || row.dataset.status === status);
-        row.hidden = !ok;
-        if (ok) { shown += 1; }
-        var radio = row.querySelector('input[name="nessus_scan_id"]');
-        if (!ok && radio && radio.checked) { radio.checked = false; loadRuns(""); }
+  var scanFolder = document.getElementById("scan-folder");
+  var scanStatus = document.getElementById("scan-status");
+  var scanSearch = document.getElementById("scan-search");
+  var scanRunSelect = document.getElementById("scan-run");
+
+  function filterScans() {
+    if (!scanTable) return;
+    var f = scanFolder ? scanFolder.value : "";
+    var st = scanStatus ? scanStatus.value : "";
+    var q = scanSearch ? scanSearch.value.trim().toLowerCase() : "";
+    scanTable.querySelectorAll("tbody tr[data-scan-row]").forEach(function (tr) {
+      var okF = !f || (tr.dataset.folder || "") === f;
+      var okS = !st || (tr.dataset.status || "") === st;
+      var okQ = !q || (tr.dataset.search || "").indexOf(q) !== -1;
+      tr.hidden = !(okF && okS && okQ);
+    });
+  }
+
+  [scanFolder, scanStatus, scanSearch].forEach(function (el) {
+    if (el) el.addEventListener(el === scanSearch ? "input" : "change", filterScans);
+  });
+
+  var historyAbort = null;
+
+  function loadScanHistory(scanId, resetSelected) {
+    if (!scanRunSelect || !scanId) return;
+    if (resetSelected) {
+      scanRunSelect.dataset.selected = "";
+    }
+    var preselected = scanRunSelect.dataset.selected || "";
+    scanRunSelect.innerHTML = '<option value="">Latest completed run</option>';
+    if (historyAbort) {
+      historyAbort.abort();
+    }
+    historyAbort = typeof AbortController === "function" ? new AbortController() : null;
+    fetch("/nessus/scans/" + encodeURIComponent(scanId) + "/history", {
+      headers: { Accept: "application/json" },
+      signal: historyAbort ? historyAbort.signal : undefined
+    })
+      .then(function (r) {
+        if (r.status === 401 || (r.redirected && r.url && r.url.indexOf("/login") !== -1)) {
+          window.location.href = "/login";
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.runs)) return;
+        data.runs.forEach(function (run) {
+          var opt = document.createElement("option");
+          opt.value = String(run.history_id);
+          opt.textContent = "#" + run.history_id + (run.finished ? " — " + run.finished : "");
+          if (preselected && String(run.history_id) === preselected) {
+            opt.selected = true;
+          }
+          scanRunSelect.appendChild(opt);
+        });
+      })
+      .catch(function (err) {
+        if (err && err.name === "AbortError") return;
       });
-      if (empty) { empty.hidden = shown > 0 || rows.length === 0; }
-    };
-    [search, folderSel, statusSel].forEach(function (el) {
-      if (el) { el.addEventListener("input", applyFilters); el.addEventListener("change", applyFilters); }
-    });
-    var loadRuns = function (scanId, wanted) {
-      run.length = 1;
-      run.value = "";
-      if (runNote) { runNote.hidden = true; }
-      if (!scanId) { return; }
-      fetch("/nessus/scans/" + encodeURIComponent(scanId) + "/history",
-            { credentials: "same-origin", headers: { Accept: "application/json" } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) {
-          if (!d || !d.runs) { if (runNote) { runNote.hidden = false; } return; }
-          d.runs.forEach(function (item) {
-            var opt = document.createElement("option");
-            opt.value = String(item.history_id);
-            opt.textContent = item.finished + " (" + item.status + ")";
-            run.appendChild(opt);
-          });
-          if (wanted) { run.value = wanted; if (run.value !== wanted) { run.value = ""; } }
-        })
-        .catch(function () { if (runNote) { runNote.hidden = false; } });
-    };
-    scanTable.addEventListener("change", function (e) {
-      if (e.target && e.target.name === "nessus_scan_id") { loadRuns(e.target.value); }
-    });
-    var current = scanTable.querySelector('input[name="nessus_scan_id"]:checked');
-    if (current) { loadRuns(current.value, run.dataset.selected || ""); }
-    applyFilters();
   }
 
-  // Select-all checkbox for host and storage tables.
-  var all = document.getElementById("select-all");
-  if (all) {
-    var boxes = document.querySelectorAll("input.host-check");
-    all.checked = boxes.length > 0 && Array.prototype.every.call(boxes, function (b) { return b.checked; });
-    all.addEventListener("change", function () {
-      Array.prototype.forEach.call(boxes, function (b) { b.checked = all.checked; });
+  if (scanTable) {
+    function selectScanRow(tr, resetSelected) {
+      var radio = tr.querySelector('input[type="radio"][name="nessus_scan_id"]');
+      if (!radio) return;
+      radio.checked = true;
+      scanTable.querySelectorAll("tbody tr").forEach(function (r) {
+        r.classList.toggle("row-selected", r === tr);
+      });
+      loadScanHistory(radio.value, resetSelected);
+    }
+
+    scanTable.querySelectorAll("tbody tr[data-pick-scan]").forEach(function (tr) {
+      tr.addEventListener("click", function () {
+        selectScanRow(tr, true);
+      });
+      var radio = tr.querySelector('input[type="radio"][name="nessus_scan_id"]');
+      if (radio) {
+        radio.addEventListener("change", function () {
+          if (radio.checked) {
+            selectScanRow(tr, true);
+          }
+        });
+      }
+    });
+    var checkedScan = scanTable.querySelector('input[name="nessus_scan_id"]:checked');
+    if (checkedScan) {
+      loadScanHistory(checkedScan.value, false);
+    }
+  }
+
+  // === Request Detail Workbench =============================================
+  var hostsForm = document.getElementById("hosts-form");
+  var selectAll = document.getElementById("select-all");
+  var generateBtn = document.getElementById("generate-selected-btn");
+  var isDirty = false;
+
+  function visibleChecks() {
+    return Array.prototype.slice.call(document.querySelectorAll(".host-check"));
+  }
+
+  function syncSelectionState() {
+    var checks = visibleChecks();
+    var visChecked = checks.filter(function (c) { return c.checked; }).length;
+    if (selectAll) {
+      selectAll.checked = checks.length > 0 && visChecked === checks.length;
+      selectAll.indeterminate = visChecked > 0 && visChecked < checks.length;
+    }
+    if (generateBtn && hostsForm) {
+      var hiddenSel = parseInt(hostsForm.dataset.hiddenSelected || "0", 10) || 0;
+      generateBtn.textContent = "Generate selected (" + (hiddenSel + visChecked) + ")";
+    }
+  }
+
+  if (selectAll) {
+    selectAll.addEventListener("change", function () {
+      var on = selectAll.checked;
+      visibleChecks().forEach(function (c) { c.checked = on; });
+      isDirty = true;
+      syncSelectionState();
     });
   }
 
-  // Forms that ask before submitting (bulk deletes).
-  Array.prototype.forEach.call(document.querySelectorAll("form[data-confirm]"), function (f) {
-    f.addEventListener("submit", function (e) {
-      if (!window.confirm(f.dataset.confirm)) { e.preventDefault(); }
+  visibleChecks().forEach(function (c) {
+    c.addEventListener("change", function () {
+      isDirty = true;
+      syncSelectionState();
     });
   });
+
+  document.querySelectorAll("[data-quick-select]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var mode = btn.dataset.quickSelect;
+      visibleChecks().forEach(function (c) {
+        var tr = c.closest("tr");
+        if (!tr) return;
+        if (mode === "none") {
+          c.checked = false;
+        } else if (mode === "valid") {
+          c.checked = tr.dataset.valid === "1";
+        } else if (mode === "crit-high") {
+          var crit = parseInt(tr.dataset.crit || "0", 10) || 0;
+          var high = parseInt(tr.dataset.high || "0", 10) || 0;
+          c.checked = crit > 0 || high > 0;
+        } else if (mode === "unnamed") {
+          var inp = tr.querySelector('input[name="server_name"]');
+          c.checked = inp ? inp.value.trim() === "" : false;
+        }
+      });
+      isDirty = true;
+      syncSelectionState();
+    });
+  });
+
+  if (hostsForm) {
+    hostsForm.querySelectorAll('input[name="server_name"]').forEach(function (inp) {
+      inp.addEventListener("input", function () { isDirty = true; });
+    });
+    hostsForm.addEventListener("submit", function () { isDirty = false; });
+    syncSelectionState();
+  }
+
+  window.addEventListener("beforeunload", function (e) {
+    if (isDirty) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  // Visibility-aware polling for importing / waiting_scan / generating
+  var progressEl = document.getElementById("progress");
+  var progressBar = document.getElementById("progress-bar");
+  var pollTimer = null;
+  var pollInFlight = false;
+  var pollBackoff = 5000;
+
+  if (progressEl && progressEl.dataset.poll === "1") {
+    var reqId = progressEl.dataset.requestId;
+    var schedulePoll = function (delay) {
+      window.clearTimeout(pollTimer);
+      if (!document.hidden) {
+        pollTimer = window.setTimeout(poll, delay);
+      }
+    };
+    var poll = function () {
+      if (document.hidden || pollInFlight) return;
+      pollInFlight = true;
+      fetch("/requests/" + encodeURIComponent(reqId) + "/status", {
+        headers: { Accept: "application/json" }
+      })
+        .then(function (r) {
+          if (r.status === 401 || (r.redirected && r.url && r.url.indexOf("/login") !== -1)) {
+            window.location.href = "/login";
+            return { stop: true };
+          }
+          if (!r.ok) {
+            return { transientError: true };
+          }
+          var ct = (r.headers.get("content-type") || "").toLowerCase();
+          if (ct.indexOf("application/json") === -1) {
+            window.location.href = "/login";
+            return { stop: true };
+          }
+          return r.json();
+        })
+        .then(function (d) {
+          pollInFlight = false;
+          if (!d || d.stop) return;
+          if (d.transientError) {
+            pollBackoff = Math.min(30000, pollBackoff * 2);
+            schedulePoll(pollBackoff);
+            return;
+          }
+          pollBackoff = 5000;
+          if (!d.busy) {
+            window.location.reload();
+            return;
+          }
+          var total = d.total || 0;
+          var done = d.done || 0;
+          if (progressBar) {
+            progressBar.max = total || 1;
+            progressBar.value = done;
+          }
+          if (d.status === "generating" && total > 0) {
+            var pct = Math.round((done * 100) / total);
+            progressEl.textContent =
+              d.label + ": " + done + " / " + total + " completed (" + pct + "%)" +
+              (d.failed ? " · " + d.failed + " failed" : "");
+          } else {
+            progressEl.textContent = d.label + "...";
+          }
+          var delay = d.status === "waiting_scan" ? 15000 : 2500;
+          schedulePoll(delay);
+        })
+        .catch(function () {
+          pollInFlight = false;
+          pollBackoff = Math.min(30000, pollBackoff * 2);
+          schedulePoll(pollBackoff);
+        });
+    };
+
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && !pollInFlight) {
+        window.clearTimeout(pollTimer);
+        poll();
+      }
+    });
+
+    schedulePoll(progressEl.dataset.status === "waiting_scan" ? 15000 : 2500);
+  }
 })();
