@@ -1,58 +1,58 @@
 {% extends "base.html" %}
-{% block title %}Storage — Nessus Report{% endblock %}
+{% block title %}{{ _("Storage") }} — Nessus Report{% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
-    <h1>Local Storage</h1>
-    <p class="sub">Inspect disk usage and archive old request artifacts while preserving scan snapshots in SQLite.</p>
+    <h1>{{ _("Local Storage") }}</h1>
+    <p class="sub">{{ _("Inspect disk usage and archive old request artifacts while preserving scan snapshots in SQLite.") }}</p>
   </div>
 </div>
 
 {% set disk_pct = (disk.used * 100 / disk.total) if disk.total else 0 %}
 <div class="kpi-grid">
   <div class="kpi-card kpi-dark">
-    <div class="kpi-label">App Data Directory</div>
+    <div class="kpi-label">{{ _("App Data Directory") }}</div>
     <div class="kpi-value">{{ disk.data_dir_bytes | filesize }}</div>
-    <div class="kpi-sub">SQLite DB, uploads, PDFs &amp; assets</div>
+    <div class="kpi-sub">{{ _("SQLite DB, uploads, PDFs &amp; assets") }}</div>
   </div>
   <div class="kpi-card {% if disk_pct >= 85 %}kpi-warn{% endif %}">
-    <div class="kpi-label">Volume Used</div>
+    <div class="kpi-label">{{ _("Volume Used") }}</div>
     <div class="kpi-value">{{ disk.used | filesize }}</div>
-    <div class="kpi-sub">{{ disk.free | filesize }} free of {{ disk.total | filesize }}</div>
+    <div class="kpi-sub">{{ disk.free | filesize }} {{ _("free of") }} {{ disk.total | filesize }}</div>
     <meter value="{{ disk.used }}" min="0" max="{{ disk.total or 1 }}"></meter>
   </div>
 </div>
 
 <div class="card">
-  <h2>Request Local Files ({{ rows|length }})</h2>
+  <h2>{{ _("Request Local Files (") }}{{ rows|length }})</h2>
   {% if not rows %}
-  <p class="muted">No local upload or generated PDF files are currently stored on disk.</p>
+  <p class="muted">{{ _("No local upload or generated PDF files are currently stored on disk.") }}</p>
   {% else %}
   <form method="post" action="/storage/delete-files"
-        data-confirm="Delete local files for selected requests? They will be archived (DB data kept).">
+        data-confirm="{{ _('Delete local files for selected requests? They will be archived (DB data kept).') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="table-scroll">
       <table>
         <thead>
           <tr>
             {% if not user or user.is_admin %}<th></th>{% endif %}
-            <th>Request</th>
-            <th>Client</th>
-            <th>Kind</th>
-            <th>Status</th>
-            <th class="num">Size on disk</th>
+            <th>{{ _("Request") }}</th>
+            <th>{{ _("Client") }}</th>
+            <th>{{ _("Kind") }}</th>
+            <th>{{ _("Status") }}</th>
+            <th class="num">{{ _("Size on disk") }}</th>
           </tr>
         </thead>
         <tbody>
           {% for r, size in rows %}
           <tr>
             {% if not user or user.is_admin %}
-            <td><input type="checkbox" name="request_id" value="{{ r.id }}" aria-label="Select {{ r.ticket_no }}"></td>
+            <td><input type="checkbox" name="request_id" value="{{ r.id }}" aria-label="{{ _('Select {name}', name=r.ticket_no) }}"></td>
             {% endif %}
             <td><a href="/requests/{{ r.id }}"><strong>{{ r.ticket_no }}</strong></a></td>
             <td>{{ r.client.name }}</td>
-            <td><span class="badge">{{ kinds.get(r.kind, r.kind) }}</span></td>
-            <td><span class="badge">{{ labels.get(r.status, r.status) }}</span></td>
+            <td><span class="badge">{{ tm(kinds.get(r.kind, r.kind)) }}</span></td>
+            <td><span class="badge">{{ tm(labels.get(r.status, r.status)) }}</span></td>
             <td class="num">{{ size | filesize }}</td>
           </tr>
           {% endfor %}
@@ -61,7 +61,7 @@
     </div>
     {% if not user or user.is_admin %}
     <div class="row">
-      <button type="submit" class="button danger">Delete local files</button>
+      <button type="submit" class="button danger">{{ _("Delete local files") }}</button>
     </div>
     {% endif %}
   </form>

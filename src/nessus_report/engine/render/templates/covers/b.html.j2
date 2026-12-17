@@ -1,34 +1,23 @@
-{% from "partials/_macros.html.j2" import logo, sevbar %}
-{# Cover B — Corporate Sidebar with contrast-safe brand ink & risk summary. #}
-<div class="cover cover-b">
-  <div class="band" style="background:{{ v.brand_tint }};border-right:3px solid {{ v.brand }}">
-    {{ logo(v.client_logo, ctx.client_name, "client") }}
-    <div class="band-risk">
-      <div class="band-risk-lbl">{{ tr(v.lang, "risk_posture") }}</div>
-      <span class="risk-pill rk-{{ v.risk_grade | lower }}">{{ v.risk_label }}</span>
-      <div class="band-sev-list">
-        {% for sev, label, n in v.severity_totals %}
-        <div><span>{{ label }}</span><b>{{ n | num }}</b></div>
-        {% endfor %}
-      </div>
-    </div>
-    <div class="client-name" style="color:{{ v.brand_ink }}">{{ ctx.client_name }}</div>
-  </div>
-  <div class="body">
-    <div class="inner">
-      <div class="cover-badges"><span class="cover-badge">{{ v.assessment_badge }}</span></div>
-      <div class="kicker">{{ v.title }}</div>
-      {% if v.server_name != "—" %}<div class="server">{{ v.server_name }}</div>{% endif %}
-      <div class="cover-ip {{ v.cover_ip_cls }}" style="color:{{ v.brand_ink }}">{{ ctx.host.ip }}</div>
-      {% if v.fqdn != "—" %}<div class="fqdn mono">{{ v.fqdn }}</div>{% endif %}
-      <div class="rule"></div>
-      {{ sevbar(v) }}
-      <div class="rule"></div>
+{% from "partials/_macros.html.j2" import logo %}
+{% from "covers/_parts.html.j2" import vars, title_cls, target, findings, parties, classification %}
+{# Cover B, Sidebar: deep brand column with logo and document details; target on white. #}
+<div class="cover cover-b cv cv-b" style="{{ vars(v) }}">
+  <aside class="b-side cv-dark">
+    <div class="cv-tile">{{ logo(v.client_logo, ctx.client_name, "client") }}</div>
+    <div class="b-side-bottom">
+      {{ parties(ctx, v) }}
       {% include "covers/_docmeta.html.j2" %}
     </div>
-    <div class="b-bottom">
-      {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
-      <div class="foot">{{ v.footer }}</div>
-    </div>
+  </aside>
+  <div class="b-body">
+    <header class="b-top">{{ classification(ctx) }}{{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}</header>
+    <main class="b-main">
+      <div class="cv-badge">{{ v.assessment_badge }}</div>
+      <h1 class="cv-title {{ title_cls(v) }}">{{ v.title }}</h1>
+      <div class="cv-client">{{ ctx.client_name }}</div>
+      {{ target(ctx, v) }}
+    </main>
+    <section class="b-find">{{ findings(ctx, v) }}</section>
+    <footer class="b-foot cv-footer">{{ v.footer }}</footer>
   </div>
 </div>

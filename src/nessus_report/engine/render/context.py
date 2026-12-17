@@ -3,11 +3,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal
 
 from ..analytics import HostSummary
 from ..models import HostData
 from ..retest import RetestResult
+from .covers import normalize_cover
 
 DEFAULT_BRAND = "#0B6E79"
 CONSULTANT_DEFAULT = "PT. PGAS Telekomunikasi Nusantara (PGNCOM)"
@@ -21,7 +21,7 @@ class ReportContext:
     client_logo: str | None  # data URI (PNG/JPEG)
     brand_color: str  # hex "#RRGGBB"
     cover_image: str | None  # data URI (PNG/JPEG)
-    cover: Literal["A", "B", "C", "D"]
+    cover: str  # a code from covers.COVERS
     doc_number: str | None
     report_date: date
     assessor: str | None
@@ -40,8 +40,7 @@ class ReportContext:
     sla_days: dict[str, int] | None = None
 
     def __post_init__(self) -> None:
-        c = (self.cover or "A").strip().upper()
-        self.cover = c if c in ("A", "B", "C", "D") else "A"  # type: ignore[assignment]
+        self.cover = normalize_cover(self.cover)
         self.classification = localize_classification(self.classification, self.language)
 
 

@@ -1035,3 +1035,27 @@ label:has(+ :is(input, select, textarea)[required])::after {
   content: " *";
   color: #B42318;
 }
+
+/* UI language switch in the header: current language bold, the other one muted. */
+.topbar .lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--r-ctrl);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #94a3b8;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  transition-property: background-color, color, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-ui);
+}
+.topbar .lang-switch .nav-icon { margin-right: 3px; }
+.topbar .lang-switch .lang-cur { color: #fff; }
+.topbar .lang-switch .lang-sep { opacity: 0.5; }
+.topbar .lang-switch:hover { background: rgba(255, 255, 255, 0.09); color: #e2e8f0; text-decoration: none; }
+.topbar .lang-switch:active { transform: scale(0.96); }

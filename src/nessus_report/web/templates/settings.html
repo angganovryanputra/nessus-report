@@ -1,57 +1,57 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Settings — Nessus Report{% endblock %}
+{% block title %}{{ _("Settings") }} — Nessus Report{% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
-    <h1>System Settings</h1>
-    <p class="sub">Configure consultant branding, Nessus API connection, and portal users.</p>
+    <h1>{{ _("System Settings") }}</h1>
+    <p class="sub">{{ _("Configure consultant branding, Nessus API connection, and portal users.") }}</p>
   </div>
   <div class="row">
-    <a class="button secondary" href="/settings/audit">Audit Log</a>
-    <a class="button secondary" href="/settings/nessus">Nessus Connection</a>
+    <a class="button secondary" href="/settings/audit">{{ _("Audit Log") }}</a>
+    <a class="button secondary" href="/settings/nessus">{{ _("Nessus Connection") }}</a>
   </div>
 </div>
 
 <div class="card">
-  <h2>Your Company Branding (Consultant)</h2>
-  <p class="muted small">Your company name and logo appear on every report: on the cover, in the document sign-off and in the header of every page.</p>
+  <h2>{{ _("Your Company Branding (Consultant)") }}</h2>
+  <p class="muted small">{{ _("Your company name and logo appear on every report: on the cover, in the document sign-off and in the header of every page.") }}</p>
   <form method="post" action="/settings" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="consultant_name">Your company / consultant organisation</label>
+    <label for="consultant_name">{{ _("Your company / consultant organisation") }}</label>
     <input id="consultant_name" name="consultant_name" type="text" value="{{ consultant_name }}" placeholder="{{ consultant_default }}">
 
-    <label>Your company logo (PNG, JPG, WebP, GIF, BMP or TIFF; max 5 MB; transparent PNG recommended)</label>
+    <label>{{ _("Your company logo (PNG, JPG, WebP, GIF, BMP or TIFF; max 5 MB; transparent PNG recommended)") }}</label>
     {% if consultant_logo %}
     <div class="row">
-      <img class="client-logo-preview" src="/assets/{{ consultant_logo }}" alt="Consultant logo">
+      <img class="client-logo-preview" src="/assets/{{ consultant_logo }}" alt="{{ _('Consultant logo') }}">
       <label class="inline-check">
         <input type="checkbox" name="remove_logo" value="1">
-        Remove current logo
+        {{ _("Remove current logo") }}
       </label>
     </div>
     {% elif consultant_logo_default %}
     <div class="row">
-      <img class="client-logo-preview" src="{{ consultant_logo_default }}" alt="Built-in default logo">
-      <span class="muted small">Built-in default logo, used until you upload your own.</span>
+      <img class="client-logo-preview" src="{{ consultant_logo_default }}" alt="{{ _('Built-in default logo') }}">
+      <span class="muted small">{{ _("Built-in default logo, used until you upload your own.") }}</span>
     </div>
     {% else %}
-    <p class="muted small">No logo yet: reports show the company name only.</p>
+    <p class="muted small">{{ _("No logo yet: reports show the company name only.") }}</p>
     {% endif %}
     <div class="dropzone" data-file-drop>
       <input type="file" name="consultant_logo" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
-      <div class="dropzone-name" data-empty="Drop your company logo or browse. Empty margins are trimmed automatically.">Drop your company logo or browse. Empty margins are trimmed automatically.</div>
+      <div class="dropzone-name" data-empty="{{ _('Drop your company logo or browse. Empty margins are trimmed automatically.') }}">{{ _("Drop your company logo or browse. Empty margins are trimmed automatically.") }}</div>
     </div>
 
     <div class="row mt-sm">
-      <button type="submit">Save branding</button>
+      <button type="submit">{{ _("Save branding") }}</button>
     </div>
   </form>
 </div>
 
 <div class="card">
   <div class="card-head">
-    <h2>Users ({{ users|length }})</h2>
+    <h2>{{ _("Users (") }}{{ users|length }})</h2>
   </div>
   {% if user_error %}
   <div class="error" role="alert">{{ user_error }}</div>
@@ -60,23 +60,23 @@
     <table>
       <thead>
         <tr>
-          <th>Username</th>
-          <th>Role</th>
-          <th>Actions</th>
+          <th>{{ _("Username") }}</th>
+          <th>{{ _("Role") }}</th>
+          <th>{{ _("Actions") }}</th>
         </tr>
       </thead>
       <tbody>
         {% for u in users %}
         <tr>
-          <td><strong>{{ u.username }}</strong>{% if user and u.id == user.id %} <span class="badge badge-info">You</span>{% endif %}</td>
+          <td><strong>{{ u.username }}</strong>{% if user and u.id == user.id %} <span class="badge badge-info">{{ _("You") }}</span>{% endif %}</td>
           <td>
             {% set erole = u.effective_role %}
             {% if erole == 'admin' %}
-            <span class="badge badge-ok">Admin</span>
+            <span class="badge badge-ok">{{ _("Admin") }}</span>
             {% elif erole == 'viewer' %}
-            <span class="badge badge-muted">Viewer</span>
+            <span class="badge badge-muted">{{ _("Viewer") }}</span>
             {% else %}
-            <span class="badge badge-info">Operator</span>
+            <span class="badge badge-info">{{ _("Operator") }}</span>
             {% endif %}
           </td>
           <td>
@@ -84,27 +84,27 @@
               {% if not user or u.id != user.id %}
               <form class="inline row" method="post" action="/settings/users/{{ u.id }}/role">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <select name="role" aria-label="Role for {{ u.username }}">
-                  <option value="admin" {% if erole == 'admin' %}selected{% endif %}>Admin</option>
-                  <option value="operator" {% if erole == 'operator' %}selected{% endif %}>Operator</option>
-                  <option value="viewer" {% if erole == 'viewer' %}selected{% endif %}>Viewer</option>
+                <select name="role" aria-label="{{ _('Role for {name}', name=u.username) }}">
+                  <option value="admin" {% if erole == 'admin' %}selected{% endif %}>{{ _("Admin") }}</option>
+                  <option value="operator" {% if erole == 'operator' %}selected{% endif %}>{{ _("Operator") }}</option>
+                  <option value="viewer" {% if erole == 'viewer' %}selected{% endif %}>{{ _("Viewer") }}</option>
                 </select>
-                <button type="submit" class="button secondary sm">Set role</button>
+                <button type="submit" class="button secondary sm">{{ _("Set role") }}</button>
               </form>
               {% endif %}
               <form class="inline row" method="post" action="/settings/users/{{ u.id }}/password">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input type="password" class="inline-input" name="new_password" autocomplete="new-password" placeholder="New password (min 10)" required>
-                <button type="submit" class="button secondary sm">Reset password</button>
+                <input type="password" class="inline-input" name="new_password" autocomplete="new-password" placeholder="{{ _('New password (min 10)') }}" required>
+                <button type="submit" class="button secondary sm">{{ _("Reset password") }}</button>
               </form>
               {% if not user or u.id != user.id %}
               <form class="inline" method="post" action="/settings/users/{{ u.id }}/delete"
-                    data-confirm="Delete user {{ u.username }}?">
+                    data-confirm="{{ _('Delete user {name}?', name=u.username) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="button danger sm">{{ icon("trash-2") }} Delete</button>
+                <button type="submit" class="button danger sm">{{ icon("trash-2") }} {{ _("Delete") }}</button>
               </form>
               {% else %}
-              <span class="muted small">Current account</span>
+              <span class="muted small">{{ _("Current account") }}</span>
               {% endif %}
             </div>
           </td>
@@ -114,38 +114,38 @@
     </table>
   </div>
 
-  <h3>Add User</h3>
+  <h3>{{ _("Add User") }}</h3>
   <form method="post" action="/settings/users">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="grid">
       <div>
-        <label for="new_username">Username</label>
+        <label for="new_username">{{ _("Username") }}</label>
         <input id="new_username" name="username" type="text" autocomplete="username" required>
       </div>
       <div>
-        <label for="new_password">Password (min 10 characters)</label>
+        <label for="new_password">{{ _("Password (min 10 characters)") }}</label>
         <input id="new_password" name="password" type="password" autocomplete="new-password" required>
       </div>
       <div>
-        <label for="new_role">Role</label>
+        <label for="new_role">{{ _("Role") }}</label>
         <select id="new_role" name="role">
-          <option value="operator" selected>Operator (create, edit, generate)</option>
-          <option value="viewer">Viewer (read &amp; download only)</option>
-          <option value="admin">Admin (full system control)</option>
+          <option value="operator" selected>{{ _("Operator (create, edit, generate)") }}</option>
+          <option value="viewer">{{ _("Viewer (read &amp; download only)") }}</option>
+          <option value="admin">{{ _("Admin (full system control)") }}</option>
         </select>
       </div>
     </div>
     <div class="row mt-sm">
-      <button type="submit" class="button secondary">Add user</button>
+      <button type="submit" class="button secondary">{{ _("Add user") }}</button>
     </div>
   </form>
 </div>
 
 <div class="card">
-  <h2>Database &amp; Assets Backup</h2>
-  <p class="muted small">Download a consistent online SQLite snapshot (<code>app.db</code>) and branding assets (<code>assets/</code>). Raw scan uploads, temporary PDFs, and <code>.env</code> secrets are excluded.</p>
+  <h2>{{ _("Database &amp; Assets Backup") }}</h2>
+  <p class="muted small">{{ _("Download a consistent online SQLite snapshot (") }}<code>app.db</code>{{ _(") and branding assets (") }}<code>assets/</code>{{ _("). Raw scan uploads, temporary PDFs, and") }} <code>.env</code> {{ _("secrets are excluded.") }}</p>
   <div class="row mt-sm">
-    <a class="button secondary" href="/settings/backup">{{ icon("database-backup") }} Download backup (ZIP)</a>
+    <a class="button secondary" href="/settings/backup">{{ icon("database-backup") }} {{ _("Download backup (ZIP)") }}</a>
   </div>
 </div>
 {% endblock %}

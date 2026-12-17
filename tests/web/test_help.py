@@ -18,11 +18,12 @@ def test_help_requires_login(client):
     assert r.headers["location"] == "/login"
 
 
-def test_default_is_indonesian(admin):
+def test_default_follows_the_header_language(admin):
     r = admin.get("/help")
-    assert r.status_code == 200
-    assert "Membuat API key" in r.text
-    assert 'lang="id"' in r.text
+    assert r.status_code == 200 and "Create API keys" in r.text and 'lang="en"' in r.text
+    admin.cookies.set("ui_lang", "id")
+    r = admin.get("/help")
+    assert "Membuat API key" in r.text and 'lang="id"' in r.text
 
 
 def test_lang_en(admin):
@@ -35,6 +36,7 @@ def test_lang_en(admin):
 
 @pytest.mark.parametrize("value", ["fr", "", "EN", "../x"])
 def test_invalid_lang_falls_back(admin, value):
+    admin.cookies.set("ui_lang", "id")
     r = admin.get("/help", params={"lang": value})
     assert r.status_code == 200
     assert "Membuat API key" in r.text

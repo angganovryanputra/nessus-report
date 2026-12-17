@@ -7,6 +7,7 @@ from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.parser import iter_hosts
 from nessus_report.engine.remediation import os_family
 from nessus_report.engine.render.context import ReportContext, build_filename
+from nessus_report.engine.render.covers import COVER_CODES
 from nessus_report.engine.render.html import render_report_html
 
 HEADINGS = [
@@ -108,16 +109,16 @@ def test_headings_present(write_nessus):
     assert "(Retest)" not in html
 
 
-@pytest.mark.parametrize("cover", ["A", "B", "C"])
+@pytest.mark.parametrize("cover", list(COVER_CODES))
 def test_cover_variants(write_nessus, cover):
     html = render_report_html(make_ctx(write_nessus, cover=cover, brand_color="#AB12CD"))
     if cover == "A":
         assert re.search(r'class="[^"]*\bcover-ip\b[^"]*"[^>]*>\s*10\.1\.1\.5\s*<', html)
     if cover == "B":
         assert "#AB12CD" in html
-        assert 'class="cover cover-b"' in html
+        assert 'class="cover cover-b ' in html
     if cover == "C":
-        assert 'class="cover-c-fallback"' in html
+        assert 'class="c-pattern"' in html
         assert not re.search(r"""<img[^>]*src=["']?["'\s>]""", html)
 
 
@@ -125,7 +126,7 @@ def test_cover_c_with_image(write_nessus):
     img = "data:image/png;base64,iVBORw0KGgo="
     html = render_report_html(make_ctx(write_nessus, cover="C", cover_image=img))
     assert f'src="{img}"' in html
-    assert 'class="cover-c-fallback"' not in html
+    assert 'class="c-pattern"' not in html
 
 
 def test_unsafe_brand_color_and_logo_rejected(write_nessus):
@@ -241,7 +242,7 @@ def make_retest_ctx(write_nessus, **over):
     return make_ctx(write_nessus, **kw)
 
 
-@pytest.mark.parametrize("cover", ["A", "B", "C"])
+@pytest.mark.parametrize("cover", list(COVER_CODES))
 def test_retest_title_on_cover_and_header(write_nessus, cover):
     html = render_report_html(make_retest_ctx(write_nessus, cover=cover))
     assert html.count("Vulnerability Assessment Report (Retest)") >= 3  # <title>, cover, header
@@ -324,3 +325,26 @@ def test_cover_preview_html_contains_only_cover(write_nessus):
     assert "10.1.1.5" in html
     assert 'id="summary"' not in html
     assert "major" not in html.split("</style>")[-1]
+
+
+@pytest.mark.parametrize("cover", list(COVER_CODES))
+def test_every_cover_shows_the_document_essentials(write_nessus, cover):
+    html = render_report_html(make_ctx(write_nessus, cover=cover, brand_color="#F2C230"))
+    page = html[html.index('class="cover '):html.index('<section class="major')]
+    assert f"cover-{cover.lower()}" in page
+    for needed in ("10.1.1.5", "Vulnerability Assessment Report", "cv-class", "cover-docmeta",
+                   'class="logo client"', 'class="logo consultant"', "cv-counts"):
+        assert needed in page, (cover, needed)
+    assert "#00ACF0" not in page  # no colours hard-coded for one company
+
+
+def test_brand_shades_keep_text_readable():
+    from nessus_report.engine.render.views import _luminance, brand_deep, brand_on
+
+    for colour in ("#0B6E79", "#F2C230", "#FFFFFF", "#000000", "#C0262D"):
+        deep = brand_deep(colour)
+        assert (1.05) / (_luminance(deep) + 0.05) >= 7, colour  # white text on the dark shade
+        on = brand_on(colour)
+        lum_on = 1.0 if on == "#FFFFFF" else _luminance(on)
+        hi, lo = sorted((lum_on, _luminance(colour)), reverse=True)
+        assert (hi + 0.05) / (lo + 0.05) >= 3, colour  # large text on a solid brand fill

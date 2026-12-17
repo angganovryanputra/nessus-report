@@ -33,7 +33,8 @@ def test_generate_two_hosts(write_nessus, tmp_path):
     for p in pdfs:
         assert p.read_bytes().startswith(b"%PDF")
         t = _text(p)
-        assert p.stem in t and "Vulnerability Assessment Report" in t
+        flat = " ".join(t.split())  # the cover title wraps over two lines
+        assert p.stem in t and "Vulnerability Assessment Report" in flat
     assert res.output.count("OK ") == 2
 
 

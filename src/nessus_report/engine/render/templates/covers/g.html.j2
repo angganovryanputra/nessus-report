@@ -1,0 +1,25 @@
+{% from "partials/_macros.html.j2" import logo %}
+{% from "covers/_parts.html.j2" import vars, title_cls, target, findings, parties, classification %}
+{# Cover G, Split panel: deep brand upper panel (or cover photo) with the title; details below. #}
+<div class="cover cover-g cv cv-g" style="{{ vars(v) }}">
+  <div class="g-panel cv-dark">
+    {% if v.cover_image %}<img class="g-img" src="{{ v.cover_image }}" alt=""><div class="g-shade"></div>{% endif %}
+    <header class="g-top">
+      <div class="cv-tile">{{ logo(v.client_logo, ctx.client_name, "client") }}</div>
+      {{ classification(ctx) }}
+    </header>
+    <main class="g-title-block">
+      <div class="cv-badge">{{ v.assessment_badge }}</div>
+      <h1 class="cv-title {{ title_cls(v) }}">{{ v.title }}</h1>
+      <div class="cv-client">{{ ctx.client_name }}</div>
+    </main>
+  </div>
+  <section class="g-body">
+    {{ target(ctx, v) }}
+    {{ findings(ctx, v) }}
+  </section>
+  <footer class="cv-foot">
+    <div>{{ parties(ctx, v) }}{% include "covers/_docmeta.html.j2" %}</div>
+    <div class="cv-foot-r">{{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}<div class="cv-footer">{{ v.footer }}</div></div>
+  </footer>
+</div>

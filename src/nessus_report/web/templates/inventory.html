@@ -1,23 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Host inventory — {{ client.name }} — Nessus Report{% endblock %}
+{% block title %}{{ _("Host inventory") }} — {{ client.name }} — Nessus Report{% endblock %}
 {% block content %}
 <div class="breadcrumb">
-  <a href="/clients">Clients</a>
+  <a href="/clients">{{ _("Clients") }}</a>
   <span class="sep">/</span>
   <a href="/clients/{{ client.id }}/edit">{{ client.name }}</a>
   <span class="sep">/</span>
-  <span>Host inventory</span>
+  <span>{{ _("Host inventory") }}</span>
 </div>
 
 <div class="page-header">
   <div>
-    <h1>Host Inventory &mdash; {{ client.name }}</h1>
-    <p class="sub">Map IP addresses to persistent server names across all assessments for this client.</p>
+    <h1>{{ _("Host Inventory &mdash;") }} {{ client.name }}</h1>
+    <p class="sub">{{ _("Map IP addresses to persistent server names across all assessments for this client.") }}</p>
   </div>
   <div class="row">
-    <a class="button secondary" href="/clients/{{ client.id }}/inventory/export">Export CSV</a>
+    <a class="button secondary" href="/clients/{{ client.id }}/inventory/export">{{ _("Export CSV") }}</a>
     {% if not user or user.can_edit %}
-    <a class="button secondary" href="/clients/{{ client.id }}/edit">Edit client</a>
+    <a class="button secondary" href="/clients/{{ client.id }}/edit">{{ _("Edit client") }}</a>
     {% endif %}
   </div>
 </div>
@@ -25,28 +25,28 @@
 {% if not user or user.can_edit %}
 <div class="grid">
   <div class="card">
-    <h2>Bulk paste (IP + Server name)</h2>
-    <p class="muted small">Tab, comma, or whitespace separated, one host per line.</p>
+    <h2>{{ _("Bulk paste (IP + Server name)") }}</h2>
+    <p class="muted small">{{ _("Tab, comma, or whitespace separated, one host per line.") }}</p>
     <form method="post" action="/clients/{{ client.id }}/inventory/paste">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <textarea name="bulk" class="mono" placeholder="10.0.0.1&#9;WEB-01&#10;10.0.0.2, DB-01"></textarea>
       <div class="row">
-        <button type="submit" class="button secondary sm">Apply pasted names</button>
+        <button type="submit" class="button secondary sm">{{ _("Apply pasted names") }}</button>
       </div>
     </form>
   </div>
 
   <div class="card">
-    <h2>Import from CSV</h2>
-    <p class="muted small">UTF-8 CSV with <code>ip,server_name</code> columns (max 5 MB).</p>
+    <h2>{{ _("Import from CSV") }}</h2>
+    <p class="muted small">{{ _("UTF-8 CSV with") }} <code>ip,server_name</code> {{ _("columns (max 5 MB).") }}</p>
     <form method="post" action="/clients/{{ client.id }}/inventory/import" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="dropzone" data-file-drop>
         <input type="file" name="file" accept=".csv,text/csv" required>
-        <div class="dropzone-name" data-empty="Drop a .csv file here, or click to browse.">Drop a .csv file here, or click to browse.</div>
+        <div class="dropzone-name" data-empty="{{ _('Drop a .csv file here, or click to browse.') }}">{{ _("Drop a .csv file here, or click to browse.") }}</div>
       </div>
       <div class="row">
-        <button type="submit" class="button secondary sm">Import CSV</button>
+        <button type="submit" class="button secondary sm">{{ _("Import CSV") }}</button>
       </div>
     </form>
   </div>
@@ -55,10 +55,10 @@
 
 <div class="card">
   <div class="toolbar">
-    <h2>Entries ({{ entries|length }})</h2>
+    <h2>{{ _("Entries (") }}{{ entries|length }})</h2>
     <div class="row">
-      <input type="search" class="search-box" data-filter-input="inventory-table" placeholder="Search IP or server name...">
-      <span class="muted small">Showing <strong data-filter-count="inventory-table">{{ entries|length }}</strong></span>
+      <input type="search" class="search-box" data-filter-input="inventory-table" placeholder="{{ _('Search IP or server name...') }}">
+      <span class="muted small">{{ _("Showing") }} <strong data-filter-count="inventory-table">{{ entries|length }}</strong></span>
     </div>
   </div>
 
@@ -68,8 +68,8 @@
       <table id="inventory-table">
         <thead>
           <tr>
-            <th>IP Address</th>
-            <th>Server Name (leave blank to remove)</th>
+            <th>{{ _("IP Address") }}</th>
+            <th>{{ _("Server Name (leave blank to remove)") }}</th>
           </tr>
         </thead>
         <tbody>
@@ -86,8 +86,8 @@
           {% endfor %}
           {% if not user or user.can_edit %}
           <tr>
-            <td><input type="text" class="inline-input" name="ip" placeholder="Add new IP..."></td>
-            <td><input type="text" class="inline-input" name="server_name" placeholder="Server name..."></td>
+            <td><input type="text" class="inline-input" name="ip" placeholder="{{ _('Add new IP...') }}"></td>
+            <td><input type="text" class="inline-input" name="server_name" placeholder="{{ _('Server name...') }}"></td>
           </tr>
           {% endif %}
         </tbody>
@@ -95,8 +95,8 @@
     </div>
     {% if not user or user.can_edit %}
     <div class="sticky-actions">
-      <span class="muted small">Changes apply to future imports and can be re-applied from request pages.</span>
-      <button type="submit">Save inventory</button>
+      <span class="muted small">{{ _("Changes apply to future imports and can be re-applied from request pages.") }}</span>
+      <button type="submit">{{ _("Save inventory") }}</button>
     </div>
     {% endif %}
   </form>

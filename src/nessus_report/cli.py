@@ -11,9 +11,15 @@ import typer
 from .engine.analytics import build_summary
 from .engine.parser import NessusParseError, iter_hosts
 from .engine.remediation import os_family
-from .engine.render.context import (CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext,
-                                    build_filename, host_header)
 from .engine.render.assets import default_consultant_logo_uri
+from .engine.render.context import (
+    CONSULTANT_DEFAULT,
+    DEFAULT_BRAND,
+    ReportContext,
+    build_filename,
+    host_header,
+)
+from .engine.render.covers import COVER_CODES, COVER_LIST
 from .engine.render.html import render_cover_preview_html, render_report_html
 from .engine.render.i18n import tr
 from .engine.render.pdf import PdfRenderer, host_outlines
@@ -137,7 +143,7 @@ def generate(
     out: Path = typer.Option(..., "--out", help="Output directory"),
     client_name: str = typer.Option("Client", "--client-name"),
     consultant_name: str = typer.Option(CONSULTANT_DEFAULT, "--consultant-name"),
-    cover: str = typer.Option("A", "--cover", help="Cover style A, B, C or D"),
+    cover: str = typer.Option("A", "--cover", help="Cover style: " + ", ".join(f"{c.code} ({c.name})" for c in COVER_LIST)),
     lang: str = typer.Option("en", "--lang", help="Report language: en or id"),
     client_logo: Optional[Path] = typer.Option(None, "--client-logo", exists=True, dir_okay=False),
     consultant_logo: Optional[Path] = typer.Option(None, "--consultant-logo", exists=True, dir_okay=False),
@@ -148,8 +154,8 @@ def generate(
 ) -> None:
     """Generate one PDF report per host."""
     cover = cover.upper()
-    if cover not in ("A", "B", "C", "D"):
-        raise typer.BadParameter("must be A, B, C or D", param_hint="--cover")
+    if cover not in COVER_CODES:
+        raise typer.BadParameter("must be one of " + ", ".join(COVER_CODES), param_hint="--cover")
     lang_clean = lang.strip().lower()
     if lang_clean not in ("en", "id"):
         raise typer.BadParameter("must be en or id", param_hint="--lang")

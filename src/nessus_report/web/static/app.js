@@ -1,6 +1,23 @@
 (function () {
   "use strict";
 
+  // 0. UI text in the page language. The server puts the strings in #ui-strings
+  //    (a JSON block, so the strict CSP needs no inline script).
+  var uiStrings = {};
+  try {
+    var blob = document.getElementById("ui-strings");
+    if (blob) uiStrings = JSON.parse(blob.textContent || "{}");
+  } catch (err) { uiStrings = {}; }
+  window.uiT = function (key, values) {
+    var text = Object.prototype.hasOwnProperty.call(uiStrings, key) ? uiStrings[key] : key;
+    if (values) {
+      text = text.replace(/\{(\w+)\}/g, function (m, name) {
+        return Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : m;
+      });
+    }
+    return text;
+  };
+
   // 1. Declarative confirmation dialogs (CSP-safe: replaces inline onsubmit).
   document.addEventListener("submit", function (e) {
     var form = e.target;
@@ -66,12 +83,12 @@
     function updateName() {
       var files = input.files;
       if (!files || !files.length) {
-        readout.textContent = readout.dataset.empty || "No file chosen.";
+        readout.textContent = readout.dataset.empty || window.uiT("No file chosen.");
       } else if (files.length === 1) {
         var kb = (files[0].size / 1024).toFixed(1);
         readout.textContent = files[0].name + " (" + kb + " KB)";
       } else {
-        readout.textContent = files.length + " files selected";
+        readout.textContent = files.length + " " + window.uiT("files selected");
       }
     }
     input.addEventListener("change", updateName);

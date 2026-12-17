@@ -41,6 +41,7 @@ from nessus_report.services.storage import (
 from nessus_report.web.auth import (
     DEFAULT_MAX_FIELDS, flash, get_session, require_admin, require_operator, require_user,
 )
+from nessus_report.web.i18n import translate_message, ui_lang
 from nessus_report.web.templating import localtime, render
 from nessus_report.worker.queue import cancel_pending, utcnow
 
@@ -202,7 +203,7 @@ def _validate_meta(ticket_no: str, requester: str, assessor: str, report_date: s
     except ValueError:
         raise FormError("Enter the report date as YYYY-MM-DD.") from None
     if cover and cover not in COVERS:
-        raise FormError("Choose cover A, B, C or D, or the client default.")
+        raise FormError("Choose a cover from the list, or the client default.")
     lang = (report_language or "").strip().lower()
     if lang and lang not in LANGUAGES:
         raise FormError("Choose English (en), Bahasa Indonesia (id), or the client default.")
@@ -595,11 +596,13 @@ def request_detail(request: Request, request_id: int, _: User = Depends(require_
 
 
 @router.get("/requests/{request_id}/status")
-def request_status(request_id: int, _: User = Depends(require_user),
+def request_status(request: Request, request_id: int, _: User = Depends(require_user),
                    session: Session = Depends(get_session)):
     req = _get(session, request_id)
-    return {"status": req.status, "label": STATUS_LABELS.get(req.status, req.status),
-            "error": req.error, "busy": req.status in POLL_STATUSES,
+    lang = ui_lang(request)
+    return {"status": req.status,
+            "label": translate_message(STATUS_LABELS.get(req.status, req.status), lang),
+            "error": translate_message(req.error, lang) if req.error else None, "busy": req.status in POLL_STATUSES,
             **report_counts(session, req.id)}
 
 

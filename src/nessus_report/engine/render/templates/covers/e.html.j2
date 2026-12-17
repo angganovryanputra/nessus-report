@@ -1,0 +1,25 @@
+{% from "partials/_macros.html.j2" import logo %}
+{% from "covers/_parts.html.j2" import vars, title_cls, target, findings, parties, classification %}
+{# Cover E, Formal: centred and framed, for board packs and audit files. #}
+<div class="cover cover-e cv cv-e" style="{{ vars(v) }}">
+  <div class="e-frame">
+    <header class="e-logos">
+      {{ logo(v.client_logo, ctx.client_name, "client") }}
+      <span class="e-sep"></span>
+      {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
+    </header>
+    <main class="e-main">
+      <div class="cv-badge">{{ v.assessment_badge }}</div>
+      <h1 class="cv-title {{ title_cls(v) }}">{{ v.title }}</h1>
+      <div class="e-mark"></div>
+      <div class="cv-client">{{ ctx.client_name }}</div>
+      {{ target(ctx, v) }}
+    </main>
+    <section class="e-find">{{ findings(ctx, v) }}</section>
+    <footer class="e-foot">
+      {{ classification(ctx) }}
+      {% include "covers/_docmeta.html.j2" %}
+      <div class="cv-footer">{{ v.footer }}</div>
+    </footer>
+  </div>
+</div>

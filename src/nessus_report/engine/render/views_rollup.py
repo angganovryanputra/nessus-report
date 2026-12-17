@@ -7,8 +7,9 @@ from types import SimpleNamespace
 
 from ..rollup import RollupSummary
 from .context import DEFAULT_BRAND, localize_classification
+from .covers import normalize_cover
 from .i18n import date_long, norm_lang, risk_label, sev_label, tr
-from .views import brand_ink, fmt_score, safe_color, safe_image, tint
+from .views import brand_deep, brand_ink, brand_on, fmt_score, safe_color, safe_image, tint
 
 
 @dataclass
@@ -125,9 +126,7 @@ def build_rollup_view(rctx: RollupContext):
         for f in s.top_findings
     ]
 
-    cover_val = (rctx.cover or "A").strip().upper()
-    if cover_val not in ("A", "B", "C", "D"):
-        cover_val = "A"
+    cover_val = normalize_cover(rctx.cover)
     cover_ctx = SimpleNamespace(
         consultant_name=rctx.consultant_name,
         consultant_logo=safe_image(rctx.consultant_logo),
@@ -148,6 +147,9 @@ def build_rollup_view(rctx: RollupContext):
         brand_ink=b_ink,
         brand_tint=b_tint,
         brand_wash=b_wash,
+        brand_deep=brand_deep(brand),
+        brand_on=brand_on(brand),
+        scope_label=tr(lang, "rollup_hosts_in_scope"),
         client_logo=safe_image(rctx.client_logo),
         consultant_logo=safe_image(rctx.consultant_logo),
         cover_image=safe_image(rctx.cover_image),

@@ -30,7 +30,7 @@
       <li>Buka menu <strong>Scans</strong>, lalu pilih hasil scan yang diinginkan.</li>
       <li>Klik tombol <strong>Export</strong> di sudut kanan atas.</li>
       <li>Pilih format <strong>Nessus</strong> agar peramban mengunduh file <code>.nessus</code>.</li>
-      <li>Unggah file tersebut pada halaman <strong>New request</strong> di aplikasi ini.</li>
+      <li>Unggah file tersebut pada halaman <strong>Request baru</strong> di aplikasi ini.</li>
     </ol>
     <p>Alasan menggunakan format <code>.nessus</code> dibandingkan dengan HTML atau PDF:</p>
     <ul>
@@ -43,9 +43,9 @@
   <section class="card" id="api-keys">
     <h2>Membuat API key</h2>
     <p>Pada aplikasi Nessus, buka <strong>Settings</strong>, pilih <strong>My Account</strong>, masuk ke <strong>API Keys</strong>, lalu klik <strong>Generate</strong> untuk memperoleh <em>access key</em> dan <em>secret key</em>.</p>
-    <p>Selanjutnya, buka <strong>Settings</strong> &rarr; <strong>Nessus connection</strong> pada aplikasi ini, lalu tempelkan kedua key tersebut atau masukkan kredensial Nessus Anda agar API key dibuat dan disimpan secara otomatis. Key yang diatur melalui menu Settings disimpan dalam kondisi terenkripsi.</p>
+    <p>Selanjutnya, buka <strong>Pengaturan</strong> &rarr; <strong>Koneksi Nessus</strong> pada aplikasi ini, lalu tempelkan kedua key tersebut atau masukkan kredensial Nessus Anda agar API key dibuat dan disimpan secara otomatis. Key yang diatur melalui menu Pengaturan disimpan dalam kondisi terenkripsi.</p>
     <ul>
-      <li>Apabila <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code>, dan <code>NESSUS_SECRET_KEY</code> sudah dikonfigurasi di file <code>.env</code>, nilai tersebut diprioritaskan dan halaman Settings hanya menampilkannya dalam mode baca (<em>read-only</em>).</li>
+      <li>Apabila <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code>, dan <code>NESSUS_SECRET_KEY</code> sudah dikonfigurasi di file <code>.env</code>, nilai tersebut diprioritaskan dan halaman Pengaturan hanya menampilkannya dalam mode baca (<em>read-only</em>).</li>
       <li>Apabila <code>SECRET_KEY</code> diganti, API key yang telah tersimpan tidak lagi dapat didekripsi. Anda harus memasukkan ulang key tersebut.</li>
     </ul>
     <div class="warn">
@@ -106,27 +106,27 @@
     <h3>Konfigurasi Awal</h3>
     <ol>
       <li>Masuk melalui <code>/login</code> (jika <code>DEFAULT_ADMIN_*</code> diaktifkan pada <code>.env</code> atau melalui <code>scripts/seed_demo.py</code>) atau buka <code>/setup</code> untuk membuat akun admin pertama, lalu segera ubah password bawaan melalui menu profil di pojok kanan atas (<code>/account/password</code>).</li>
-      <li>Pada menu <strong>Settings</strong>, isi nama dan unggah logo perusahaan Anda sebagai konsultan (bila dikosongkan, sistem menggunakan logo PGNCOM bawaan). Logo dapat berupa PNG, JPG, WebP, GIF, BMP, atau TIFF (maks. 5 MB; disarankan PNG transparan), margin kosong dipangkas otomatis, dan logo tampil di cover, lembar persetujuan, serta header setiap halaman. Di menu yang sama Anda dapat mengelola user (<code>admin</code>, <code>operator</code>, <code>viewer</code>), meninjau <em>audit log</em>, serta mengunduh <em>backup</em> ZIP basis data.</li>
-      <li>Pada menu <strong>Clients</strong>, daftarkan setiap client beserta logo perusahaan client (format sama seperti logo konsultan), bahasa laporan bawaan (<code>EN</code> / <code>ID</code>), serta pilihan Cover (<strong>A, B, C, atau D — PGNCOM Executive</strong>).</li>
+      <li>Pada menu <strong>Pengaturan</strong>, isi nama dan unggah logo perusahaan Anda sebagai konsultan (bila dikosongkan, sistem menggunakan logo PGNCOM bawaan). Logo dapat berupa PNG, JPG, WebP, GIF, BMP, atau TIFF (maks. 5 MB; disarankan PNG transparan), margin kosong dipangkas otomatis, dan logo tampil di cover, lembar persetujuan, serta header setiap halaman. Di menu yang sama Anda dapat mengelola user (<code>admin</code>, <code>operator</code>, <code>viewer</code>), meninjau <em>audit log</em>, serta mengunduh <em>backup</em> ZIP basis data.</li>
+      <li>Pada menu <strong>Klien</strong>, daftarkan setiap client beserta logo perusahaan client (format sama seperti logo konsultan), bahasa laporan bawaan (<code>EN</code> / <code>ID</code>), serta cover default. Tersedia tujuh pilihan: A Editorial, B Kolom Samping, C Header Gambar, D Eksekutif Gelap, E Formal, F Diagonal, dan G Panel Terbelah. Semua cover mengikuti warna brand klien; cover C dan G juga memakai gambar cover klien jika sudah diunggah.</li>
     </ol>
     <h3>Asesmen Baru (New Assessment)</h3>
     <ol>
       <li>Buat request baru, lalu unggah file <code>.nessus</code> atau tautkan langsung ke scan Nessus yang tersedia.</li>
-      <li>Pada halaman tinjauan host, lengkapi nama server. Anda dapat menempelkan data langsung dari Excel dengan format <code>IP&lt;TAB&gt;NamaServer</code>. Fitur <em>Host Inventory</em> menyimpan nama server untuk setiap client sehingga terisi otomatis pada request berikutnya.</li>
-      <li>Pilih host yang akan diproses (atau gunakan <em>Bulk Tools</em>), lalu klik <strong>Generate selected</strong>.</li>
-      <li>Unduh laporan PDF setiap host, <strong>Executive Summary PDF</strong> (ringkasan portofolio multi-host), arsip ZIP lengkap, atau lakukan export tracker remediasi ke format <strong>Excel (.xlsx)</strong> dan <strong>CSV</strong> melalui menu <em>More</em>.</li>
+      <li>Pada halaman tinjauan host, lengkapi nama server. Anda dapat menempelkan data langsung dari Excel dengan format <code>IP&lt;TAB&gt;NamaServer</code>. Fitur <em>Inventaris host</em> menyimpan nama server untuk setiap client sehingga terisi otomatis pada request berikutnya.</li>
+      <li>Pilih host yang akan diproses (atau gunakan <em>Alat Massal</em>), lalu klik <strong>Buat laporan terpilih</strong>.</li>
+      <li>Unduh laporan PDF setiap host, <strong>PDF Executive Summary</strong> (ringkasan portofolio multi-host), arsip ZIP lengkap, atau lakukan export tracker remediasi ke format <strong>Excel (.xlsx)</strong> dan <strong>CSV</strong> melalui menu <em>Lainnya</em>.</li>
     </ol>
     <h3>Verifikasi Retest</h3>
-    <p>Dari halaman request asesmen awal yang telah selesai, klik <strong>Start a retest</strong> untuk client yang sama. Setiap temuan dibandingkan dengan hasil scan awal dan diklasifikasikan ke dalam empat status:</p>
+    <p>Dari halaman request asesmen awal yang telah selesai, klik <strong>Retest baru</strong> untuk client yang sama. Setiap temuan dibandingkan dengan hasil scan awal dan diklasifikasikan ke dalam empat status:</p>
     <ul>
       <li><strong>Fixed</strong>: temuan tidak lagi terdeteksi pada pemindaian ulang.</li>
       <li><strong>Partially Fixed</strong>: sebagian <em>instance</em> telah diperbaiki, namun sebagian masih terdeteksi.</li>
       <li><strong>Still Open</strong>: temuan masih ditemukan seperti pada asesmen awal.</li>
       <li><strong>New</strong>: temuan baru yang belum terdapat pada scan awal.</li>
     </ul>
-    <p>Host yang tercatat pada scan awal namun tidak hadir pada scan retest akan dicantumkan di bagian <strong>Not scanned in retest</strong> tanpa pembuatan laporan retest maupun penghitungan sebagai <em>Fixed</em>. Sebaliknya, host baru yang belum ada pada asesmen awal tetap dibuatkan laporan reguler dengan keterangan di luar cakupan asesmen awal.</p>
+    <p>Host yang tercatat pada scan awal namun tidak hadir pada scan retest akan dicantumkan di bagian <strong>Tidak dipindai saat retest</strong> tanpa pembuatan laporan retest maupun penghitungan sebagai <em>Fixed</em>. Sebaliknya, host baru yang belum ada pada asesmen awal tetap dibuatkan laporan reguler dengan keterangan di luar cakupan asesmen awal.</p>
     <h3>Pengarsipan &amp; Penghapusan Data</h3>
-    <p>Setelah seluruh berkas PDF diarsipkan ke penyimpanan dokumen perusahaan (misalnya SharePoint), gunakan opsi <strong>Delete local files</strong> pada detail request atau halaman <strong>Storage</strong> untuk mengosongkan ruang disk tanpa menghapus data temuan historis untuk kebutuhan retest. Opsi <strong>Delete</strong> menghapus request beserta seluruh datanya; jika request memiliki data retest turunan, sistem akan meminta konfirmasi penghapusan menyeluruh.</p>
+    <p>Setelah seluruh berkas PDF diarsipkan ke penyimpanan dokumen perusahaan (misalnya SharePoint), gunakan opsi <strong>Hapus file lokal</strong> pada detail request atau halaman <strong>Penyimpanan</strong> untuk mengosongkan ruang disk tanpa menghapus data temuan historis untuk kebutuhan retest. Opsi <strong>Hapus request</strong> menghapus request beserta seluruh datanya; jika request memiliki data retest turunan, sistem akan meminta konfirmasi penghapusan menyeluruh.</p>
     <h3>Host dengan Status Validasi Gagal (Merah)</h3>
     <p>Sebelum menghasilkan PDF, sistem memverifikasi kecocokan jumlah temuan terhitung terhadap data mentah scan. Host yang gagal melewati validasi akan ditandai merah beserta rinciannya dan dilewati dari pembuatan PDF untuk menjaga akurasi data laporan. Tinjau penyebabnya dan lakukan export ulang file <code>.nessus</code> apabila diperlukan.</p>
   </section>
@@ -135,7 +135,7 @@
     <h2>Penggunaan CLI</h2>
     <p>Pembuatan laporan PDF juga dapat dijalankan langsung tanpa antarmuka web:</p>
     {{ cli_generate() }}
-    <p>Parameter <code>--hosts</code>, <code>--names</code>, dan logo bersifat opsional. Parameter <code>--cover</code> menerima nilai <code>A</code>, <code>B</code>, <code>C</code>, atau <code>D</code>; parameter <code>--lang</code> menerima <code>en</code> atau <code>id</code>. File <code>names.csv</code> menggunakan kolom <code>ip,name</code> (baris header bersifat opsional):</p>
+    <p>Parameter <code>--hosts</code>, <code>--names</code>, dan logo bersifat opsional. Parameter <code>--cover</code> menerima huruf <code>A</code> sampai <code>G</code>; parameter <code>--lang</code> menerima <code>en</code> atau <code>id</code>. File <code>names.csv</code> menggunakan kolom <code>ip,name</code> (baris header bersifat opsional):</p>
     {{ names_csv() }}
     <h3>Eksekusi di Dalam Docker</h3>
     {{ cli_docker() }}
@@ -151,7 +151,7 @@
   <section class="card" id="troubleshooting">
     <h2>Pemecahan Masalah (Troubleshooting)</h2>
     <ul>
-      <li><strong>Status HTTP 413 saat unggah</strong>: ukuran berkas melebihi batas maksimum. Batas unggahan <code>.nessus</code> mengikuti konfigurasi <code>MAX_UPLOAD_MB</code> pada <code>.env</code> (memerlukan <em>restart</em> layanan setelah diubah), sedangkan batas unggahan logo dan formulir Settings bersifat tetap.</li>
+      <li><strong>Status HTTP 413 saat unggah</strong>: ukuran berkas melebihi batas maksimum. Batas unggahan <code>.nessus</code> mengikuti konfigurasi <code>MAX_UPLOAD_MB</code> pada <code>.env</code> (memerlukan <em>restart</em> layanan setelah diubah), sedangkan batas unggahan logo dan formulir Pengaturan bersifat tetap.</li>
       <li><strong>Request tertahan pada status "importing" setelah restart</strong>: sistem melakukan pemulihan otomatis saat aplikasi dijalankan. Request berbasis tautan Nessus dikembalikan ke antrean tunggu, sedangkan unggahan manual ditandai <em>failed</em> agar dapat diunggah ulang.</li>
       <li><strong>Pembuatan laporan gagal dengan pesan "too many attempts"</strong>: proses render mengalami kegagalan berulang (umumnya akibat keterbatasan memori). Turunkan nilai <code>WORKERS</code> pada <code>.env</code>, lalu jalankan ulang proses pembuatan PDF.</li>
       <li><strong>Aplikasi tidak dapat diakses dari jaringan luar</strong>: pastikan <code>BIND_ADDR</code> diisi alamat IP Tailscale host (<code>tailscale ip -4</code>). Nilai bawaan <code>127.0.0.1</code> hanya melayani akses lokal; hindari penggunaan <code>0.0.0.0</code> untuk keamanan.</li>

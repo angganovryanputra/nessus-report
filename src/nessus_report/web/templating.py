@@ -6,10 +6,13 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Request, UploadFile
 from fastapi.templating import Jinja2Templates
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import Environment, FileSystemLoader, pass_context, select_autoescape
+from markupsafe import Markup
 
+from nessus_report.engine.render.covers import COVER_LIST, COVERS
 from nessus_report.services.images import MAX_IMAGE_BYTES
 from nessus_report.web.auth import csrf_token
+from nessus_report.web.i18n import js_strings, translate_message, ui_lang, ui_text
 
 _env = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "templates"),
@@ -73,6 +76,25 @@ def _asset_version() -> str:
 
 
 _env.globals["asset_v"] = _asset_version()
+
+
+@pass_context
+def _gettext(ctx, text: str, **values):
+    """``{{ _("English text", n=3) }}`` in the page's UI language."""
+    return ui_text(text, ctx.get("ui_lang", "en"), **values)
+
+
+@pass_context
+def _message(ctx, text) -> str:
+    """Translate a message built in Python (flash, form error, status label); escaped later."""
+    return translate_message(text, ctx.get("ui_lang", "en"))
+
+
+_env.globals["_"] = _gettext
+_env.globals["tm"] = _message
+_env.globals["markup"] = Markup
+_env.globals["cover_info"] = COVERS
+_env.globals["cover_image_codes"] = " / ".join(c.code for c in COVER_LIST if c.uses_image)
 templates = Jinja2Templates(env=_env)
 
 
@@ -80,6 +102,10 @@ def render(request: Request, name: str, status_code: int = 200, **context):
     context.setdefault("user", getattr(request.state, "user", None))
     context["csrf_token"] = csrf_token(request)
     context["flashes"] = request.session.pop("flash", [])
+    lang = ui_lang(request)
+    context["ui_lang"] = lang
+    context.setdefault("page_lang", lang)
+    context["js_strings"] = js_strings(lang)
     return templates.TemplateResponse(request, name, context, status_code=status_code)
 
 

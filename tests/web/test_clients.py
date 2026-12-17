@@ -52,7 +52,7 @@ def test_bad_brand_colour_and_cover_rejected(admin, app):
     assert _create(admin, color="red").status_code == 400
     assert _create(admin, color="#12345").status_code == 400
     assert _create(admin, color="#123456\n").status_code == 400
-    assert _create(admin, cover="E").status_code == 400
+    assert _create(admin, cover="Z").status_code == 400
     assert _client(app) is None
 
 

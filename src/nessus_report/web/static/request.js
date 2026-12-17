@@ -67,7 +67,11 @@
       scanRunSelect.dataset.selected = "";
     }
     var preselected = scanRunSelect.dataset.selected || "";
-    scanRunSelect.innerHTML = '<option value="">Latest completed run</option>';
+    scanRunSelect.innerHTML = "";
+    var latest = document.createElement("option");
+    latest.value = "";
+    latest.textContent = window.uiT("Latest completed run");
+    scanRunSelect.appendChild(latest);
     if (historyAbort) {
       historyAbort.abort();
     }
@@ -149,7 +153,7 @@
     }
     if (generateBtn && hostsForm) {
       var hiddenSel = parseInt(hostsForm.dataset.hiddenSelected || "0", 10) || 0;
-      generateBtn.textContent = "Generate selected (" + (hiddenSel + visChecked) + ")";
+      generateBtn.textContent = window.uiT("Generate selected ({n})", { n: hiddenSel + visChecked });
     }
   }
 
@@ -266,8 +270,9 @@
           if (d.status === "generating" && total > 0) {
             var pct = Math.round((done * 100) / total);
             progressEl.textContent =
-              d.label + ": " + done + " / " + total + " completed (" + pct + "%)" +
-              (d.failed ? " · " + d.failed + " failed" : "");
+              window.uiT("{label}: {done} / {total} completed ({pct}%)",
+                         { label: d.label, done: done, total: total, pct: pct }) +
+              (d.failed ? " · " + window.uiT("{n} failed", { n: d.failed }) : "");
           } else {
             progressEl.textContent = d.label + "...";
           }

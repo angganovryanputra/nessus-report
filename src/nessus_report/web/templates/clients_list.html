@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Clients — Nessus Report{% endblock %}
+{% block title %}{{ _("Clients") }} — Nessus Report{% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
-    <h1>Clients</h1>
-    <p class="sub">Manage client branding, report language, cover style, and host inventory.</p>
+    <h1>{{ _("Clients") }}</h1>
+    <p class="sub">{{ _("Manage client branding, report language, cover style, and host inventory.") }}</p>
   </div>
   <div class="row">
     {% if not user or user.can_edit %}
-    <a class="button" href="/clients/new">{{ icon("plus") }} Add client</a>
+    <a class="button" href="/clients/new">{{ icon("plus") }} {{ _("Add client") }}</a>
     {% endif %}
   </div>
 </div>
@@ -17,26 +17,26 @@
 <div class="card">
   {% if not clients %}
   <div class="empty-state">
-    <h3>No clients configured</h3>
-    <p>Add your first client to configure report covers, branding color, and host names.</p>
+    <h3>{{ _("No clients configured") }}</h3>
+    <p>{{ _("Add your first client to configure report covers, branding color, and host names.") }}</p>
     {% if not user or user.can_edit %}
-    <a class="button" href="/clients/new">+ Add client</a>
+    <a class="button" href="/clients/new">{{ _("+ Add client") }}</a>
     {% endif %}
   </div>
   {% else %}
   <div class="toolbar">
-    <input type="search" class="search-box" data-filter-input="clients-table" placeholder="Search clients...">
-    <span class="muted small">Showing <strong data-filter-count="clients-table">{{ clients|length }}</strong></span>
+    <input type="search" class="search-box" data-filter-input="clients-table" placeholder="{{ _('Search clients...') }}">
+    <span class="muted small">{{ _("Showing") }} <strong data-filter-count="clients-table">{{ clients|length }}</strong></span>
   </div>
   <div class="table-scroll">
     <table id="clients-table" data-sortable>
       <thead>
         <tr>
-          <th><button type="button" class="sort-btn">Client</button></th>
-          <th><button type="button" class="sort-btn">Brand colour</button></th>
-          <th><button type="button" class="sort-btn">Default cover</button></th>
-          <th><button type="button" class="sort-btn">Language</button></th>
-          <th>Actions</th>
+          <th><button type="button" class="sort-btn">{{ _("Client") }}</button></th>
+          <th><button type="button" class="sort-btn">{{ _("Brand colour") }}</button></th>
+          <th><button type="button" class="sort-btn">{{ _("Default cover") }}</button></th>
+          <th><button type="button" class="sort-btn">{{ _("Language") }}</button></th>
+          <th>{{ _("Actions") }}</th>
         </tr>
       </thead>
       <tbody>
@@ -47,15 +47,15 @@
             <input type="color" class="swatch-input swatch-readonly" value="{{ c.brand_color }}" disabled aria-hidden="true">
             <code>{{ c.brand_color }}</code>
           </td>
-          <td><span class="badge badge-info">Cover {{ c.default_cover }}</span></td>
+          <td><span class="badge badge-info">{{ _("Cover") }} {{ c.default_cover }}</span></td>
           <td><span class="badge">{{ (c.report_language or 'en') | upper }}</span></td>
           <td class="row">
-            <a class="button secondary sm" href="/clients/{{ c.id }}/inventory">Host inventory</a>
+            <a class="button secondary sm" href="/clients/{{ c.id }}/inventory">{{ _("Host inventory") }}</a>
             {% if not user or user.can_edit %}
-            <a class="button secondary sm" href="/clients/{{ c.id }}/edit">Edit</a>
+            <a class="button secondary sm" href="/clients/{{ c.id }}/edit">{{ _("Edit") }}</a>
             {% endif %}
             {% if not user or user.is_admin %}
-            <a class="button danger sm" href="/clients/{{ c.id }}/delete">Delete</a>
+            <a class="button danger sm" href="/clients/{{ c.id }}/delete">{{ _("Delete") }}</a>
             {% endif %}
           </td>
         </tr>

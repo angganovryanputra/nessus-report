@@ -98,6 +98,30 @@ def brand_ink(hex_color: str) -> str:
     return "#" + "".join(f"{max(0, min(255, round(c * 255 * scale))):02X}" for c in (r, g, b))
 
 
+def _luminance(hex_color: str) -> float:
+    def lin(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(int(hex_color[i:i + 2], 16) / 255.0) for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def brand_deep(hex_color: str) -> str:
+    """A dark shade of the brand colour that white text reads well on (>= 7:1)."""
+    r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+    base = (10, 16, 24)  # cool near-black, keeps the hue recognisable
+    for share in (0.42, 0.34, 0.27, 0.21, 0.15, 0.1):
+        out = "#" + "".join(f"{round(c * share + k * (1 - share)):02X}"
+                            for c, k in zip((r, g, b), base, strict=True))
+        if _luminance(out) <= 0.03:
+            return out
+    return "#0A1018"
+
+
+def brand_on(hex_color: str) -> str:
+    """Text colour on a solid brand fill: white, or dark ink for pale brands."""
+    return "#FFFFFF" if _luminance(hex_color) <= 0.32 else "#14202B"
+
+
 def cover_ip_class(ip: str) -> str:
     if len(ip) > 22:
         return "cover-ip-xs"
@@ -518,6 +542,9 @@ class ReportView:
     lang: str = "en"
     host_label: str = ""
     cover_ip_cls: str = ""
+    brand_deep: str = "#0A1018"
+    brand_on: str = "#FFFFFF"
+    scope_label: str = ""
     assessment_badge: str = "INITIAL ASSESSMENT"
     assessment_type_label: str = "Initial Assessment"
     risk_grade: str = "LOW"
@@ -675,6 +702,9 @@ def build_view(ctx: ReportContext) -> ReportView:
         brand_ink=b_ink,
         brand_tint=tint(brand, 0.12),
         brand_wash=tint(brand, 0.05),
+        brand_deep=brand_deep(brand),
+        brand_on=brand_on(brand),
+        scope_label=tr(lang, "doc_scope"),
         client_logo=safe_image(ctx.client_logo),
         consultant_logo=c_logo,
         cover_image=safe_image(ctx.cover_image),
