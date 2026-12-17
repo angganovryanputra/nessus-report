@@ -26,3 +26,23 @@ async def test_renderer_passes_footer(tmp_path, monkeypatch):
     async with PdfRenderer() as r:
         await r.render("<html><body><h1>x</h1></body></html>", tmp_path / "f.pdf", "Secret", "Custom footer")
     assert seen == [("Secret", "Custom footer")]
+
+
+async def test_bookmarks_resolve_chromium_named_destinations(tmp_path):
+    """Chromium stores anchors as PDF names ("/summary"); every bookmark must still land."""
+    from pypdf import PdfReader
+
+    body = (
+        '<html><body><p><a href="#summary">s</a> <a href="#apx">a</a></p>'
+        '<section id="summary" style="break-before:page"><h1>Summary</h1></section>'
+        '<section id="apx" style="break-before:page"><h1>Appendix</h1></section>'
+        "</body></html>"
+    )
+    out = tmp_path / "b.pdf"
+    async with PdfRenderer() as r:
+        await r.render(body, out, cover_html="<html><body><h1>Cover</h1></body></html>",
+                       outlines=[("Cover", 0), ("TOC", 1), ("Summary", "#summary"),
+                                 ("Appendix", "#apx"), ("Missing", "#nope")])
+    reader = PdfReader(str(out))
+    got = {o.title: reader.get_destination_page_number(o) for o in reader.outline}
+    assert got == {"Cover": 0, "TOC": 1, "Summary": 2, "Appendix": 3}

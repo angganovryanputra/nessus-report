@@ -84,7 +84,9 @@ def host_outlines(lang: str = "en", is_retest: bool = False) -> list[tuple[str, 
     lang = norm_lang(lang)
     items: list[tuple[str, int | str]] = [
         ("Cover", 0),
-        (tr(lang, "toc_title"), "#toc"),
+        # Page 1 is always the TOC (the cover is its own part); "#toc" has no link to it,
+        # so Chromium writes no destination for it.
+        (tr(lang, "toc_title"), 1),
     ]
     if is_retest:
         items.extend([
@@ -126,7 +128,11 @@ def _resolve_outline_page(writer: PdfWriter, target: int | str) -> int | None:
     if isinstance(target, int):
         return max(0, min(total - 1, target))
     anchor = target.lstrip("#")
-    dest = writer.named_destinations.get(anchor)
+    # Chromium writes destination names as PDF names, so pypdf reports "/summary", not
+    # "summary". Look up both spellings. Chromium also only emits a destination for an
+    # anchor something links to, so a bookmark target must be linked from the TOC.
+    dests = writer.named_destinations
+    dest = dests.get(anchor) or dests.get("/" + anchor)
     if dest is None:
         return None
     try:
