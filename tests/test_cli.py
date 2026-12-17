@@ -70,14 +70,20 @@ def test_parse_error_exit_2(tmp_path):
 
 
 def test_logo_to_data_uri(tmp_path):
+    from PIL import Image
+
     png = tmp_path / "l.png"
-    png.write_bytes(b"\x89PNG\r\n\x1a\nxx")
+    Image.new("RGBA", (40, 20), (10, 20, 30, 255)).save(png)
     uri = cli.logo_data_uri(png)
     assert uri.startswith("data:image/png;base64,")
     bad = tmp_path / "l.svg"
     bad.write_text("<svg/>")
     with pytest.raises(typer.BadParameter):
         cli.logo_data_uri(bad)
+    fake = tmp_path / "fake.png"
+    fake.write_bytes(b"\x89PNG\r\n\x1a\nxx")  # PNG magic but not a decodable image
+    with pytest.raises(typer.BadParameter):
+        cli.logo_data_uri(fake)
 
 
 def test_golden_host(tmp_path, golden):

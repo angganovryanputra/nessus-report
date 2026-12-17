@@ -1,13 +1,23 @@
 {% from "partials/_macros.html.j2" import run %}
-{# ===== Summary page 1: host card, risk posture, totals, indicators, age, CVSS ===== #}
+{# ===== Summary page 1: host card, risk posture, totals, indicators, age, CVSS, services, maturity ===== #}
 <section class="major" id="summary">
-  <div class="run"><span>{{ ctx.consultant_name }} — {{ v.title }}</span><span>{{ ctx.client_name }}</span></div>
+  <div class="masthead">
+    <div class="mh-party">
+      {% if v.consultant_logo %}<img class="mh-logo" src="{{ v.consultant_logo }}" alt="{{ ctx.consultant_name }}">{% endif %}
+      <div><div class="mh-role">{{ tr(v.lang, "mh_prepared_by") }}</div><div class="mh-name">{{ ctx.consultant_name }}</div></div>
+    </div>
+    <div class="mh-title">{{ v.title }}</div>
+    <div class="mh-party mh-right">
+      <div><div class="mh-role">{{ tr(v.lang, "mh_prepared_for") }}</div><div class="mh-name">{{ ctx.client_name }}</div></div>
+      {% if v.client_logo %}<img class="mh-logo" src="{{ v.client_logo }}" alt="{{ ctx.client_name }}">{% endif %}
+    </div>
+  </div>
 
   <div class="host">
     <div class="ip mono {{ v.cover_ip_cls }}">{{ ctx.host.ip }}</div>
     <div>
-      <div class="nm">{{ v.server_name }}</div>
-      <div class="fq mono">{{ v.fqdn }}</div>
+      {% if v.server_name != "—" %}<div class="nm">{{ v.server_name }}</div>{% endif %}
+      {% if v.fqdn != "—" %}<div class="fq mono">{{ v.fqdn }}</div>{% endif %}
     </div>
     <div class="facts">
       <b>{{ v.os }}</b><br>
@@ -92,11 +102,35 @@
       {% endif %}
     </div>
   </section>
+
+  <section class="sub two">
+    <div>
+      <h3>{{ tr(v.lang, "svc_title") }}</h3>
+      <p class="cap">{{ v.captions.services }}</p>
+      <div class="ports">
+        {% for port, proto, svc in v.services %}<span><b>{{ port }}{% if proto != "tcp" %}/{{ proto }}{% endif %}</b>{{ svc }}</span>{% endfor %}
+        {% if v.services_more %}<span>{{ tr(v.lang, "svc_more", n=v.services_more) }}</span>{% endif %}
+      </div>
+    </div>
+    <div>
+      <h3>{{ tr(v.lang, "mat_title") }}</h3>
+      <p class="cap">{{ v.captions.maturity }}</p>
+      <div class="matbar">
+        {% for label, n, color in v.maturity if n %}<div style="flex:{{ n }};background:{{ color }}"></div>{% endfor %}
+      </div>
+      <div class="matlegend">
+        {% for label, n, color in v.maturity %}<span><i style="background:{{ color }}"></i>{{ label }} {{ n | num }}</span>{% endfor %}
+        {% if v.maturity_unspec %}<span><i style="background:#EDF0F2"></i>{{ tr(v.lang, "mat_unspec", n=v.maturity_unspec) }}</span>{% endif %}
+      </div>
+    </div>
+  </section>
 </section>
 
-{# ===== Summary page 2: SLA matrix, priorities, packages, services, maturity ===== #}
-<section class="major" id="priorities">
-  {{ run(ctx, v, tr(v.lang, "run_priorities")) }}
+{# ===== Summary page 2: SLA matrix, priorities, packages ===== #}
+{# Flows on from the summary instead of forcing a page break, so a short host summary
+   does not leave a mostly empty page; each sub-section still avoids splitting. #}
+<section class="major flow" id="priorities">
+  <h2 class="flow-title">{{ tr(v.lang, "toc_priorities") }}</h2>
 
   <section class="sub" style="margin-top:0">
     <h3>{{ tr(v.lang, "sla_heading") }}</h3>
@@ -152,25 +186,4 @@
     {% endif %}
   </section>
 
-  <section class="sub two">
-    <div>
-      <h3>{{ tr(v.lang, "svc_title") }}</h3>
-      <p class="cap">{{ v.captions.services }}</p>
-      <div class="ports">
-        {% for port, proto, svc in v.services %}<span><b>{{ port }}{% if proto != "tcp" %}/{{ proto }}{% endif %}</b>{{ svc }}</span>{% endfor %}
-        {% if v.services_more %}<span>{{ tr(v.lang, "svc_more", n=v.services_more) }}</span>{% endif %}
-      </div>
-    </div>
-    <div>
-      <h3>{{ tr(v.lang, "mat_title") }}</h3>
-      <p class="cap">{{ v.captions.maturity }}</p>
-      <div class="matbar">
-        {% for label, n, color in v.maturity if n %}<div style="flex:{{ n }};background:{{ color }}"></div>{% endfor %}
-      </div>
-      <div class="matlegend">
-        {% for label, n, color in v.maturity %}<span><i style="background:{{ color }}"></i>{{ label }} {{ n | num }}</span>{% endfor %}
-        {% if v.maturity_unspec %}<span><i style="background:#EDF0F2"></i>{{ tr(v.lang, "mat_unspec", n=v.maturity_unspec) }}</span>{% endif %}
-      </div>
-    </div>
-  </section>
 </section>

@@ -8,9 +8,9 @@
   <div class="method-grid">
     <div class="method-card">
       <h4>Standar Penilaian Kerentanan</h4>
-      <p><b>CVSS v3 (Common Vulnerability Scoring System):</b> Mengukur tingkat keparahan teknis intrinsik (0.0–10.0) berdasarkan vektor akses, kompleksitas, hak akses, dan dampak CIA.</p>
-      <p><b>VPR (Tenable Vulnerability Priority Rating):</b> Skor ancaman dinamis (0.0–10.0) yang memadukan dampak teknis dengan intelijen ancaman aktif, kematangan eksploit, dan usia kerentanan.</p>
-      <p><b>EPSS &amp; CISA KEV:</b> EPSS memprediksi probabilitas eksploitasi dalam 30 hari ke depan. Temuan yang tercantum di katalog <b>CISA KEV</b> terbukti dieksploitasi di lapangan dan diprioritaskan untuk remediasi darurat.</p>
+      <p><b>CVSS (Common Vulnerability Scoring System):</b> Mengukur severity teknis intrinsik (0.0–10.0) berdasarkan attack vector, complexity, privileges required, dan dampak CIA (Confidentiality, Integrity, Availability). Laporan menggunakan CVSS v3; bila plugin hanya menyediakan CVSS v4 atau v2, skor tersebut ditampilkan dengan label versinya.</p>
+      <p><b>VPR (Tenable Vulnerability Priority Rating):</b> Skor ancaman dinamis (0.0–10.0) yang memadukan dampak teknis dengan threat intelligence aktif, exploit maturity, dan usia kerentanan.</p>
+      <p><b>EPSS &amp; CISA KEV:</b> EPSS memprediksi probabilitas eksploitasi dalam 30 hari ke depan. Temuan yang tercantum pada katalog <b>CISA Known Exploited Vulnerabilities (KEV)</b> terbukti aktif dieksploitasi dan diprioritaskan untuk remediasi segera.</p>
     </div>
     <div class="method-card">
       <h4>Kebijakan Target SLA Remediasi</h4>
@@ -32,13 +32,14 @@
           {% endfor %}
         </tbody>
       </table>
+      <p class="sla-basis">{{ tr(v.lang, "sla_basis_note") }}</p>
     </div>
   </div>
   {% else %}
   <div class="method-grid">
     <div class="method-card">
       <h4>Risk &amp; Prioritization Standards</h4>
-      <p><b>CVSS v3 (Common Vulnerability Scoring System):</b> Measures intrinsic technical severity (0.0–10.0) across attack vector, complexity, privileges required, and CIA impact.</p>
+      <p><b>CVSS (Common Vulnerability Scoring System):</b> Measures intrinsic technical severity (0.0–10.0) across attack vector, complexity, privileges required, and CIA impact. The report uses CVSS v3; where a plugin only provides CVSS v4 or v2, that score is shown with its version label.</p>
       <p><b>VPR (Tenable Vulnerability Priority Rating):</b> Dynamic threat-weighted score (0.0–10.0) combining technical impact with active threat intelligence, exploit maturity, and age.</p>
       <p><b>EPSS &amp; CISA KEV:</b> EPSS estimates exploitation probability over the next 30 days. Findings in the <b>CISA Known Exploited Vulnerabilities (KEV)</b> catalog are actively exploited in the wild and require immediate remediation.</p>
     </div>
@@ -62,6 +63,7 @@
           {% endfor %}
         </tbody>
       </table>
+      <p class="sla-basis">{{ tr(v.lang, "sla_basis_note") }}</p>
     </div>
   </div>
   {% endif %}
@@ -72,11 +74,11 @@
     <table class="t">
       <thead><tr><th>Tingkat SLA</th><th>ISO/IEC 27001:2022</th><th>PCI-DSS v4.0</th><th>CIS Controls v8</th><th>NIST SP 800-40r4</th></tr></thead>
       <tbody>
-        <tr><td><span class="pill kev">{{ tr(v.lang, "sla_immediate") }}</span></td><td>A.8.8 (KEV Darurat)</td><td>Req 6.3.3 / 11.3.1</td><td>7.4 Patch Kritis Otomatis</td><td>Prioritas 1 (Eksploit Aktif)</td></tr>
-        <tr><td><span class="sev s4">{{ tr(v.lang, "sla_critical") }}</span></td><td>A.8.8 Manajemen Kerentanan</td><td>Req 6.3.3 (30 hari maks)</td><td>7.3–7.4 Remediasi OS/App</td><td>Tingkat Tinggi / Darurat</td></tr>
+        <tr><td><span class="pill kev">{{ tr(v.lang, "sla_immediate") }}</span></td><td>A.8.8 (Active Exploit / KEV)</td><td>Req 6.3.3 / 11.3.1</td><td>7.4 Patching Otomatis OS/Aplikasi</td><td>Prioritas 1 (Eksploitasi Aktif)</td></tr>
+        <tr><td><span class="sev s4">{{ tr(v.lang, "sla_critical") }}</span></td><td>A.8.8 Manajemen Kerentanan</td><td>Req 6.3.3 (SLA Critical/High)</td><td>7.3–7.4 Remediasi OS/Aplikasi</td><td>Prioritas Darurat / High</td></tr>
         <tr><td><span class="sev s3">{{ tr(v.lang, "sla_high_tier") }}</span></td><td>A.8.8 / A.8.19</td><td>Req 6.3.3 / 11.3.2</td><td>7.5–7.6 Remediasi Terjadwal</td><td>Siklus Perubahan Terkontrol</td></tr>
-        <tr><td><span class="sev s2">{{ tr(v.lang, "sla_medium") }}</span></td><td>A.8.8 Pemeliharaan Rutin</td><td>Req 11.3.1 (Risiko Sedang)</td><td>7.7 Pemantauan Berkelanjutan</td><td>Siklus Pemeliharaan Standar</td></tr>
-        <tr><td><span class="sev s1">{{ tr(v.lang, "sla_routine") }}</span></td><td>A.8.8 Hardening Berkala</td><td> hardening konfigurasi</td><td>7.1 Proses Remediasi</td><td>Pembaruan Terjadwal</td></tr>
+        <tr><td><span class="sev s2">{{ tr(v.lang, "sla_medium") }}</span></td><td>A.8.8 Pemeliharaan Rutin</td><td>Req 11.3.1 (Risiko Medium)</td><td>7.7 Pemantauan Berkelanjutan</td><td>Siklus Pemeliharaan Standar</td></tr>
+        <tr><td><span class="sev s1">{{ tr(v.lang, "sla_routine") }}</span></td><td>A.8.8 Hardening Berkala</td><td>Hardening Konfigurasi</td><td>7.1 Proses Manajemen Kerentanan</td><td>Pembaruan Terjadwal</td></tr>
       </tbody>
     </table>
     {% else %}

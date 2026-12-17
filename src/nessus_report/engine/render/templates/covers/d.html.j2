@@ -16,9 +16,9 @@
       <div class="d-title">{{ v.title }}</div>
       <div class="d-client">{{ ctx.client_name }}</div>
       <div class="d-target">
-        <div class="d-server">{{ v.server_name }}</div>
+        {% if v.server_name != "—" %}<div class="d-server">{{ v.server_name }}</div>{% endif %}
         <div class="cover-ip d-ip {{ v.cover_ip_cls }}">{{ ctx.host.ip }}</div>
-        <div class="d-fqdn mono">{{ v.fqdn }}</div>
+        {% if v.fqdn != "—" %}<div class="d-fqdn mono">{{ v.fqdn }}</div>{% endif %}
       </div>
     </div>
 

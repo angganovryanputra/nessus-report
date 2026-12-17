@@ -16,8 +16,8 @@
     </div>
     <div class="client-name">{{ ctx.client_name }}</div>
     <div class="title">{{ v.title }}</div>
-    <div class="ids"><span class="server">{{ v.server_name }}</span><span class="cover-ip {{ v.cover_ip_cls }}" style="color:{{ v.brand_ink }}">{{ ctx.host.ip }}</span></div>
-    <div class="fqdn mono">{{ v.fqdn }}</div>
+    <div class="ids">{% if v.server_name != "—" %}<span class="server">{{ v.server_name }}</span>{% endif %}<span class="cover-ip {{ v.cover_ip_cls }}" style="color:{{ v.brand_ink }}">{{ ctx.host.ip }}</span></div>
+    {% if v.fqdn != "—" %}<div class="fqdn mono">{{ v.fqdn }}</div>{% endif %}
     <div class="c-risk-strip">
       {{ sevbar(v) }}
       <div class="meta">{% for sev, label, n in v.severity_totals %}<b>{{ n | num }}</b> {{ label | lower }}{% if not loop.last %} &nbsp;·&nbsp; {% endif %}{% endfor %}</div>

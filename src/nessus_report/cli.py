@@ -12,8 +12,8 @@ from .engine.analytics import build_summary
 from .engine.parser import NessusParseError, iter_hosts
 from .engine.remediation import os_family
 from .engine.render.context import (CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext,
-                                    build_filename)
-from .engine.render.assets import default_consultant_logo_uri, logo_data_uri as _logo_data_uri
+                                    build_filename, host_header)
+from .engine.render.assets import default_consultant_logo_uri
 from .engine.render.html import render_cover_preview_html, render_report_html
 from .engine.render.i18n import tr
 from .engine.render.pdf import PdfRenderer, host_outlines
@@ -24,10 +24,17 @@ app = typer.Typer(add_completion=False, no_args_is_help=True, help="Nessus repor
 
 
 def logo_data_uri(path: Path) -> str:
+    """Logo file -> data URI, using the same conversion and margin trimming as uploads."""
+    import base64
+
+    from .services.images import ImageError, prepare_logo
+
     try:
-        return _logo_data_uri(path)
-    except (ValueError, OSError) as e:
-        raise typer.BadParameter(str(e)) from e
+        data, ext = prepare_logo(Path(path).read_bytes())
+    except (ImageError, OSError) as e:
+        raise typer.BadParameter(f"{path}: {e}") from e
+    mime = "image/jpeg" if ext == "jpg" else "image/png"
+    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
 
 def read_names(path: Path) -> dict[str, str]:
@@ -101,11 +108,12 @@ async def _run(hosts, ctx_kw, out_dir: Path, names: dict[str, str], workers: int
                     out,
                     ctx.classification,
                     cover_html=render_cover_preview_html(ctx),
-                    header_left=f"{host.ip} · {server or host.ip}",
+                    header_left=host_header(server, host),
                     header_right=f"{title} · {ctx.classification}",
                     lang=ctx.language,
                     outlines=outlines,
                     metadata=metadata,
+                    header_logos=(ctx.consultant_logo, ctx.client_logo),
                 )
                 typer.echo(f"OK {host.ip} {out.name}")
             except Exception as e:  # one bad host must not stop the batch

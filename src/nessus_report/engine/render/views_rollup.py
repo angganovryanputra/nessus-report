@@ -6,7 +6,7 @@ from datetime import date
 from types import SimpleNamespace
 
 from ..rollup import RollupSummary
-from .context import DEFAULT_BRAND
+from .context import DEFAULT_BRAND, localize_classification
 from .i18n import date_long, norm_lang, risk_label, sev_label, tr
 from .views import brand_ink, fmt_score, safe_color, safe_image, tint
 
@@ -30,6 +30,9 @@ class RollupContext:
     classification: str
     language: str
     summary: RollupSummary
+
+    def __post_init__(self) -> None:
+        self.classification = localize_classification(self.classification, self.language)
 
 
 def build_rollup_view(rctx: RollupContext):

@@ -1,169 +1,169 @@
 {% extends "base.html" %}
 {% from "help_snippets.html" import api_bash, api_ps, token_cmds, loop_bash, loop_ps, cli_generate, names_csv, cli_docker, deploy_cmds %}
-{% block title %}Help{% endblock %}
+{% block title %}Panduan{% endblock %}
 {% block content %}
 <div class="help">
-  <div class="heading"><h1>Help</h1></div>
+  <div class="heading"><h1>Panduan Penggunaan</h1></div>
   <p class="lang-switch">
     <a href="/help?lang=id" aria-current="page">Bahasa Indonesia</a>
     <a href="/help?lang=en">English</a>
   </p>
 
   <div class="card">
-    <h2>Daftar isi</h2>
+    <h2>Daftar Isi</h2>
     <ol class="toc">
-      <li><a href="#export-ui">Ambil file .nessus dari UI Nessus</a></li>
+      <li><a href="#export-ui">Mengunduh File .nessus dari Antarmuka Nessus</a></li>
       <li><a href="#api-keys">Membuat API key</a></li>
-      <li><a href="#export-api">Ambil .nessus lewat API (curl)</a></li>
+      <li><a href="#export-api">Mengambil File .nessus melalui API (curl)</a></li>
       <li><a href="#nessuscli">Tentang nessuscli</a></li>
-      <li><a href="#link-scan">Tautkan scan ke request</a></li>
-      <li><a href="#workflow">Alur kerja di aplikasi</a></li>
-      <li><a href="#cli">CLI aplikasi ini</a></li>
-      <li><a href="#troubleshooting">Troubleshooting</a></li>
-      <li><a href="#deploy">Deploy &amp; update (ringkas)</a></li>
+      <li><a href="#link-scan">Menautkan Scan ke Request</a></li>
+      <li><a href="#workflow">Alur Kerja di Aplikasi</a></li>
+      <li><a href="#cli">Penggunaan CLI</a></li>
+      <li><a href="#troubleshooting">Pemecahan Masalah (Troubleshooting)</a></li>
+      <li><a href="#deploy">Deployment &amp; Pembaruan (Ringkas)</a></li>
     </ol>
   </div>
 
   <section class="card" id="export-ui">
-    <h2>Ambil file .nessus dari UI Nessus</h2>
+    <h2>Mengunduh File .nessus dari Antarmuka Nessus</h2>
     <ol>
-      <li>Buka <strong>Scans</strong>, lalu klik scan yang diinginkan.</li>
-      <li>Klik <strong>Export</strong> di kanan atas.</li>
-      <li>Pilih <strong>Nessus</strong>. Browser akan mengunduh file <code>.nessus</code>.</li>
-      <li>Unggah file itu di <strong>New request</strong> pada aplikasi ini.</li>
+      <li>Buka menu <strong>Scans</strong>, lalu pilih hasil scan yang diinginkan.</li>
+      <li>Klik tombol <strong>Export</strong> di sudut kanan atas.</li>
+      <li>Pilih format <strong>Nessus</strong> agar peramban mengunduh file <code>.nessus</code>.</li>
+      <li>Unggah file tersebut pada halaman <strong>New request</strong> di aplikasi ini.</li>
     </ol>
-    <p>Kenapa <code>.nessus</code>, bukan HTML atau PDF:</p>
+    <p>Alasan menggunakan format <code>.nessus</code> dibandingkan dengan HTML atau PDF:</p>
     <ul>
-      <li>Datanya lengkap: semua host, plugin output, skor CVSS, dan referensi.</li>
-      <li>Formatnya XML biasa, jadi ringan di-parse dan aplikasi bisa membacanya secara streaming.</li>
-      <li>Export PDF bawaan Nessus gagal pada scan yang besar. HTML dan PDF juga tidak bisa dibaca balik dengan andal.</li>
+      <li>Data yang tersimpan lengkap, mencakup seluruh host, plugin output, skor CVSS, serta referensi.</li>
+      <li>Menggunakan format XML standar sehingga ringan diproses secara <em>streaming</em>.</li>
+      <li>Export PDF bawaan Nessus kerap gagal pada scan berskala besar, sedangkan format HTML maupun PDF tidak dapat diproses ulang secara akurat.</li>
     </ul>
   </section>
 
   <section class="card" id="api-keys">
     <h2>Membuat API key</h2>
-    <p>Di Nessus buka <strong>Settings</strong>, lalu <strong>My Account</strong>, lalu <strong>API Keys</strong>, kemudian klik <strong>Generate</strong>. Anda mendapat access key dan secret key.</p>
-    <p>Setelah itu buka <strong>Settings</strong>, lalu <strong>Nessus connection</strong> di aplikasi ini, dan tempel key tersebut, atau isi login Nessus Anda untuk membuat dan menyimpannya otomatis. Key yang diatur di Settings disimpan terenkripsi.</p>
+    <p>Pada aplikasi Nessus, buka <strong>Settings</strong>, pilih <strong>My Account</strong>, masuk ke <strong>API Keys</strong>, lalu klik <strong>Generate</strong> untuk memperoleh <em>access key</em> dan <em>secret key</em>.</p>
+    <p>Selanjutnya, buka <strong>Settings</strong> &rarr; <strong>Nessus connection</strong> pada aplikasi ini, lalu tempelkan kedua key tersebut atau masukkan kredensial Nessus Anda agar API key dibuat dan disimpan secara otomatis. Key yang diatur melalui menu Settings disimpan dalam kondisi terenkripsi.</p>
     <ul>
-      <li>Kalau <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code>, dan <code>NESSUS_SECRET_KEY</code> diisi di <code>.env</code>, nilai itu yang dipakai dan Settings hanya menampilkannya (tidak bisa diubah).</li>
-      <li>Kalau <code>SECRET_KEY</code> diganti, key yang tersimpan tidak bisa dibaca lagi. Masukkan ulang key-nya.</li>
+      <li>Apabila <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code>, dan <code>NESSUS_SECRET_KEY</code> sudah dikonfigurasi di file <code>.env</code>, nilai tersebut diprioritaskan dan halaman Settings hanya menampilkannya dalam mode baca (<em>read-only</em>).</li>
+      <li>Apabila <code>SECRET_KEY</code> diganti, API key yang telah tersimpan tidak lagi dapat didekripsi. Anda harus memasukkan ulang key tersebut.</li>
     </ul>
     <div class="warn">
       <ul>
-        <li>Key hanya ditampilkan satu kali. Langsung salin ke password manager atau ke <code>.env</code>.</li>
-        <li>Generate ulang akan membuat key lama tidak berlaku. Apa pun yang masih memakainya akan berhenti bekerja.</li>
-        <li>Jangan pernah menempelkan key ke chat, tiket, atau log. Kalau sudah terlanjur, revoke lalu generate ulang.</li>
+        <li>API key hanya ditampilkan satu kali. Segera salin ke <em>password manager</em> atau file <code>.env</code>.</li>
+        <li>Proses pembuatan ulang (<em>regenerate</em>) menonaktifkan key lama sehingga integrasi yang masih menggunakannya akan terhenti.</li>
+        <li>Jangan pernah membagikan API key ke dalam pesan obrolan, tiket, atau log. Jika terjadi kebocoran, segera lakukan <em>revoke</em> dan buat key baru.</li>
       </ul>
     </div>
   </section>
 
   <section class="card" id="export-api">
-    <h2>Ambil .nessus lewat API (curl)</h2>
-    <p>Pakai cara ini kalau ingin mengambil file dari terminal atau script. Perintah di bawah memakai placeholder: ganti <code>&lt;NESSUS_URL&gt;</code>, <code>&lt;ACCESS_KEY&gt;</code>, <code>&lt;SECRET_KEY&gt;</code>, <code>&lt;SCAN_ID&gt;</code>, dan <code>&lt;FILE_ID&gt;</code>.</p>
+    <h2>Mengambil File .nessus melalui API (curl)</h2>
+    <p>Gunakan metode ini untuk mengunduh file hasil scan melalui terminal atau skrip otomatisasi. Perintah di bawah menggunakan nilai <em>placeholder</em>: sesuaikan <code>&lt;NESSUS_URL&gt;</code>, <code>&lt;ACCESS_KEY&gt;</code>, <code>&lt;SECRET_KEY&gt;</code>, <code>&lt;SCAN_ID&gt;</code>, dan <code>&lt;FILE_ID&gt;</code>.</p>
     <h3>Linux / Git Bash</h3>
     {{ api_bash() }}
     <h3>Windows PowerShell</h3>
-    <p>Perintah ini ditulis untuk Windows PowerShell 5.1; di PowerShell 7 pakai <code>-d $body</code>.</p>
+    <p>Perintah berikut disusun untuk Windows PowerShell 5.1; pada PowerShell 7 gunakan parameter <code>-d $body</code>.</p>
     {{ api_ps() }}
-    <h3>Alternatif: token</h3>
-    <p>Respons export juga berisi <code>token</code>. Dengan token, Anda bisa cek status dan mengunduh tanpa mengirim key:</p>
+    <h3>Alternatif: Menggunakan Token</h3>
+    <p>Respons permintaan export juga menyertakan <code>token</code>. Dengan token tersebut, Anda dapat memeriksa status dan mengunduh file tanpa mengirimkan API key:</p>
     {{ token_cmds() }}
-    <p>Cara ini tidak butuh key, sehingga siapa pun yang memegang token bisa mengunduh scan. Perlakukan token sebagai rahasia.</p>
-    <h3>Export, polling, dan download sekaligus</h3>
+    <p>Metode ini tidak memerlukan API key sehingga siapa pun yang memiliki token dapat mengunduh file scan. Jaga kerahasiaan token sebagaimana kredensial sensitif.</p>
+    <h3>Export, Polling, dan Unduh dalam Satu Alur</h3>
     <p>Bash:</p>
     {{ loop_bash() }}
     <p>PowerShell:</p>
     {{ loop_ps() }}
     <h3>Catatan</h3>
     <ul>
-      <li><code>-k</code> dipakai karena Nessus memakai sertifikat self-signed.</li>
-      <li><em>"You need to log in to perform this request"</em> artinya variabel header belum di-set di shell ini. Setiap shell baru kehilangan variabelnya, jadi set <code>H</code> lagi.</li>
-      <li><code>{"error":"The requested file was not found."}</code> artinya export sudah kedaluwarsa atau gagal. Export ulang.</li>
-      <li>Scan besar bisa butuh beberapa menit untuk di-export. Teruskan polling.</li>
-      <li>Jangan pakai <code>"format":"pdf"</code>. Formatnya gagal pada scan besar, dan butuh <code>template_id</code> yang harus berupa id asli dari <code>GET /reports/custom/templates</code>.</li>
+      <li>Flag <code>-k</code> digunakan apabila server Nessus memakai sertifikat <em>self-signed</em>.</li>
+      <li>Pesan <em>"You need to log in to perform this request"</em> menandakan variabel header belum didefinisikan pada sesi shell saat ini. Setiap sesi shell baru memerlukan deklarasi ulang variabel <code>H</code>.</li>
+      <li>Pesan <code>{"error":"The requested file was not found."}</code> berarti file hasil export telah kedaluwarsa atau gagal diproses; lakukan permintaan export ulang.</li>
+      <li>Scan berukuran besar dapat memerlukan waktu beberapa menit untuk proses export; lanjutkan <em>polling</em> hingga selesai.</li>
+      <li>Hindari penggunaan <code>"format":"pdf"</code> karena sering gagal pada scan besar serta mewajibkan <code>template_id</code> valid dari <code>GET /reports/custom/templates</code>.</li>
     </ul>
   </section>
 
   <section class="card" id="nessuscli">
     <h2>Tentang nessuscli</h2>
-    <p><code>nessuscli</code> milik Nessus adalah alat administrasi: ambil licence, kelola user, update plugin, dan perintah <code>fix</code>. Alat ini <strong>tidak bisa meng-export hasil scan</strong>. Export lewat command line dilakukan memakai REST API, seperti di bagian sebelumnya.</p>
-    <p>Licence Nessus Professional melaporkan <code>scan_api: false</code>. Lewat API Anda bisa list, export, dan download scan, tetapi tidak bisa membuat atau menjalankan scan. Karena itu aplikasi ini tidak pernah meluncurkan scan: scan dijalankan di Nessus, aplikasi hanya mengambil hasilnya.</p>
+    <p>Utilitas <code>nessuscli</code> bawaan Nessus berfungsi untuk keperluan administrasi sistem, seperti pengelolaan lisensi, manajemen user, pembaruan plugin, dan perintah <code>fix</code>. Alat ini <strong>tidak mendukung export hasil scan</strong>; export melalui <em>command line</em> harus dilakukan memakai REST API sebagaimana dijelaskan sebelumnya.</p>
+    <p>Lisensi Nessus Professional mengembalikan nilai <code>scan_api: false</code>. Melalui REST API, Anda dapat membaca daftar, melakukan export, dan mengunduh hasil scan, namun tidak dapat membuat maupun menjalankan scan baru. Oleh karena itu, aplikasi ini tidak pernah memicu eksekusi scan secara langsung.</p>
   </section>
 
   <section class="card" id="link-scan">
-    <h2>Tautkan scan ke request</h2>
-    <p>Kalau <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code>, dan <code>NESSUS_SECRET_KEY</code> sudah diisi di <code>.env</code>, form <strong>New request</strong> menampilkan daftar scan dari Nessus, dan Anda bisa menautkan salah satunya sebagai pengganti unggah file.</p>
+    <h2>Menautkan Scan ke Request</h2>
+    <p>Apabila <code>NESSUS_URL</code>, <code>NESSUS_ACCESS_KEY</code>, dan <code>NESSUS_SECRET_KEY</code> telah dikonfigurasi, formulir <strong>New request</strong> akan menampilkan daftar scan dari Nessus sehingga Anda dapat menautkannya langsung tanpa mengunggah file manual.</p>
     <ul>
-      <li>Request menunggu dengan status <em>waiting_scan</em>. Aplikasi mengecek Nessus setiap 60 detik.</li>
-      <li>Begitu scan berstatus <code>completed</code>, aplikasi meng-export <code>.nessus</code> sendiri dan mengimpornya otomatis.</li>
-      <li>Kalau scan berakhir sebagai <code>canceled</code>, <code>aborted</code>, <code>stopped</code>, atau <code>empty</code>, request ditandai failed, karena status itu tidak akan berubah menjadi completed.</li>
-      <li>Selama scan masih berjalan, request tetap menunggu.</li>
+      <li>Request akan berada pada status <em>waiting_scan</em>, dan aplikasi memeriksa status Nessus setiap 60 detik.</li>
+      <li>Saat scan berstatus <code>completed</code>, aplikasi mengekspor dan mengimpor file <code>.nessus</code> secara otomatis.</li>
+      <li>Apabila scan berakhir dengan status <code>canceled</code>, <code>aborted</code>, <code>stopped</code>, atau <code>empty</code>, request otomatis ditandai sebagai <em>failed</em>.</li>
+      <li>Selama scan masih berjalan di Nessus, request akan tetap menunggu hingga selesai.</li>
     </ul>
   </section>
 
   <section class="card" id="workflow">
-    <h2>Alur kerja di aplikasi</h2>
-    <h3>Pertama kali</h3>
+    <h2>Alur Kerja di Aplikasi</h2>
+    <h3>Konfigurasi Awal</h3>
     <ol>
-      <li>Buka <code>/login</code> (jika <code>DEFAULT_ADMIN_*</code> aktif di <code>.env</code> / <code>scripts/seed_demo.py</code>) atau buka <code>/setup</code> untuk membuat akun admin pertama, lalu ganti password bawaan lewat klik username di pojok kanan atas (<code>/account/password</code>).</li>
-      <li>Di <strong>Settings</strong>, unggah logo consultant (kosong memakai logo PGNCOM bawaan) dan atur pengguna serta backup ZIP online.</li>
-      <li>Di <strong>Clients</strong>, tambahkan tiap client beserta logo, bahasa laporan default (<code>EN</code> / <code>ID</code>), dan pilihan Cover (<strong>A, B, C, atau D — PGNCOM Executive</strong>).</li>
+      <li>Masuk melalui <code>/login</code> (jika <code>DEFAULT_ADMIN_*</code> diaktifkan pada <code>.env</code> atau melalui <code>scripts/seed_demo.py</code>) atau buka <code>/setup</code> untuk membuat akun admin pertama, lalu segera ubah password bawaan melalui menu profil di pojok kanan atas (<code>/account/password</code>).</li>
+      <li>Pada menu <strong>Settings</strong>, isi nama dan unggah logo perusahaan Anda sebagai konsultan (bila dikosongkan, sistem menggunakan logo PGNCOM bawaan). Logo dapat berupa PNG, JPG, WebP, GIF, BMP, atau TIFF (maks. 5 MB; disarankan PNG transparan), margin kosong dipangkas otomatis, dan logo tampil di cover, lembar persetujuan, serta header setiap halaman. Di menu yang sama Anda dapat mengelola user (<code>admin</code>, <code>operator</code>, <code>viewer</code>), meninjau <em>audit log</em>, serta mengunduh <em>backup</em> ZIP basis data.</li>
+      <li>Pada menu <strong>Clients</strong>, daftarkan setiap client beserta logo perusahaan client (format sama seperti logo konsultan), bahasa laporan bawaan (<code>EN</code> / <code>ID</code>), serta pilihan Cover (<strong>A, B, C, atau D — PGNCOM Executive</strong>).</li>
     </ol>
-    <h3>Assessment baru</h3>
+    <h3>Asesmen Baru (New Assessment)</h3>
     <ol>
-      <li>Buat request, lalu unggah file <code>.nessus</code> atau tautkan scan Nessus.</li>
-      <li>Di host review, isi nama server. Anda bisa paste dari Excel dengan format <code>IP&lt;TAB&gt;Name</code>. Host Inventory mengingat nama per client, jadi request berikutnya terisi otomatis.</li>
-      <li>Pilih host (atau pakai <em>Bulk Tools</em>), lalu klik <strong>Generate selected</strong>.</li>
-      <li>Unduh PDF per host, <strong>Executive Summary PDF</strong> (ringkasan portofolio multi-host), seluruh ZIP, atau export tracker remediasi ke <strong>Excel (.xlsx)</strong> dan <strong>CSV</strong> lewat menu <em>More</em>.</li>
+      <li>Buat request baru, lalu unggah file <code>.nessus</code> atau tautkan langsung ke scan Nessus yang tersedia.</li>
+      <li>Pada halaman tinjauan host, lengkapi nama server. Anda dapat menempelkan data langsung dari Excel dengan format <code>IP&lt;TAB&gt;NamaServer</code>. Fitur <em>Host Inventory</em> menyimpan pemetaan nama per client agar terisi otomatis pada request berikutnya.</li>
+      <li>Pilih host yang akan diproses (atau gunakan <em>Bulk Tools</em>), lalu klik <strong>Generate selected</strong>.</li>
+      <li>Unduh laporan PDF per host, <strong>Executive Summary PDF</strong> (ringkasan portofolio multi-host), arsip ZIP lengkap, atau lakukan export tracker remediasi ke format <strong>Excel (.xlsx)</strong> dan <strong>CSV</strong> melalui menu <em>More</em>.</li>
     </ol>
-    <h3>Retest</h3>
-    <p>Dari request yang sudah selesai, klik <strong>Start a retest</strong>. Retest harus untuk client yang sama. Setiap temuan dibandingkan dengan scan awal dan mendapat satu status:</p>
+    <h3>Verifikasi Retest</h3>
+    <p>Dari halaman request asesmen awal yang telah selesai, klik <strong>Start a retest</strong> untuk client yang sama. Setiap temuan dibandingkan dengan hasil scan awal dan diklasifikasikan ke dalam empat status:</p>
     <ul>
-      <li><strong>Fixed</strong>: sudah tidak ditemukan.</li>
-      <li><strong>Partially Fixed</strong>: sebagian instance yang terdampak sudah hilang, sebagian masih ada.</li>
-      <li><strong>Still Open</strong>: masih ditemukan seperti sebelumnya.</li>
-      <li><strong>New</strong>: tidak ada di scan awal.</li>
+      <li><strong>Fixed</strong>: temuan tidak lagi terdeteksi pada pemindaian ulang.</li>
+      <li><strong>Partially Fixed</strong>: sebagian <em>instance</em> telah diperbaiki, namun sebagian masih terdeteksi.</li>
+      <li><strong>Still Open</strong>: temuan masih ditemukan seperti pada asesmen awal.</li>
+      <li><strong>New</strong>: temuan baru yang belum terdapat pada scan awal.</li>
     </ul>
-    <p>Host yang ada di scan awal tetapi tidak muncul di retest ditampilkan di <strong>Not scanned in retest</strong>. Host ini tidak mendapat laporan retest dan tidak dihitung sebagai fixed. Host yang tidak ada di scan awal mendapat laporan biasa dengan catatan "not part of the initial assessment scope".</p>
-    <h3>Arsip</h3>
-    <p>Setelah PDF disalin ke penyimpanan dokumen Anda (mis. SharePoint), pakai <strong>Delete local files</strong> pada request (atau di halaman Storage). Ini mengosongkan disk, tetapi temuan tetap tersimpan sehingga retest masih bisa dibuat. <strong>Delete</strong> pada request menghapus request beserta datanya. Kalau request punya retest, Anda diminta konfirmasi dan retest itu ikut terhapus.</p>
-    <h3>Host dengan validasi merah</h3>
-    <p>Sebelum generate, aplikasi memeriksa apakah angka yang dihitungnya untuk sebuah host cocok dengan data mentah scan. Host yang gagal diperiksa ditampilkan merah beserta alasannya, dan tidak mendapat PDF, karena laporan dengan angka salah lebih berbahaya daripada tidak ada laporan. Baca alasannya dulu dan, kalau perlu, export ulang scan dari Nessus.</p>
+    <p>Host yang tercatat pada scan awal namun tidak hadir pada scan retest akan dicantumkan di bagian <strong>Not scanned in retest</strong> tanpa pembuatan laporan retest maupun penghitungan sebagai <em>Fixed</em>. Sebaliknya, host baru yang belum ada pada asesmen awal tetap dibuatkan laporan reguler dengan keterangan di luar cakupan asesmen awal.</p>
+    <h3>Pengarsipan &amp; Penghapusan Data</h3>
+    <p>Setelah seluruh berkas PDF diarsipkan ke penyimpanan dokumen perusahaan (misalnya SharePoint), gunakan opsi <strong>Delete local files</strong> pada detail request atau halaman <strong>Storage</strong> untuk mengosongkan ruang disk tanpa menghapus data temuan historis untuk kebutuhan retest. Opsi <strong>Delete</strong> menghapus request beserta seluruh datanya; jika request memiliki data retest turunan, sistem akan meminta konfirmasi penghapusan menyeluruh.</p>
+    <h3>Host dengan Status Validasi Gagal (Merah)</h3>
+    <p>Sebelum menghasilkan PDF, sistem memverifikasi kecocokan jumlah temuan terhitung terhadap data mentah scan. Host yang gagal melewati validasi akan ditandai merah beserta rinciannya dan dilewati dari pembuatan PDF untuk menjaga akurasi data laporan. Tinjau penyebabnya dan lakukan export ulang file <code>.nessus</code> apabila diperlukan.</p>
   </section>
 
   <section class="card" id="cli">
-    <h2>CLI aplikasi ini</h2>
-    <p>PDF bisa dibuat tanpa web UI:</p>
+    <h2>Penggunaan CLI</h2>
+    <p>Pembuatan laporan PDF juga dapat dijalankan langsung tanpa antarmuka web:</p>
     {{ cli_generate() }}
-    <p><code>--hosts</code>, <code>--names</code>, dan logo bersifat opsional. <code>--cover</code> berisi A, B, C, atau D; <code>--lang</code> berisi <code>en</code> atau <code>id</code>. <code>names.csv</code> punya kolom <code>ip,name</code>; baris header boleh dihilangkan:</p>
+    <p>Parameter <code>--hosts</code>, <code>--names</code>, dan logo bersifat opsional. Parameter <code>--cover</code> menerima nilai <code>A</code>, <code>B</code>, <code>C</code>, atau <code>D</code>; parameter <code>--lang</code> menerima <code>en</code> atau <code>id</code>. File <code>names.csv</code> menggunakan kolom <code>ip,name</code> (baris header bersifat opsional):</p>
     {{ names_csv() }}
-    <h3>Di dalam Docker</h3>
+    <h3>Eksekusi di Dalam Docker</h3>
     {{ cli_docker() }}
-    <p>File yang disalin ditaruh di <code>/data/tmp</code>. File itu dihapus otomatis setelah <code>TMP_TTL_DAYS</code>, dan boleh dihapus manual setelah dipakai.</p>
-    <h3>Exit code</h3>
+    <p>Berkas hasil eksekusi ditempatkan di <code>/data/tmp</code> dan dibersihkan otomatis setelah masa simpan <code>TMP_TTL_DAYS</code> berakhir.</p>
+    <h3>Kode Keluaran (Exit Code)</h3>
     <ul>
-      <li><code>0</code>: selesai. Kalau <code>--hosts</code> tidak cocok dengan host mana pun, tidak ada PDF yang dibuat.</li>
-      <li><code>1</code>: minimal satu host gagal validasi atau render (host itu tidak mendapat PDF).</li>
-      <li><code>2</code>: file tidak valid atau argumen tidak valid.</li>
+      <li><code>0</code>: eksekusi selesai. Apabila <code>--hosts</code> tidak cocok dengan host mana pun, tidak ada PDF yang dibuat.</li>
+      <li><code>1</code>: minimal satu host gagal validasi atau proses render sehingga PDF host tersebut tidak dibuat.</li>
+      <li><code>2</code>: berkas masukan atau argumen perintah tidak valid.</li>
     </ul>
   </section>
 
   <section class="card" id="troubleshooting">
-    <h2>Troubleshooting</h2>
+    <h2>Pemecahan Masalah (Troubleshooting)</h2>
     <ul>
-      <li><strong>413 saat unggah</strong>: ukuran file melebihi batas. Unggah file <code>.nessus</code> mengikuti <code>MAX_UPLOAD_MB</code>; naikkan di <code>.env</code> lalu restart. Logo dan form Settings punya batas tetap yang tidak berubah oleh setting ini.</li>
-      <li><strong>Request macet di "importing" setelah restart</strong>: aplikasi memperbaikinya saat start. Scan yang ditautkan kembali ke waiting; file unggahan ditandai failed, jadi unggah ulang.</li>
-      <li><strong>Laporan gagal dengan "too many attempts"</strong>: laporan terhenti tiga kali, biasanya karena crash atau kehabisan memori. Turunkan <code>WORKERS</code> lalu generate ulang host itu.</li>
-      <li><strong>Aplikasi tidak bisa diakses dari jauh</strong>: <code>BIND_ADDR</code> harus berisi IP Tailscale host (<code>tailscale ip -4</code>). Default-nya, <code>127.0.0.1</code>, hanya lokal. Jangan pakai <code>0.0.0.0</code>.</li>
-      <li><strong>Disk penuh</strong>: buka halaman <a href="/storage">Storage</a> dan hapus local files dari request lama.</li>
-      <li><strong>Jam terlihat tidak sesuai</strong>: waktu ditampilkan dalam <code>DISPLAY_TZ</code> (default Asia/Jakarta, tampil sebagai WIB). Di database waktu disimpan dalam UTC.</li>
+      <li><strong>Status HTTP 413 saat unggah</strong>: ukuran berkas melebihi batas maksimum. Batas unggahan <code>.nessus</code> mengikuti konfigurasi <code>MAX_UPLOAD_MB</code> pada <code>.env</code> (memerlukan <em>restart</em> layanan setelah diubah), sedangkan batas unggahan logo dan formulir Settings bersifat tetap.</li>
+      <li><strong>Request tertahan pada status "importing" setelah restart</strong>: sistem melakukan pemulihan otomatis saat aplikasi dijalankan. Request berbasis tautan Nessus dikembalikan ke antrean tunggu, sedangkan unggahan manual ditandai <em>failed</em> agar dapat diunggah ulang.</li>
+      <li><strong>Pembuatan laporan gagal dengan pesan "too many attempts"</strong>: proses render mengalami kegagalan berulang (umumnya akibat keterbatasan memori). Turunkan nilai <code>WORKERS</code> pada <code>.env</code>, lalu jalankan ulang proses pembuatan PDF.</li>
+      <li><strong>Aplikasi tidak dapat diakses dari jaringan luar</strong>: pastikan <code>BIND_ADDR</code> diisi alamat IP Tailscale host (<code>tailscale ip -4</code>). Nilai bawaan <code>127.0.0.1</code> hanya melayani akses lokal; hindari penggunaan <code>0.0.0.0</code> untuk keamanan.</li>
+      <li><strong>Kapasitas disk hampir penuh</strong>: buka halaman <a href="/storage">Storage</a> untuk menghapus berkas lokal dari request lama.</li>
+      <li><strong>Zona waktu tidak sesuai</strong>: aplikasi menyimpan waktu dalam UTC dan menampilkannya sesuai pengaturan <code>DISPLAY_TZ</code> (bawaan <code>Asia/Jakarta</code> / WIB).</li>
     </ul>
   </section>
 
   <section class="card" id="deploy">
-    <h2>Deploy &amp; update (ringkas)</h2>
+    <h2>Deployment &amp; Pembaruan (Ringkas)</h2>
     {{ deploy_cmds() }}
-    <p>Update tidak menghapus <code>./data</code>. Backup <code>./data</code> secara rutin; semua data ada di sana.</p>
+    <p>Proses pembaruan aplikasi tidak menghapus direktori <code>./data</code>. Pastikan Anda menjadwalkan <em>backup</em> rutin terhadap direktori tersebut karena seluruh basis data dan artefak laporan tersimpan di dalamnya.</p>
   </section>
 </div>
 {% endblock %}

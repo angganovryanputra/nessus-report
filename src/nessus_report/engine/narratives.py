@@ -35,14 +35,14 @@ def indicators_text(s: HostSummary, lang: str = "en") -> str:
     i = s.indicators
     ex, kev = i["exploit"], i["kev"]
     if lang == "id":
-        t = f"Dari {fmt_int(i['total'])} temuan, {fmt_int(ex)} memiliki eksploit publik yang tersedia"
+        t = f"Dari {fmt_int(i['total'])} temuan, {fmt_int(ex)} memiliki public exploit yang tersedia"
         if kev:
             t += (
-                f" dan {fmt_int(kev)} terdaftar di katalog CISA Known Exploited Vulnerabilities "
-                "(KEV), yang menandakan eksploitasi aktif."
+                f" dan {fmt_int(kev)} terdaftar pada katalog CISA Known Exploited Vulnerabilities "
+                "(KEV) yang menandakan eksploitasi aktif."
             )
         else:
-            t += ". Tidak ada temuan pada host ini yang terdaftar di katalog CISA KEV."
+            t += ". Tidak ada temuan pada host ini yang terdaftar pada katalog CISA KEV."
         return t + " Setiap indikator dihitung secara independen."
     t = (f"Of {_n(i['total'], 'finding', 'findings')}, {fmt_int(ex)} "
          f"{_plural(ex, 'has', 'have')} a publicly available exploit")
@@ -59,7 +59,7 @@ def age_text(s: HostSummary, lang: str = "en") -> str:
     if lang == "id":
         t = f"{fmt_int(n)} temuan ({_share(n, s.total)}) dipublikasikan lebih dari satu tahun yang lalu."
         if s.median_patch_age_days is not None:
-            t += f" Usia median patch yang tersedia namun belum diterapkan adalah {fmt_int(s.median_patch_age_days)} hari."
+            t += f" Usia median patch yang tersedia namun belum terpasang adalah {fmt_int(s.median_patch_age_days)} hari."
         return t
     t = (f"{_n(n, 'finding', 'findings')} ({_share(n, s.total)}) "
          f"{_plural(n, 'was', 'were')} published more than one year ago.")
@@ -95,21 +95,21 @@ def priorities_text(s: HostSummary, lang: str = "en", has_fallback: bool = False
     if n == 0:
         if has_fallback:
             return (
-                "VPR tidak tersedia; temuan diurutkan berdasarkan skor CVSS v3 dan tingkat keparahan tertinggi."
+                "Skor VPR tidak tersedia; temuan diurutkan berdasarkan base score CVSS v3 dan severity tertinggi."
                 if lang == "id"
                 else "VPR scores are unavailable; findings are ranked by highest CVSS v3 base score and severity."
             )
         return (
-            "Tidak ada temuan pada host ini yang memiliki Vulnerability Priority Rating (VPR)."
+            "Tidak ada temuan pada host ini yang memiliki skor Vulnerability Priority Rating (VPR)."
             if lang == "id"
             else "No findings on this host have a Vulnerability Priority Rating (VPR)."
         )
     k = sum(1 for f in s.top_priorities if f.kev_date is not None)
     if lang == "id":
-        t = f"{number_word(n, 'id').capitalize()} temuan dengan Vulnerability Priority Rating (VPR) tertinggi."
+        t = f"Berikut adalah {number_word(n, 'id')} temuan dengan skor Vulnerability Priority Rating (VPR) tertinggi."
         if k == 0:
-            return t + " Tidak ada yang terdaftar di CISA KEV."
-        return t + f" {number_word(k, 'id').capitalize()} terdaftar di CISA KEV dan harus segera dimitigasi."
+            return t + " Tidak ada yang terdaftar pada katalog CISA KEV."
+        return t + f" Sebanyak {number_word(k, 'id')} temuan terdaftar pada katalog CISA KEV dan harus segera diremediasi."
     t = (f"The {number_word(n)} {_plural(n, 'finding', 'findings')} with the highest "
          "Vulnerability Priority Rating (VPR).")
     if k == 0:
@@ -129,12 +129,12 @@ def packages_text(s: HostSummary, lang: str = "en", os_family: str = "other") ->
             )
         if os_family == "windows":
             return (
-                "Tidak ditemukan advisory paket Linux; tinjau detail temuan untuk pembaruan Windows atau konfigurasi layanan."
+                "Tidak terdapat advisory paket Linux untuk host Windows ini; tinjau Detail Temuan untuk pembaruan OS Windows atau hardening konfigurasi layanan."
                 if lang == "id"
                 else "No Linux package advisories apply to this Windows host; review Finding Details for OS patches and service hardening."
             )
         return (
-            "Temuan tidak dikelompokkan sebagai advisory paket OS; lihat Detail Temuan untuk langkah remediasi per plugin."
+            "Temuan tidak dikelompokkan sebagai advisory paket OS; tinjau Detail Temuan untuk langkah remediasi per plugin."
             if lang == "id"
             else "Findings are not grouped under OS package advisories; review Finding Details for per-plugin remediation steps."
         )
@@ -144,9 +144,9 @@ def packages_text(s: HostSummary, lang: str = "en", os_family: str = "other") ->
     nf, nc = len(first.findings), len(first.unique_cves)
     if lang == "id":
         return (
-            f"Memperbarui {number_word(n, 'id')} paket di bawah ini menyelesaikan "
+            f"Pembaruan {number_word(n, 'id')} paket di bawah ini dapat menyelesaikan "
             f"{fmt_int(resolved)} dari {fmt_int(s.total)} temuan ({_share(resolved, s.total)}). "
-            f"Pembaruan {first.title} saja menyelesaikan {fmt_int(nf)} temuan yang mencakup {fmt_int(nc)} CVE."
+            f"Pembaruan paket {first.title} saja menyelesaikan {fmt_int(nf)} temuan yang mencakup {fmt_int(nc)} CVE."
         )
     return (f"Updating the {number_word(n)} {_plural(n, 'package', 'packages')} below resolves "
             f"{fmt_int(resolved)} of {_n(s.total, 'finding', 'findings')} "
@@ -165,7 +165,7 @@ def services_text(s: HostSummary, lang: str = "en") -> str:
 def maturity_text(s: HostSummary, lang: str = "en") -> str:
     n = s.maturity["Functional"] + s.maturity["High"]
     if lang == "id":
-        return f"{fmt_int(n)} temuan memiliki eksploit dengan kematangan Functional atau High."
+        return f"{fmt_int(n)} temuan memiliki exploit dengan tingkat Exploit Maturity Functional atau High."
     return (f"{_n(n, 'finding', 'findings')} {_plural(n, 'has', 'have')} an exploit "
             "rated Functional or High maturity.")
 
@@ -183,19 +183,19 @@ def executive_posture_narrative(
     top_pkg = s.top_packages[0].title if s.top_packages else None
     if lang == "id":
         if s.total == 0:
-            base = "Pemindaian tidak menemukan kerentanan tingkat Rendah hingga Kritis pada host ini."
+            base = "Pemindaian tidak menemukan kerentanan tingkat Low hingga Critical pada host ini."
         else:
             base = (
-                f"Host ini memiliki status {grade} dengan {fmt_int(s.total)} temuan "
-                f"({fmt_int(crit)} Kritis, {fmt_int(high)} Tinggi, {fmt_int(med)} Sedang, "
-                f"{fmt_int(low)} Rendah) yang mencakup {fmt_int(s.unique_cves)} CVE unik."
+                f"Host ini berada pada tingkat {grade} dengan {fmt_int(s.total)} temuan "
+                f"({fmt_int(crit)} Critical, {fmt_int(high)} High, {fmt_int(med)} Medium, "
+                f"{fmt_int(low)} Low) yang mencakup {fmt_int(s.unique_cves)} CVE unik."
             )
             if kev:
-                base += f" Sebanyak {fmt_int(kev)} temuan tercatat di katalog CISA KEV dan memerlukan remediasi darurat."
+                base += f" Sebanyak {fmt_int(kev)} temuan tercatat pada katalog CISA KEV dan memerlukan remediasi segera."
             if top_pkg:
-                base += f" Aksi paling berdampak adalah pembaruan paket {top_pkg}."
+                base += f" Prioritas remediasi paling berdampak adalah pembaruan paket {top_pkg}."
         if not credentialed:
-            base += " Catatan: scan berjalan tanpa kredensial sehingga patch OS lokal tidak terverifikasi."
+            base += " Catatan: Pemindaian dilakukan secara uncredentialed sehingga status patch OS lokal tidak dapat diverifikasi."
         return base
 
     if s.total == 0:

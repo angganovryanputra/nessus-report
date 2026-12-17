@@ -18,9 +18,9 @@
     <div class="inner">
       <div class="cover-badges"><span class="cover-badge">{{ v.assessment_badge }}</span></div>
       <div class="kicker">{{ v.title }}</div>
-      <div class="server">{{ v.server_name }}</div>
+      {% if v.server_name != "—" %}<div class="server">{{ v.server_name }}</div>{% endif %}
       <div class="cover-ip {{ v.cover_ip_cls }}" style="color:{{ v.brand_ink }}">{{ ctx.host.ip }}</div>
-      <div class="fqdn mono">{{ v.fqdn }}</div>
+      {% if v.fqdn != "—" %}<div class="fqdn mono">{{ v.fqdn }}</div>{% endif %}
       <div class="rule"></div>
       {{ sevbar(v) }}
       <div class="rule"></div>

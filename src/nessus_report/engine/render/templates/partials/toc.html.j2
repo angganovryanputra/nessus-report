@@ -6,7 +6,7 @@
 
   <table class="t doc-control">
     <tbody>
-      <tr><th>{{ tr(v.lang, "doc_scope") }}</th><td class="mono"><b>{{ ctx.host.ip }}</b> · {{ v.server_name }}{% if v.fqdn != "—" %} ({{ v.fqdn }}){% endif %}</td><th>{{ tr(v.lang, "doc_no") }}</th><td>{{ ctx.doc_number or "—" }}</td></tr>
+      <tr><th>{{ tr(v.lang, "doc_scope") }}</th><td class="mono"><b>{{ ctx.host.ip }}</b>{% if v.server_name != "—" %} · {{ v.server_name }}{% endif %}{% if v.fqdn != "—" %} ({{ v.fqdn }}){% endif %}</td><th>{{ tr(v.lang, "doc_no") }}</th><td>{{ ctx.doc_number or "—" }}</td></tr>
       <tr><th>{{ tr(v.lang, "doc_type") }}</th><td>{{ v.assessment_type_label }}</td><th>{{ tr(v.lang, "doc_date") }}</th><td>{{ v.report_date }}</td></tr>
       <tr><th>{{ tr(v.lang, "doc_window") }}</th><td>{{ v.scan_text }}{% if v.scan_duration != "—" %} ({{ v.scan_duration }}){% endif %}</td><th>{{ tr(v.lang, "doc_assessor") }}</th><td>{{ ctx.assessor or "—" }}</td></tr>
       <tr><th>{{ tr(v.lang, "doc_requester") }}</th><td>{{ ctx.requester or "—" }}</td><th>{{ tr(v.lang, "doc_source_scan") }}</th><td>{{ ctx.report_name or "—" }}</td></tr>
@@ -17,21 +17,22 @@
   <section class="sub">
     <h3>{{ tr(v.lang, "doc_signoff") }}</h3>
     <div class="signoff-grid">
+      {% for role, name, org, logo_src, line in [
+          ("signoff_prepared", ctx.assessor or ctx.consultant_name, ctx.consultant_name, v.consultant_logo, v.report_date),
+          ("signoff_reviewed", ctx.requester or ctx.client_name, ctx.client_name, v.client_logo, tr(v.lang, "signoff_pending")),
+          ("signoff_approved", ctx.client_name, ctx.client_name, v.client_logo, tr(v.lang, "signoff_pending")),
+        ] %}
       <div class="signoff-box">
-        <div class="signoff-role">{{ tr(v.lang, "signoff_prepared") }}</div>
-        <div class="signoff-name">{{ ctx.assessor or ctx.consultant_name }}</div>
-        <div class="signoff-line">{{ v.report_date }}</div>
+        <div class="signoff-head">
+          <div class="signoff-role">{{ tr(v.lang, role) }}</div>
+          {% if logo_src %}<img class="signoff-logo" src="{{ logo_src }}" alt="{{ org }}">{% endif %}
+        </div>
+        <div class="signoff-name">{{ name }}</div>
+        {% if name != org %}<div class="signoff-org">{{ org }}</div>{% endif %}
+        <div class="signoff-sign"></div>
+        <div class="signoff-line">{{ line }}</div>
       </div>
-      <div class="signoff-box">
-        <div class="signoff-role">{{ tr(v.lang, "signoff_reviewed") }}</div>
-        <div class="signoff-name">{{ ctx.requester or ctx.client_name }}</div>
-        <div class="signoff-line">{{ tr(v.lang, "signoff_pending") }}</div>
-      </div>
-      <div class="signoff-box">
-        <div class="signoff-role">{{ tr(v.lang, "signoff_approved") }}</div>
-        <div class="signoff-name">{{ ctx.client_name }}</div>
-        <div class="signoff-line">{{ tr(v.lang, "signoff_pending") }}</div>
-      </div>
+      {% endfor %}
     </div>
   </section>
 

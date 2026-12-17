@@ -66,7 +66,7 @@ async def _save(request: Request, session: Session, client: Client | None, name:
             Client.name == fields.name, Client.id != (client.id if client else -1)))
         if taken is not None:
             raise ClientFormError(DUPLICATE)
-        new_logo = await asyncio.to_thread(save_image, settings, logo_data, max_dim=800) if logo_data else None
+        new_logo = await asyncio.to_thread(save_image, settings, logo_data, max_dim=800, trim=True) if logo_data else None
         try:
             new_cover = (
                 await asyncio.to_thread(save_image, settings, cover_data, max_dim=2480, prefer_jpeg=True)

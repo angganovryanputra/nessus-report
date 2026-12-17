@@ -78,7 +78,7 @@ async def save_consultant(request: Request, consultant_name: str = Form(""),
     new_logo = None
     if data is not None:
         try:
-            new_logo = await asyncio.to_thread(save_image, settings, data, max_dim=800)
+            new_logo = await asyncio.to_thread(save_image, settings, data, max_dim=800, trim=True)
         except ImageError as e:
             return _page(request, session, 400, error=str(e))
     old_logo = _get(session, "consultant_logo_path")

@@ -127,7 +127,7 @@ def build_rollup(
         if hd.credentialed:
             cred_hosts += 1
 
-        max_cvss = max((f.cvss3_base for f in hd.findings if f.cvss3_base is not None), default=None)
+        max_cvss = max((cv for f in hd.findings if (cv := f.best_cvss[0]) is not None), default=None)
         max_vpr = max((f.vpr for f in hd.findings if f.vpr is not None), default=None)
 
         rf = ro = rn = 0
@@ -157,7 +157,7 @@ def build_rollup(
                     "plugin_id": f.plugin_id,
                     "title": f.plugin_name,
                     "severity": f.severity,
-                    "max_cvss": f.cvss3_base,
+                    "max_cvss": f.best_cvss[0],
                     "max_vpr": f.vpr,
                     "is_kev": is_kev,
                     "solution": f.solution or f.synopsis,
@@ -167,8 +167,8 @@ def build_rollup(
                 plugin_agg[f.plugin_id] = entry
             else:
                 entry["severity"] = max(entry["severity"], f.severity)
-                if f.cvss3_base is not None:
-                    entry["max_cvss"] = max(entry["max_cvss"] or 0.0, f.cvss3_base)
+                if (cv := f.best_cvss[0]) is not None:
+                    entry["max_cvss"] = max(entry["max_cvss"] or 0.0, cv)
                 if f.vpr is not None:
                     entry["max_vpr"] = max(entry["max_vpr"] or 0.0, f.vpr)
                 entry["is_kev"] = entry["is_kev"] or is_kev

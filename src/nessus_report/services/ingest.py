@@ -107,6 +107,9 @@ def ingest_file(
     result = IngestResult()
     try:
         staged, earliest = _parse(path, result)
+        if not staged:
+            raise NessusParseError(
+                "the file contains no scanned hosts (was the scan empty or still running?)")
         session.rollback()  # make sure phase 2 starts a fresh, short transaction
         session.execute(delete(Host).where(Host.request_id == request_id))
         inv_map = {

@@ -63,7 +63,7 @@
         {% endfor %}
       </div>
 
-      <label>Client logo (PNG or JPEG, max 5 MB)</label>
+      <label>Client company logo (PNG, JPG, WebP, GIF, BMP or TIFF; max 5 MB; transparent PNG recommended)</label>
       {% if client and client.logo_path %}
       <div class="row">
         <img class="client-logo-preview" src="/assets/{{ client.logo_path }}" alt="{{ client.name }} logo">
@@ -74,11 +74,11 @@
       </div>
       {% endif %}
       <div class="dropzone" data-file-drop>
-        <input type="file" name="logo" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
-        <div class="dropzone-name" data-empty="Drop a logo image or browse (PNG / JPEG).">Drop a logo image or browse (PNG / JPEG).</div>
+        <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
+        <div class="dropzone-name" data-empty="Drop the client's logo or browse. Empty margins are trimmed automatically.">Drop the client's logo or browse. Empty margins are trimmed automatically.</div>
       </div>
 
-      <label>Custom cover background image (optional, Cover C / D, PNG or JPEG)</label>
+      <label>Custom cover background image (optional, Cover C / D; PNG, JPG, WebP, GIF, BMP or TIFF)</label>
       {% if client and client.cover_image_path %}
       <div class="row">
         <img class="client-logo-preview" src="/assets/{{ client.cover_image_path }}" alt="Cover image">
@@ -89,8 +89,8 @@
       </div>
       {% endif %}
       <div class="dropzone" data-file-drop>
-        <input type="file" name="cover_image" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
-        <div class="dropzone-name" data-empty="Drop a cover background image or browse (PNG / JPEG).">Drop a cover background image or browse (PNG / JPEG).</div>
+        <input type="file" name="cover_image" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
+        <div class="dropzone-name" data-empty="Drop a cover background image or browse.">Drop a cover background image or browse.</div>
       </div>
 
       <h3>Report text</h3>

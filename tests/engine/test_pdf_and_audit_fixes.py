@@ -218,10 +218,20 @@ def test_sla_breached_pill_document_signoff_compliance_and_retest_fixes():
     )
     cover_h, body_h = render_rollup_html(rctx)
     assert "cover" in cover_h
-    assert tr("id", "apx_b_cap") in render_report_html(
-        ReportContext(**{**ctx.__dict__, "language": "id"})
-    )
+    assert "Credentialed Scan" in body_h
+    assert "Matriks Risiko per Host" in body_h
     assert "Di Luar Cakupan" in body_h
+
+    id_host_html = render_report_html(
+        ReportContext(**{**ctx.__dict__, "host": _sample_host([old_finding], credentialed=True), "language": "id"})
+    )
+    assert tr("id", "apx_b_cap") in id_host_html
+    for term in ("Critical", "Exploit Maturity", "Credentialed Scan", "SLA BREACHED", "Hardening Konfigurasi"):
+        assert term in id_host_html
+
+    id_retest_html = render_report_html(ReportContext(**{**retest_ctx.__dict__, "language": "id"}))
+    assert "Tanpa Baseline" in id_retest_html
+    assert "TIDAK TERVERIFIKASI (UNCREDENTIALED)" in id_retest_html
 
 
 def test_pdf_merge_preserves_named_destinations_outlines_and_metadata(tmp_path):

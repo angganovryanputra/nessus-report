@@ -42,6 +42,38 @@ class ReportContext:
     def __post_init__(self) -> None:
         c = (self.cover or "A").strip().upper()
         self.cover = c if c in ("A", "B", "C", "D") else "A"  # type: ignore[assignment]
+        self.classification = localize_classification(self.classification, self.language)
+
+
+# Standard English markings shown in the reader's language; anything else is kept as typed.
+_CLASSIFICATION_ID = {
+    "confidential": "Rahasia",
+    "strictly confidential": "Sangat Rahasia",
+    "highly confidential": "Sangat Rahasia",
+    "restricted": "Terbatas",
+    "internal": "Internal",
+    "internal use only": "Hanya untuk Penggunaan Internal",
+    "public": "Publik",
+}
+
+
+def localize_classification(value: str | None, lang: str | None) -> str:
+    text = (value or "").strip()
+    if (lang or "").strip().lower() == "id":
+        return _CLASSIFICATION_ID.get(text.lower(), text)
+    return text
+
+
+def host_display_name(server_name: str | None, host: HostData) -> str | None:
+    """The name shown next to a host's IP: the assigned server name, else its FQDN."""
+    name = (server_name or "").strip() or (host.fqdn or "").strip()
+    return name if name and name != host.ip else None
+
+
+def host_header(server_name: str | None, host: HostData) -> str:
+    """``IP · name`` for running page headers, or the bare IP when there is no name."""
+    name = host_display_name(server_name, host)
+    return f"{host.ip} · {name}" if name else host.ip
 
 
 def _sanitize(name: str | None, keep: str = "") -> str:

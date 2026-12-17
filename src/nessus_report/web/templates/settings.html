@@ -14,13 +14,14 @@
 </div>
 
 <div class="card">
-  <h2>Consultant Branding</h2>
+  <h2>Your Company Branding (Consultant)</h2>
+  <p class="muted small">Your company name and logo appear on every report: on the cover, in the document sign-off and in the header of every page.</p>
   <form method="post" action="/settings" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="consultant_name">Assessor / Consultant organisation</label>
+    <label for="consultant_name">Your company / consultant organisation</label>
     <input id="consultant_name" name="consultant_name" type="text" value="{{ consultant_name }}" placeholder="{{ consultant_default }}">
 
-    <label>Consultant logo (PNG or JPEG, max 5 MB)</label>
+    <label>Your company logo (PNG, JPG, WebP, GIF, BMP or TIFF; max 5 MB; transparent PNG recommended)</label>
     {% if consultant_logo %}
     <div class="row">
       <img class="client-logo-preview" src="/assets/{{ consultant_logo }}" alt="Consultant logo">
@@ -31,8 +32,8 @@
     </div>
     {% endif %}
     <div class="dropzone" data-file-drop>
-      <input type="file" name="consultant_logo" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
-      <div class="dropzone-name" data-empty="Drop a logo image or browse (uses built-in PGNCOM logo if empty).">Drop a logo image or browse (uses built-in PGNCOM logo if empty).</div>
+      <input type="file" name="consultant_logo" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
+      <div class="dropzone-name" data-empty="Drop your company logo or browse. Empty margins are trimmed automatically.">Drop your company logo or browse. Empty margins are trimmed automatically.</div>
     </div>
 
     <div class="row mt-sm">

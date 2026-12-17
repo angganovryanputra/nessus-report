@@ -901,6 +901,7 @@ async def download_executive_pdf(request: Request, request_id: int,
                         lang=rctx.language,
                         outlines=outlines,
                         metadata=metadata,
+                        header_logos=(rctx.consultant_logo, rctx.client_logo),
                     )
                 else:
                     async with PdfRenderer(max_concurrent=1, idle_timeout=0, lazy=False) as own:
@@ -914,6 +915,7 @@ async def download_executive_pdf(request: Request, request_id: int,
                             lang=rctx.language,
                             outlines=outlines,
                             metadata=metadata,
+                            header_logos=(rctx.consultant_logo, rctx.client_logo),
                         )
 
                 def _record():

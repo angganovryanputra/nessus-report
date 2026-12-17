@@ -13,8 +13,8 @@
     </div>
     <div class="cover-title">{{ v.title }}</div>
     <div class="cover-ip {{ v.cover_ip_cls }}">{{ ctx.host.ip }}</div>
-    <div class="server">{{ v.server_name }}</div>
-    <div class="fqdn mono">{{ v.fqdn }}</div>
+    {% if v.server_name != "—" %}<div class="server">{{ v.server_name }}</div>{% endif %}
+    {% if v.fqdn != "—" %}<div class="fqdn mono">{{ v.fqdn }}</div>{% endif %}
     <div class="client-name">{{ ctx.client_name }}</div>
   </div>
   <div class="risk">

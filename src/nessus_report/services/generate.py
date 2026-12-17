@@ -413,6 +413,7 @@ async def generate_rollup_pdf(
             lang=rctx.language,
             outlines=outlines,
             metadata=metadata,
+            header_logos=(rctx.consultant_logo, rctx.client_logo),
         )
     else:
         async with PdfRenderer(max_concurrent=1, idle_timeout=0, lazy=False) as own:
@@ -426,6 +427,7 @@ async def generate_rollup_pdf(
                 lang=rctx.language,
                 outlines=outlines,
                 metadata=metadata,
+                header_logos=(rctx.consultant_logo, rctx.client_logo),
             )
 
     req = session.get(Request, request_id)
