@@ -371,23 +371,23 @@ def test_static_seed_users_idempotent_and_rbac(tmp_path):
         secret_key="s" * 40,
         data_dir=tmp_path / "seed_data",
         default_admin_user="seed_admin",
-        default_admin_password="AdminPGNCOM#2026",
+        default_admin_password="SeedAdminPass#2026",
         default_operator_user="seed_op",
-        default_operator_password="OperatorPGNCOM#2026",
+        default_operator_password="SeedOperatorPass#2026",
     )
     app1 = create_app(s, start_background=False)
     with TestClient(app1, follow_redirects=False) as c1, TestClient(app1, follow_redirects=False) as c2:
         # Both static accounts work straight on /login without /setup
         assert c1.get("/setup").status_code == 404
-        assert login(c1, "seed_admin", "AdminPGNCOM#2026").status_code == 303
+        assert login(c1, "seed_admin", "SeedAdminPass#2026").status_code == 303
         assert c1.get("/settings").status_code == 200
-        assert login(c2, "seed_op", "OperatorPGNCOM#2026").status_code == 303
+        assert login(c2, "seed_op", "SeedOperatorPass#2026").status_code == 303
         assert c2.get("/clients").status_code == 200
         assert c2.get("/settings").status_code == 403
 
         # Change seed_op password, restart app -> static seed must NOT overwrite it
         cp = c2.post("/account/password", data={
-            "current_password": "OperatorPGNCOM#2026",
+            "current_password": "SeedOperatorPass#2026",
             "new_password": "CustomRotatedPass#99",
             "confirm_password": "CustomRotatedPass#99",
             "csrf_token": csrf(c2, "/account/password"),
@@ -396,7 +396,7 @@ def test_static_seed_users_idempotent_and_rbac(tmp_path):
 
     app2 = create_app(s, start_background=False)
     with TestClient(app2, follow_redirects=False) as c3:
-        assert login(c3, "seed_op", "OperatorPGNCOM#2026").status_code == 400
+        assert login(c3, "seed_op", "SeedOperatorPass#2026").status_code == 400
         assert login(c3, "seed_op", "CustomRotatedPass#99").status_code == 303
 
 

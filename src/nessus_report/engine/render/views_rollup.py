@@ -84,7 +84,8 @@ def build_rollup_view(rctx: RollupContext):
         {
             "ip": r.ip,
             "server_name": r.server_name or "—",
-            "os_family": r.os_family.upper(),
+            # The family key ("rhel", "other") is for remediation commands only; show the real OS.
+            "os_family": r.os_name or "—",
             "auth": tr(lang, "credentialed") if r.credentialed else tr(lang, "uncredentialed"),
             "auth_short": tr(lang, "rollup_cred_badge" if r.credentialed else "rollup_uncred_badge"),
             "credentialed": r.credentialed,

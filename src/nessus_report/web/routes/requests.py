@@ -58,7 +58,7 @@ ALLOWED_EXT = (".nessus", ".xml")
 KINDS = {"new": "New assessment", "retest": "Retest"}
 STATUS_LABELS = {
     "draft": "Draft", "waiting_scan": "Waiting for scan", "importing": "Importing",
-    "imported": "Ready for review", "generating": "Generating", "generated": "Generated",
+    "imported": "Ready to generate", "generating": "Generating", "generated": "Generated",
     "archived": "Archived", "failed": "Failed",
 }
 UPLOAD_PATHS = r"/requests(/\d+/upload)?"  # the only routes that accept a .nessus body

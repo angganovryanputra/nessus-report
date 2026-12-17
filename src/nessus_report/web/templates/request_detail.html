@@ -172,13 +172,13 @@
   <p class="muted">No hosts have been imported for this request yet.</p>
   {% else %}
   <form class="row filter-row" method="get" action="/requests/{{ req.id }}">
-    <input type="text" name="q" class="search-box" value="{{ flt.q }}" placeholder="Filter IP or server name...">
-    <select name="min_sev">
+    <input type="text" name="q" aria-label="Filter IP or server name" class="search-box" value="{{ flt.q }}" placeholder="Filter IP or server name...">
+    <select name="min_sev" aria-label="Minimum severity">
       <option value="">All severities</option>
       <option value="4" {% if flt.min_sev == 4 %}selected{% endif %}>Critical only</option>
       <option value="3" {% if flt.min_sev == 3 %}selected{% endif %}>Critical &amp; High</option>
     </select>
-    <select name="valid">
+    <select name="valid" aria-label="Validation state">
       <option value="">All validation states</option>
       <option value="ok" {% if flt.valid == 'ok' %}selected{% endif %}>Valid only</option>
       <option value="failed" {% if flt.valid == 'failed' %}selected{% endif %}>Validation failed</option>
@@ -195,7 +195,7 @@
       <summary><strong>Paste server names</strong></summary>
       <form id="paste-names-form" method="post" action="/requests/{{ req.id }}/names">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <textarea name="bulk" class="mono" placeholder="10.0.0.1&#9;WEB-01&#10;10.0.0.2, DB-01"></textarea>
+        <textarea name="bulk" aria-label="Server names, one IP and name per line" class="mono" placeholder="10.0.0.1&#9;WEB-01&#10;10.0.0.2, DB-01"></textarea>
         <button type="submit" class="button secondary sm">Apply names</button>
       </form>
     </details>
@@ -203,7 +203,7 @@
       <summary><strong>Select by IP / CIDR</strong></summary>
       <form method="post" action="/requests/{{ req.id }}/hosts/select-ips">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <textarea name="ips" class="mono" placeholder="10.0.0.1&#10;10.0.1.0/24&#10;10.0.2.1-10.0.2.20"></textarea>
+        <textarea name="ips" aria-label="IP addresses, CIDR blocks or ranges" class="mono" placeholder="10.0.0.1&#10;10.0.1.0/24&#10;10.0.2.1-10.0.2.20"></textarea>
         <button type="submit" class="button secondary sm">Select matching hosts</button>
       </form>
     </details>
@@ -248,7 +248,7 @@
             </td>
             <td><code>{{ h.ip }}</code></td>
             <td>
-              <input type="text" class="inline-input" name="server_name"
+              <input type="text" class="inline-input" name="server_name" aria-label="Server name for {{ h.ip }}"
                      value="{{ h.server_name or '' }}" placeholder="{{ h.fqdn or h.name or '' }}">
             </td>
             <td class="small">{{ h.os or '—' }}</td>
@@ -294,7 +294,7 @@
                 <span class="muted small">—</span>
               {% endif %}
               {% if can_generate and h.validation_ok and (not user or user.can_edit) %}
-              <button type="submit" class="button secondary sm" name="regenerate" value="{{ h.id }}">Regenerate</button>
+              <button type="submit" class="button secondary sm" name="regenerate" value="{{ h.id }}">{{ "Regenerate" if rep else "Generate" }}</button>
               {% endif %}
             </td>
           </tr>
@@ -322,5 +322,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/request.js"></script>
+<script src="/static/request.js?v={{ asset_v }}"></script>
 {% endblock %}

@@ -500,7 +500,7 @@ def test_storage_page_and_bulk_delete(admin, app, imported, settings):
 def test_status_json(admin, app, imported):
     rid, _ = imported
     st = admin.get(f"/requests/{rid}/status").json()
-    assert st == {"status": "imported", "label": "Ready for review", "error": None,
+    assert st == {"status": "imported", "label": "Ready to generate", "error": None,
                   "busy": False, "total": 0, "pending": 0, "running": 0, "done": 0, "failed": 0}
     assert admin.get("/requests/999/status").status_code == 404
 

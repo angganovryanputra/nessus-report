@@ -22,6 +22,9 @@ h3 { font-size: 14px; font-weight: 700; margin: 0 0 2px; font-stretch: 95%; brea
 /* ---------- pagination ---------- */
 section.major { break-before: page; page-break-before: always; }
 section.major.flow { break-before: auto; page-break-before: auto; margin-top: 30px; }
+/* Short sections that flow on: no running line mid-page, a rule above the heading instead. */
+section.major.flow > .run { display: none; }
+section.major.flow > h3 { border-top: 1px solid #DDE2E5; padding-top: 14px; }
 .flow-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent);
               border-top: 2px solid var(--accent); padding-top: 8px; margin: 0 0 14px; break-after: avoid; }
 section.sub { margin-top: 26px; break-inside: avoid; }

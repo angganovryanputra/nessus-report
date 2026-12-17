@@ -133,7 +133,7 @@ def setup(request: Request, username: str = Form(""), password: str = Form(""),
             raise HTTPException(status_code=404) from None
         raise
     log_in(request, user)
-    return _redirect("/clients")
+    return _redirect("/")
 
 
 @router.get("/login")
@@ -141,7 +141,7 @@ def login_form(request: Request, session: Session = Depends(get_session)):
     if user_count(session) == 0:
         return _redirect("/setup")
     if current_user(request, session) is not None:
-        return _redirect("/clients")
+        return _redirect("/")
     return render(request, "login.html", username="")
 
 
@@ -173,7 +173,7 @@ def login(request: Request, username: str = Form(""), password: str = Form(""),
     record_event(session, action="auth.login.success", actor=user, request=request)
     session.commit()
     log_in(request, user)
-    return _redirect("/clients")
+    return _redirect("/")
 
 
 @router.post("/logout")

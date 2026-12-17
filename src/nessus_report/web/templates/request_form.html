@@ -64,7 +64,7 @@
       </div>
       <div>
         <label for="report_date">Report date</label>
-        <input id="report_date" name="report_date" type="text" value="{{ values.report_date }}" placeholder="YYYY-MM-DD" required>
+        <input id="report_date" name="report_date" type="date" value="{{ values.report_date }}" required>
       </div>
     </div>
 
@@ -196,5 +196,5 @@
 </form>
 {% endblock %}
 {% block scripts %}
-<script src="/static/request.js"></script>
+<script src="/static/request.js?v={{ asset_v }}"></script>
 {% endblock %}

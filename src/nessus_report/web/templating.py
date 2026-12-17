@@ -57,6 +57,22 @@ def localtime(value: datetime | None, fmt: str = "%d %b %Y %H:%M", label: bool =
 
 _env.filters["filesize"] = filesize
 _env.filters["localtime"] = localtime
+
+
+def _asset_version() -> str:
+    """Short hash of the static files, appended to their URLs so browsers fetch new
+    CSS/JS after an upgrade instead of reusing a cached copy."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for f in sorted((Path(__file__).parent / "static").glob("*")):
+        if f.is_file():
+            h.update(f.name.encode())
+            h.update(f.read_bytes())
+    return h.hexdigest()[:10]
+
+
+_env.globals["asset_v"] = _asset_version()
 templates = Jinja2Templates(env=_env)
 
 

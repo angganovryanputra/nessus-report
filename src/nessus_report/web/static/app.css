@@ -1029,3 +1029,9 @@ th[aria-sort="descending"] button.sort-btn::after {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Mark required fields: a label directly followed by a required control. */
+label:has(+ :is(input, select, textarea)[required])::after {
+  content: " *";
+  color: #B42318;
+}

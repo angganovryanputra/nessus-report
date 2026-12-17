@@ -18,10 +18,9 @@ Target hardware reference: **GMKtec NucBox EVO-X1** (AMD Ryzen AI 9 HX 370 12C/2
      ```
    - On 8–16 GB / 4-core Mini PCs, lower `WORKERS=2` and `MEM_LIMIT=4g`.
 
-2. Static default accounts in `.env`:
-   - `DEFAULT_ADMIN_USER=admin` / `DEFAULT_ADMIN_PASSWORD=AdminPGNCOM#2026`
-   - `DEFAULT_OPERATOR_USER=operator` / `DEFAULT_OPERATOR_PASSWORD=OperatorPGNCOM#2026`
-   - Accounts are seeded idempotently on first container boot without overwriting existing users. Rotate both passwords right after first sign-in at `/account/password`.
+2. Seed accounts in `.env`:
+   - `scripts/setup.sh` writes a random `DEFAULT_ADMIN_PASSWORD` and `DEFAULT_OPERATOR_PASSWORD` and prints them once.
+   - Accounts are created on first container boot while no user exists. Change both passwords after the first sign-in at `/account/password`.
 
 ## 2. Build & Start Container
 

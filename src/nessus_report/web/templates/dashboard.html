@@ -36,9 +36,9 @@
   </div>
   {% set disk_pct = (disk.used * 100 / disk.total) if disk.total else 0 %}
   <div class="kpi-card {% if disk_pct >= 85 %}kpi-warn{% endif %}">
-    <div class="kpi-label">Disk Usage</div>
-    <div class="kpi-value">{{ disk.used | filesize }}</div>
-    <div class="kpi-sub">{{ disk.free | filesize }} free ({{ "%.0f"|format(disk_pct) }}%)</div>
+    <div class="kpi-label">Data Volume</div>
+    <div class="kpi-value">{{ disk.free | filesize }} free</div>
+    <div class="kpi-sub">{{ "%.0f"|format(disk_pct) }}% of {{ disk.total | filesize }} used</div>
     <meter value="{{ disk.used }}" min="0" max="{{ disk.total or 1 }}"></meter>
   </div>
 </div>

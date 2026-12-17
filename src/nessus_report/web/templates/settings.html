@@ -30,6 +30,13 @@
         Remove current logo
       </label>
     </div>
+    {% elif consultant_logo_default %}
+    <div class="row">
+      <img class="client-logo-preview" src="{{ consultant_logo_default }}" alt="Built-in default logo">
+      <span class="muted small">Built-in default logo, used until you upload your own.</span>
+    </div>
+    {% else %}
+    <p class="muted small">No logo yet: reports show the company name only.</p>
     {% endif %}
     <div class="dropzone" data-file-drop>
       <input type="file" name="consultant_logo" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">

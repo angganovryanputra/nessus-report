@@ -17,19 +17,26 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
-from nessus_report.db.models import AuditEvent, Request as Req, Setting, User
+from nessus_report.db.models import AuditEvent, Setting, User
+from nessus_report.db.models import Request as Req
+from nessus_report.engine.render.assets import default_consultant_logo_uri
 from nessus_report.engine.render.context import CONSULTANT_DEFAULT
 from nessus_report.integrations.nessus import NessusAuthError, NessusError, generate_api_keys
 from nessus_report.services.audit import export_audit_csv, record_event
 from nessus_report.services.images import ImageError, delete_image, save_image
 from nessus_report.services.nessus_conn import (
-    _stored, clear_conn, conn_status, key_hint, open_client, resolve_conn, save_conn,
+    _stored,
+    clear_conn,
+    conn_status,
+    key_hint,
+    open_client,
+    resolve_conn,
+    save_conn,
 )
 from nessus_report.services.users import UserError, create_user, set_password, set_user_role
 from nessus_report.web.auth import flash, get_session, log_in, require_admin
 from nessus_report.web.routes.requests import clear_scans_cache
 from nessus_report.web.templating import read_upload, render
-from sqlalchemy import update
 
 router = APIRouter(prefix="/settings")
 _BACKUP_LOCK = threading.Lock()
@@ -56,6 +63,9 @@ def _page(request: Request, session: Session, status_code: int = 200, **ctx):
         consultant_name=_get(session, "consultant_name") or "",
         consultant_default=CONSULTANT_DEFAULT,
         consultant_logo=_get(session, "consultant_logo_path"),
+        # What the reports print when no logo is uploaded, so the admin is not guessing.
+        consultant_logo_default=default_consultant_logo_uri(
+            _get(session, "consultant_name") or CONSULTANT_DEFAULT),
         users=list(session.scalars(select(User).order_by(User.username))),
         **ctx,
     )

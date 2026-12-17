@@ -172,7 +172,7 @@ def test_login_and_logout(admin):
     assert r.status_code == 303 and r.headers["location"] == "/login"
     assert admin.get("/clients").status_code == 303
     r = login(admin, "admin", "correct horse battery")
-    assert r.status_code == 303 and r.headers["location"] == "/clients"
+    assert r.status_code == 303 and r.headers["location"] == "/"
     assert admin.get("/clients").status_code == 200
 
 

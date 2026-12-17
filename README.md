@@ -90,17 +90,17 @@ For full Mini PC tuning &amp; Tailscale Serve HTTPS setup, see [`docs/MINI_PC_DE
 
 ## Default / Static Credentials &amp; Demo Data
 
-When `DEFAULT_ADMIN_*` / `DEFAULT_OPERATOR_*` are set in `.env` (included in `.env.example`), the app creates both accounts idempotently on first boot without overwriting existing passwords:
+When `DEFAULT_ADMIN_*` / `DEFAULT_OPERATOR_*` are set in `.env`, the app creates those accounts on first boot while no user exists, and never overwrites a password later. The repository ships no fixed passwords: `scripts/setup.sh` writes random ones into `.env` and prints them once. With every password left empty, the first visit opens the one-time `/setup` wizard.
 
-| Role | Username | Static Password | Capabilities |
-| --- | --- | --- | --- |
-| **Admin** | `admin` | `AdminPGNCOM#2026` | Full access: Settings, Users, Backup ZIP, Delete Client, Bulk Storage Cleanup |
-| **Operator** | `operator` | `OperatorPGNCOM#2026` | Clients, Host Inventory, Requests, PDF/Excel/CSV generation &amp; exports |
+| Role | Username | Capabilities |
+| --- | --- | --- |
+| **Admin** | `admin` | Full access: Settings, Users, Backup ZIP, Delete Client, Bulk Storage Cleanup |
+| **Operator** | `operator` | Clients, Host Inventory, Requests, PDF/Excel/CSV generation &amp; exports |
 
 > [!IMPORTANT]
-> Change the default passwords immediately after signing in by clicking your username in the top-right bar (`/account/password`), or clear `DEFAULT_*` in `.env` before first boot to use the one-time `/setup` wizard instead.
+> Change the generated passwords after the first sign-in by clicking your username in the top-right bar (`/account/password`). Older versions of this README published fixed default passwords; if an install still uses them, change them now.
 
-### Seed static users &amp; synthetic demo scan locally
+### Seed users &amp; synthetic demo scan locally
 
 ```sh
 # 1. Seed users + synthetic 6-host demo client ("PT Contoh Nusantara", Cover D, ID)
@@ -110,7 +110,7 @@ python scripts/seed_demo.py --with-demo
 python scripts/make_demo_scan.py demo.nessus
 ```
 
-Open `/login`, sign in as `admin` (`AdminPGNCOM#2026`), open request `VA-2026-DEMO-01`, and test generating per-host PDFs, **Executive Summary PDF**, or **Export Excel (.xlsx)**.
+Open `/login`, sign in as `admin` with the password the seed script printed (or the one in `.env`), open request `VA-2026-DEMO-01`, and test generating per-host PDFs, **Executive Summary PDF**, or **Export Excel (.xlsx)**.
 
 ## Using the app
 
@@ -154,8 +154,8 @@ All settings live in `.env` (see [`.env.example`](.env.example)):
 | `TMP_TTL_DAYS` | `3` | Clean leftover partial uploads/temp files older than N days. |
 | `SESSION_HTTPS_ONLY` | `false` | Set `true` behind HTTPS reverse proxy (`tailscale serve` or Caddy). |
 | `DISPLAY_TZ` | `Asia/Jakarta` | Display timezone in Web UI (DB stores UTC). |
-| `DEFAULT_ADMIN_USER`, `DEFAULT_ADMIN_PASSWORD` | `admin`, `AdminPGNCOM#2026` | Optional idempotent static admin seed account on first startup. |
-| `DEFAULT_OPERATOR_USER`, `DEFAULT_OPERATOR_PASSWORD` | `operator`, `OperatorPGNCOM#2026` | Optional idempotent static non-admin operator account on first startup. |
+| `DEFAULT_ADMIN_USER`, `DEFAULT_ADMIN_PASSWORD` | `admin`, *(empty; `setup.sh` generates one)* | Optional admin account created on first startup. |
+| `DEFAULT_OPERATOR_USER`, `DEFAULT_OPERATOR_PASSWORD` | `operator`, *(empty; `setup.sh` generates one)* | Optional operator account created on first startup. |
 | `NESSUS_URL`, `NESSUS_ACCESS_KEY`, `NESSUS_SECRET_KEY` | *(empty)* | Optional Nessus API override (takes precedence over UI Settings). |
 | `NESSUS_VERIFY_TLS` | `false` | Verify Nessus TLS certificate. |
 
@@ -223,7 +223,7 @@ uv pip install -e ".[dev]"
 .\.venv\Scripts\pytest.exe -q                     # Linux: .venv/bin/pytest -q
 ```
 
-Run locally with seeded static accounts:
+Run locally with the seeded accounts:
 
 ```sh
 .\.venv\Scripts\uvicorn.exe nessus_report.web.app:app_factory --factory --host 127.0.0.1 --port 8080

@@ -51,6 +51,23 @@ class HostRollupRow:
     retest_open: int = 0
     retest_new: int = 0
     out_of_scope: bool = False
+    os_name: str = ""
+
+
+def short_os_name(name: str | None, limit: int = 30) -> str:
+    """Readable OS label for a narrow table cell, e.g. 'Windows Server 2019'."""
+    # Nessus lists several OS guesses one per line; the first is the best match.
+    first = (name or "").strip().splitlines()[0] if (name or "").strip() else ""
+    s = " ".join(first.split())
+    if not s:
+        return ""
+    for prefix in ("Microsoft ",):
+        if s.startswith(prefix):
+            s = s[len(prefix):]
+    for suffix in (" Standard", " Datacenter", " Enterprise", " Server Edition"):
+        if s.endswith(suffix):
+            s = s[: -len(suffix)]
+    return _shorten(s, limit)
 
 
 @dataclass
@@ -180,6 +197,7 @@ def build_rollup(
             ip=hd.ip,
             server_name=server_name,
             os_family=os_family(hd.os),
+            os_name=short_os_name(hd.os),
             credentialed=bool(hd.credentialed),
             crit=c,
             high=h,

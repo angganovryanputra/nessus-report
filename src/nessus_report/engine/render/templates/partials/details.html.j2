@@ -1,5 +1,5 @@
 {% from "partials/_macros.html.j2" import run %}
-<section class="major" id="finding-details">
+<section class="major{% if not (r.details if r else v.details) %} flow{% endif %}" id="finding-details">
   {{ run(ctx, v, tr(v.lang, "run_details")) }}
   <h3>{{ tr(v.lang, "run_details") }}</h3>
   {% if r %}
