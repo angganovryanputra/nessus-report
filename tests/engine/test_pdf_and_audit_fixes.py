@@ -117,7 +117,7 @@ def test_build_filename_fallback_and_id_footer_template():
     assert build_filename("...", None, retest=False) == "host.pdf"
     assert build_filename("10.0.0.1", "web/01", retest=True) == "10.0.0.1_web-01_Retest.pdf"
     id_footer = footer_template("Rahasia", None, lang="id")
-    assert "Halaman" in id_footer and "hanya untuk penerima yang dituju" in id_footer
+    assert "Halaman" in id_footer and "hanya untuk penerima yang berhak" in id_footer
 
 
 def test_sla_breached_pill_document_signoff_compliance_and_retest_fixes():
@@ -219,7 +219,7 @@ def test_sla_breached_pill_document_signoff_compliance_and_retest_fixes():
     cover_h, body_h = render_rollup_html(rctx)
     assert "cover" in cover_h
     assert "Credentialed Scan" in body_h
-    assert "Matriks Risiko per Host" in body_h
+    assert "Matriks Risiko Setiap Host" in body_h
     assert "Di Luar Cakupan" in body_h
 
     id_host_html = render_report_html(

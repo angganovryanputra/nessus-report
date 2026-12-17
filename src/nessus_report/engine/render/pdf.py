@@ -59,7 +59,7 @@ def header_template(left: str = "", right: str = "", left_logo: str | None = Non
 def footer_template(classification: str, footer: str | None = None, lang: str = "en") -> str:
     lang = norm_lang(lang)
     default_msg = (
-        f"{classification} — hanya untuk penerima yang dituju"
+        f"{classification} — hanya untuk penerima yang berhak"
         if lang == "id"
         else f"{classification} — intended recipient only"
     )

@@ -35,15 +35,15 @@ def indicators_text(s: HostSummary, lang: str = "en") -> str:
     i = s.indicators
     ex, kev = i["exploit"], i["kev"]
     if lang == "id":
-        t = f"Dari {fmt_int(i['total'])} temuan, {fmt_int(ex)} memiliki public exploit yang tersedia"
+        t = f"Dari {fmt_int(i['total'])} temuan, {fmt_int(ex)} sudah memiliki public exploit"
         if kev:
             t += (
-                f" dan {fmt_int(kev)} terdaftar pada katalog CISA Known Exploited Vulnerabilities "
-                "(KEV) yang menandakan eksploitasi aktif."
+                f" dan {fmt_int(kev)} tercantum di katalog CISA Known Exploited Vulnerabilities "
+                "(KEV), artinya sudah dieksploitasi secara nyata."
             )
         else:
-            t += ". Tidak ada temuan pada host ini yang terdaftar pada katalog CISA KEV."
-        return t + " Setiap indikator dihitung secara independen."
+            t += ". Tidak ada temuan di host ini yang tercantum di katalog CISA KEV."
+        return t + " Setiap indikator dihitung terpisah, jadi satu temuan bisa masuk ke beberapa indikator."
     t = (f"Of {_n(i['total'], 'finding', 'findings')}, {fmt_int(ex)} "
          f"{_plural(ex, 'has', 'have')} a publicly available exploit")
     if kev:
@@ -57,9 +57,9 @@ def indicators_text(s: HostSummary, lang: str = "en") -> str:
 def age_text(s: HostSummary, lang: str = "en") -> str:
     n = s.older_than_year
     if lang == "id":
-        t = f"{fmt_int(n)} temuan ({_share(n, s.total)}) dipublikasikan lebih dari satu tahun yang lalu."
+        t = f"{fmt_int(n)} temuan ({_share(n, s.total)}) sudah dipublikasikan lebih dari setahun lalu."
         if s.median_patch_age_days is not None:
-            t += f" Usia median patch yang tersedia namun belum terpasang adalah {fmt_int(s.median_patch_age_days)} hari."
+            t += f" Patch yang sudah dirilis tetapi belum dipasang rata-rata berumur {fmt_int(s.median_patch_age_days)} hari (median)."
         return t
     t = (f"{_n(n, 'finding', 'findings')} ({_share(n, s.total)}) "
          f"{_plural(n, 'was', 'were')} published more than one year ago.")
@@ -82,8 +82,8 @@ def cvss_text(s: HostSummary, lang: str = "en") -> str:
     high = s.cvss_bins.get(9, 0) + s.cvss_bins.get(10, 0)
     if lang == "id":
         return (
-            f"Porsi temuan terbanyak berada pada rentang {rng} "
-            f"({fmt_int(s.cvss_bins[top])} temuan), dan {fmt_int(high)} temuan memiliki skor 9.0 atau lebih tinggi."
+            f"Temuan paling banyak ada di rentang skor {rng} "
+            f"({fmt_int(s.cvss_bins[top])} temuan), dan {fmt_int(high)} temuan memiliki skor 9.0 ke atas."
         )
     return (f"The largest share of findings falls within the {rng} range "
             f"({_n(s.cvss_bins[top], 'finding', 'findings')}), and "
@@ -100,16 +100,16 @@ def priorities_text(s: HostSummary, lang: str = "en", has_fallback: bool = False
                 else "VPR scores are unavailable; findings are ranked by highest CVSS v3 base score and severity."
             )
         return (
-            "Tidak ada temuan pada host ini yang memiliki skor Vulnerability Priority Rating (VPR)."
+            "Tidak ada temuan di host ini yang memiliki skor Vulnerability Priority Rating (VPR)."
             if lang == "id"
             else "No findings on this host have a Vulnerability Priority Rating (VPR)."
         )
     k = sum(1 for f in s.top_priorities if f.kev_date is not None)
     if lang == "id":
-        t = f"Berikut adalah {number_word(n, 'id')} temuan dengan skor Vulnerability Priority Rating (VPR) tertinggi."
+        t = f"Tabel ini memuat {number_word(n, 'id')} temuan dengan skor Vulnerability Priority Rating (VPR) tertinggi."
         if k == 0:
-            return t + " Tidak ada yang terdaftar pada katalog CISA KEV."
-        return t + f" Sebanyak {number_word(k, 'id')} temuan terdaftar pada katalog CISA KEV dan harus segera diremediasi."
+            return t + " Tidak satu pun tercantum di katalog CISA KEV."
+        return t + f" {number_word(k, 'id').capitalize()} di antaranya tercantum di katalog CISA KEV dan harus segera ditangani."
     t = (f"The {number_word(n)} {_plural(n, 'finding', 'findings')} with the highest "
          "Vulnerability Priority Rating (VPR).")
     if k == 0:
@@ -129,12 +129,12 @@ def packages_text(s: HostSummary, lang: str = "en", os_family: str = "other") ->
             )
         if os_family == "windows":
             return (
-                "Tidak terdapat advisory paket Linux untuk host Windows ini; tinjau Detail Temuan untuk pembaruan OS Windows atau hardening konfigurasi layanan."
+                "Host Windows ini tidak memiliki advisory paket Linux. Pembaruan OS Windows dan hardening layanan dibahas di Detail Temuan."
                 if lang == "id"
                 else "No Linux package advisories apply to this Windows host; review Finding Details for OS patches and service hardening."
             )
         return (
-            "Temuan tidak dikelompokkan sebagai advisory paket OS; tinjau Detail Temuan untuk langkah remediasi per plugin."
+            "Temuan di host ini bukan advisory paket OS. Langkah remediasi untuk setiap plugin ada di Detail Temuan."
             if lang == "id"
             else "Findings are not grouped under OS package advisories; review Finding Details for per-plugin remediation steps."
         )
@@ -144,9 +144,9 @@ def packages_text(s: HostSummary, lang: str = "en", os_family: str = "other") ->
     nf, nc = len(first.findings), len(first.unique_cves)
     if lang == "id":
         return (
-            f"Pembaruan {number_word(n, 'id')} paket di bawah ini dapat menyelesaikan "
-            f"{fmt_int(resolved)} dari {fmt_int(s.total)} temuan ({_share(resolved, s.total)}). "
-            f"Pembaruan paket {first.title} saja menyelesaikan {fmt_int(nf)} temuan yang mencakup {fmt_int(nc)} CVE."
+            f"Dengan memperbarui {number_word(n, 'id')} paket di bawah ini, {fmt_int(resolved)} dari "
+            f"{fmt_int(s.total)} temuan ({_share(resolved, s.total)}) akan tertangani. "
+            f"Paket {first.title} sendiri mencakup {fmt_int(nf)} temuan dengan {fmt_int(nc)} CVE."
         )
     return (f"Updating the {number_word(n)} {_plural(n, 'package', 'packages')} below resolves "
             f"{fmt_int(resolved)} of {_n(s.total, 'finding', 'findings')} "
@@ -165,7 +165,7 @@ def services_text(s: HostSummary, lang: str = "en") -> str:
 def maturity_text(s: HostSummary, lang: str = "en") -> str:
     n = s.maturity["Functional"] + s.maturity["High"]
     if lang == "id":
-        return f"{fmt_int(n)} temuan memiliki exploit dengan tingkat Exploit Maturity Functional atau High."
+        return f"{fmt_int(n)} temuan memiliki exploit dengan tingkat maturity Functional atau High."
     return (f"{_n(n, 'finding', 'findings')} {_plural(n, 'has', 'have')} an exploit "
             "rated Functional or High maturity.")
 
@@ -183,19 +183,19 @@ def executive_posture_narrative(
     top_pkg = s.top_packages[0].title if s.top_packages else None
     if lang == "id":
         if s.total == 0:
-            base = "Pemindaian tidak menemukan kerentanan tingkat Low hingga Critical pada host ini."
+            base = "Pemindaian tidak menemukan kerentanan Low hingga Critical di host ini."
         else:
             base = (
-                f"Host ini berada pada tingkat {grade} dengan {fmt_int(s.total)} temuan "
+                f"Host ini masuk kategori {grade} dengan {fmt_int(s.total)} temuan "
                 f"({fmt_int(crit)} Critical, {fmt_int(high)} High, {fmt_int(med)} Medium, "
                 f"{fmt_int(low)} Low) yang mencakup {fmt_int(s.unique_cves)} CVE unik."
             )
             if kev:
-                base += f" Sebanyak {fmt_int(kev)} temuan tercatat pada katalog CISA KEV dan memerlukan remediasi segera."
+                base += f" {fmt_int(kev)} temuan tercantum di katalog CISA KEV dan harus segera ditangani."
             if top_pkg:
-                base += f" Prioritas remediasi paling berdampak adalah pembaruan paket {top_pkg}."
+                base += f" Langkah dengan dampak terbesar adalah memperbarui paket {top_pkg}."
         if not credentialed:
-            base += " Catatan: Pemindaian dilakukan secara uncredentialed sehingga status patch OS lokal tidak dapat diverifikasi."
+            base += " Pemindaian berjalan tanpa kredensial, jadi status patch OS lokal belum bisa dipastikan."
         return base
 
     if s.total == 0:
