@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "audit-web",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\Users\\X1\\AppData\\Local\\Temp\\claude\\s\\355687597720\\scratchpad\\runweb.ps1"],
+      "port": 8765
+    }
+  ]
+}
