@@ -253,10 +253,10 @@ section.sub { margin-top: 26px; break-inside: avoid; }
 .cv-i .cv-issuer { position: absolute; top: 18mm; left: 20mm; right: 20mm; display: flex; justify-content: space-between;
                    align-items: center; }
 .cv-i .cv-issuer .logo.consultant { justify-content: flex-start; text-align: left; }
-.cv-i .i-main { position: absolute; top: 52mm; left: 20mm; right: 20mm; }
+.cv-i .i-main { position: absolute; top: 46mm; left: 20mm; right: 20mm; }
 .cv-i .cv-title { font-size: 48px; }
 .cv-i .cv-title.cv-title-long { font-size: 37px; }
-.cv-i .i-card { margin-top: 6mm; padding: 5mm 6mm; background: rgba(255,255,255,.07);
+.cv-i .i-card { margin-top: 4.5mm; padding: 4mm 6mm; background: rgba(255,255,255,.07);
                 border: .3mm solid rgba(255,255,255,.18); border-top: 1.2mm solid var(--brand); border-radius: 1mm; }
 .cv-i .i-card .cv-target { margin-top: 0; }
 .cv-i .i-recipient-row { display: flex; align-items: center; gap: 7mm; margin-top: 2.5mm; }
