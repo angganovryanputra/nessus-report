@@ -81,3 +81,8 @@ def test_topbar_has_overview_link_and_theme_toggle_without_inline_scripts(admin)
     nav = r.text.split("</header>")[0]
     assert "Ikhtisar 3D" in nav and "3D Overview" not in nav
     assert not _inline_scripts(r.text)
+
+
+def test_theme_script_is_served_as_javascript(client):
+    r = client.get("/static/theme.js")
+    assert r.status_code == 200 and "javascript" in r.headers["content-type"]

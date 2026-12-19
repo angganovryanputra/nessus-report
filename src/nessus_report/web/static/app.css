@@ -29,6 +29,7 @@
   --bad-bg: #fef2f2; --bad-fg: #991b1b; --bad-bd: #fecaca;
   --info-bg: #e0f2fe; --info-fg: #075985; --info-bd: #bae6fd;
   --link: #007cb0;
+  --topbar-h: 58px;
   --accent-soft: #f0f9ff;
   --accent-ink: #006694;
   --btn-hover: #006694;
@@ -387,7 +388,7 @@ h3 { font-size: 1rem; margin-top: 14px; margin-bottom: 6px; }
 }
 .split-sticky {
   position: sticky;
-  top: 16px;
+  top: calc(var(--topbar-h) + 16px);
 }
 
 /* Alerts & Banners */
@@ -1326,6 +1327,6 @@ label:has(+ :is(input, select, textarea)[required])::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .card, .kpi-card, .topbar .theme-toggle, .telemetry-drawer { transition: none; }
   .kpi-card:hover { transform: none; }
-  .telemetry-drawer { transition: none; }
 }
