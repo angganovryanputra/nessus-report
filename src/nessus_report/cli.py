@@ -19,12 +19,12 @@ from .engine.render.context import (
     build_filename,
     host_header,
 )
-from .services.clients import BRAND_COLOR
 from .engine.render.covers import COVER_CODES, COVER_LIST
 from .engine.render.html import render_cover_preview_html, render_report_html
 from .engine.render.i18n import tr
 from .engine.render.pdf import PdfRenderer, host_outlines
 from .engine.validate import reconcile
+from .services.clients import BRAND_COLOR
 from .services.inventory import _norm
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Nessus report generator.")
