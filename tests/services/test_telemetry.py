@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+from sqlalchemy import event
 
 from nessus_report.db.models import Client, Host, Request
 from nessus_report.db.session import SessionLocal, init_db, make_engine
@@ -105,3 +106,25 @@ def test_filter_by_client_and_status(session):
 def test_statuses_match_web_labels():
     from nessus_report.web.routes.requests import STATUS_LABELS
     assert set(STATUSES) == set(STATUS_LABELS)
+
+
+def test_telemetry_sql_never_touches_data_gz(session):
+    c = Client(name="A")
+    session.add(c)
+    session.flush()
+    _host(session, _req(session, c), "10.0.0.1", {"4": 1})
+    session.commit()
+    statements = []
+    engine = session.get_bind()
+
+    def capture(conn, cursor, statement, *a):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        build_overview_telemetry(session)
+        build_overview_telemetry(session, client_id=c.id, status="generated")
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert statements
+    assert not any("data_gz" in st for st in statements)

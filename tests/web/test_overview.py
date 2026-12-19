@@ -48,12 +48,25 @@ def test_api_overview_empty_db(admin):
 
 
 def test_vendored_threejs_assets_served_under_strict_csp(admin):
-    for name in ("three.module.min.js", "OrbitControls.js"):
+    for name in ("three.module.js", "OrbitControls.js"):
         r = admin.get(f"/static/vendor/{name}")
         assert r.status_code == 200, name
     orbit = admin.get("/static/vendor/OrbitControls.js").text
-    assert "'./three.module.min.js'" in orbit
+    assert "'./three.module.js'" in orbit
     assert "from 'three'" not in orbit and 'from "three"' not in orbit
-    mod = admin.get("/static/vendor/three.module.min.js").text
-    if "three.core.min.js" in mod:
-        assert admin.get("/static/vendor/three.core.min.js").status_code == 200
+    mod = admin.get("/static/vendor/three.module.js").text
+    if "three.core.js" in mod:
+        assert admin.get("/static/vendor/three.core.js").status_code == 200
+
+
+def test_viewer_can_read_api_overview(app, admin):
+    from fastapi.testclient import TestClient
+    from webhelpers import csrf, login
+
+    token = csrf(admin, "/settings")
+    r = admin.post("/settings/users", data={"username": "view1", "password": "viewer-pass-1234",
+                                            "role": "viewer", "csrf_token": token})
+    assert r.status_code == 303
+    with TestClient(app, follow_redirects=False) as vc:
+        assert login(vc, "view1", "viewer-pass-1234").status_code == 303
+        assert vc.get("/api/overview").status_code == 200
