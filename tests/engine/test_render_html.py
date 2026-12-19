@@ -117,6 +117,14 @@ def test_cover_variants(write_nessus, cover):
     if cover == "B":
         assert "#AB12CD" in html
         assert 'class="cover cover-b ' in html
+    if cover in ("H", "I"):
+        assert f'class="cover cover-{cover.lower()} ' in html
+        assert "--brand:#AB12CD" in html
+        assert html.index('class="logo consultant"') < html.index('class="logo client"')
+    if cover == "H":
+        assert "cv-issuer" in html and "cv-recipient" in html
+    if cover == "I":
+        assert "cv-dark" in html
     if cover == "C":
         assert 'class="c-pattern"' in html
         assert not re.search(r"""<img[^>]*src=["']?["'\s>]""", html)

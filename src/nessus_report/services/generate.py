@@ -180,7 +180,7 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
         consultant_logo=clogo,
         client_name=client.name,
         client_logo=_logo(settings, client.logo_path),
-        brand_color=client.brand_color or DEFAULT_BRAND,
+        brand_color=request.cover_color or client.brand_color or DEFAULT_BRAND,
         cover_image=_logo(settings, client.cover_image_path),
         cover=request.cover or client.default_cover or "A",
         doc_number=format_doc_number(
@@ -203,7 +203,8 @@ def build_context_for_host(session: Session, host_id: int, settings: Settings) -
 
 def sample_context(client: Client, consultant_name: str, consultant_logo: str | None,
                    client_logo: str | None, cover_image: str | None,
-                   cover: str, language: str | None = None) -> ReportContext:
+                   cover: str, language: str | None = None,
+                   brand_color: str | None = None) -> ReportContext:
     """Context for the client page cover preview: saved client settings, a fixed sample host."""
     host = HostData(name="sample01", ip="10.0.0.10", fqdn="sample01.example.internal", os="Linux")
     today = date.today()
@@ -212,7 +213,7 @@ def sample_context(client: Client, consultant_name: str, consultant_logo: str | 
         consultant_logo=consultant_logo or default_consultant_logo_uri(consultant_name),
         client_name=client.name,
         client_logo=client_logo,
-        brand_color=client.brand_color or DEFAULT_BRAND,
+        brand_color=brand_color or client.brand_color or DEFAULT_BRAND,
         cover_image=cover_image,
         cover=cover,
         doc_number=format_doc_number(client.doc_number_pattern, "TICKET", host.ip, today, 1)
@@ -366,7 +367,7 @@ def build_rollup_context(session: Session, request_id: int, settings: Settings) 
         consultant_logo=clogo,
         client_name=client.name,
         client_logo=_logo(settings, client.logo_path),
-        brand_color=client.brand_color or DEFAULT_BRAND,
+        brand_color=request.cover_color or client.brand_color or DEFAULT_BRAND,
         cover_image=_logo(settings, client.cover_image_path),
         cover=request.cover or client.default_cover or "A",
         ticket_no=request.ticket_no or "",

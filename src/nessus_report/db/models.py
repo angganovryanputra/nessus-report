@@ -127,6 +127,7 @@ class Request(Base):
     report_date: Mapped[date] = mapped_column(Date)
     classification: Mapped[str] = mapped_column(String(50), default="Confidential")
     cover: Mapped[str | None] = mapped_column(String(10))
+    cover_color: Mapped[str | None] = mapped_column(String(20))
     report_language: Mapped[str | None] = mapped_column(String(8))
     nessus_scan_id: Mapped[int | None] = mapped_column(Integer)
     nessus_history_id: Mapped[int | None] = mapped_column(Integer)

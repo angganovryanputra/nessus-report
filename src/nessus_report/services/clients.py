@@ -67,6 +67,16 @@ class ClientFields:
     default_cover: str
 
 
+def validate_hex_color(value: str | None) -> str | None:
+    """Upper-cased ``#RRGGBB`` for a valid colour, ``None`` for blank; anything else is an error."""
+    v = value or ""
+    if not v.strip():
+        return None
+    if not BRAND_COLOR.fullmatch(v):  # no stripping: "#112233\n" is rejected
+        raise ClientFormError("Cover colour must be a hex colour such as #0B6E79.")
+    return v.upper()
+
+
 def validate_client(name: str, brand_color: str, default_cover: str) -> ClientFields:
     name = (name or "").strip()
     if not name:

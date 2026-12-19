@@ -1,0 +1,29 @@
+{% from "partials/_macros.html.j2" import logo %}
+{% from "covers/_parts.html.j2" import vars, title_cls, target, findings, parties, classification %}
+{# Cover H, Executive asymmetric: issuer header, a narrow brand column, and a Prepared For client card. #}
+<div class="cover cover-h cv cv-h" style="{{ vars(v) }}">
+  <div class="h-col"></div>
+  <header class="cv-issuer">
+    {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
+    {{ classification(ctx) }}
+  </header>
+  <main class="h-main">
+    <div class="cv-badge">{{ v.assessment_badge }}</div>
+    <h1 class="cv-title {{ title_cls(v) }}">{{ v.title }}</h1>
+    <section class="cv-recipient">
+      <div class="cv-label">{{ tr(v.lang, "mh_prepared_for") }}</div>
+      <div class="h-recipient-row">
+        {{ logo(v.client_logo, ctx.client_name, "client") }}
+        <div class="cv-client">{{ ctx.client_name }}</div>
+      </div>
+    </section>
+    <div class="h-grid">
+      {{ target(ctx, v) }}
+      {{ findings(ctx, v) }}
+    </div>
+  </main>
+  <footer class="cv-foot">
+    <div>{{ parties(ctx, v) }}{% include "covers/_docmeta.html.j2" %}</div>
+    <div class="cv-foot-r"><div class="cv-footer">{{ v.footer }}</div></div>
+  </footer>
+</div>

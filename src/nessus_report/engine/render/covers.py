@@ -47,6 +47,13 @@ COVER_LIST: tuple[Cover, ...] = (
           "Brand-colour upper panel holds the title; findings and details below.",
           "Panel atas warna brand memuat judul; ringkasan temuan dan detail di bawahnya.",
           uses_image=True),
+    Cover("H", "Executive Asymmetric", "Asimetris Eksekutif",
+          "International layout: assessor header, asymmetric brand column, and dedicated Prepared For client card.",
+          "Tata letak standar internasional: header konsultan, kolom brand asimetris, dan kartu Klien khusus."),
+    Cover("I", "Cyber Dark Frame", "Bingkai Gelap Siber",
+          "Dark framed canvas with optional cover image, issuer header, and elevated client & risk cards.",
+          "Kanvas gelap berbingkai dengan foto cover opsional, header penerbit, serta kartu klien dan risiko.",
+          uses_image=True),
 )
 
 COVERS: dict[str, Cover] = {c.code: c for c in COVER_LIST}

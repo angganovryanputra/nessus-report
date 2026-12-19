@@ -94,6 +94,14 @@
         </select>
       </div>
       <div>
+        <label for="cover_color">{{ _("Cover colour") }}</label>
+        <div class="color-picker-row">
+          <input type="color" id="cover_color_picker" class="swatch-input" value="{{ values.cover_color if values.cover_color and values.cover_color|length == 7 and values.cover_color.startswith('#') else '#0B6E79' }}" aria-label="{{ _('Colour picker') }}">
+          <input id="cover_color" name="cover_color" type="text" value="{{ values.cover_color or '' }}" placeholder="{{ _('Client default') }}" maxlength="7" autocomplete="off">
+          <button type="button" class="btn" id="cover_color_reset">{{ _("Use client default") }}</button>
+        </div>
+      </div>
+      <div>
         <label for="report_language">{{ _("Report language") }}</label>
         <select id="report_language" name="report_language">
           <option value="" {% if not values.report_language %}selected{% endif %}>{{ _("Client default") }}</option>

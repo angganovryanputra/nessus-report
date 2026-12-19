@@ -108,3 +108,13 @@ def test_footer_on_body_not_cover(write_nessus, tmp_path):
     assert "Page 1 of" not in _text(pdf, 0) and "Page" not in _text(pdf, 0).split("only")[-1]
     t2 = _text(pdf, 1)
     assert "Secret \u2014 intended recipient only" in t2 and "Page 1 of" in t2
+
+
+def test_generate_accepts_brand_color_and_rejects_invalid(write_nessus, tmp_path):
+    f = write_nessus([_host("10.0.0.1")])
+    ok = runner.invoke(app, ["generate", str(f), "--out", str(tmp_path / "o"), "--client-name", "ACME",
+                             "--cover", "H", "--brand-color", "#224466"])
+    assert ok.exit_code == 0, ok.output
+    bad = runner.invoke(app, ["generate", str(f), "--out", str(tmp_path / "o2"), "--brand-color", "invalid"])
+    assert bad.exit_code != 0
+    assert not list((tmp_path / "o2").glob("*.pdf"))

@@ -19,6 +19,7 @@ from .engine.render.context import (
     build_filename,
     host_header,
 )
+from .services.clients import BRAND_COLOR
 from .engine.render.covers import COVER_CODES, COVER_LIST
 from .engine.render.html import render_cover_preview_html, render_report_html
 from .engine.render.i18n import tr
@@ -145,6 +146,7 @@ def generate(
     consultant_name: str = typer.Option(CONSULTANT_DEFAULT, "--consultant-name"),
     cover: str = typer.Option("A", "--cover", help="Cover style: " + ", ".join(f"{c.code} ({c.name})" for c in COVER_LIST)),
     lang: str = typer.Option("en", "--lang", help="Report language: en or id"),
+    brand_color: str = typer.Option(DEFAULT_BRAND, "--brand-color", help="Cover colour as #RRGGBB"),
     client_logo: Optional[Path] = typer.Option(None, "--client-logo", exists=True, dir_okay=False),
     consultant_logo: Optional[Path] = typer.Option(None, "--consultant-logo", exists=True, dir_okay=False),
     hosts: Optional[str] = typer.Option(None, "--hosts", help="Comma-separated IPs to include"),
@@ -159,6 +161,9 @@ def generate(
     lang_clean = lang.strip().lower()
     if lang_clean not in ("en", "id"):
         raise typer.BadParameter("must be en or id", param_hint="--lang")
+    if not BRAND_COLOR.fullmatch(brand_color):
+        raise typer.BadParameter("must be a hex colour such as #0B6E79", param_hint="--brand-color")
+    brand_color = brand_color.upper()
     wanted = {_norm(h.strip()) or h.strip() for h in hosts.split(",") if h.strip()} if hosts else None
     name_map = read_names(names) if names else {}
     ctx_kw = dict(
@@ -170,7 +175,7 @@ def generate(
         ),
         client_name=client_name,
         client_logo=logo_data_uri(client_logo) if client_logo else None,
-        brand_color=DEFAULT_BRAND, cover_image=None, cover=cover, doc_number=None,
+        brand_color=brand_color, cover_image=None, cover=cover, doc_number=None,
         assessor=None, classification=classification, language=lang_clean)
     try:
         selected = [

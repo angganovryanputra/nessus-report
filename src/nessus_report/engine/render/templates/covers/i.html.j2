@@ -1,0 +1,28 @@
+{% from "partials/_macros.html.j2" import logo %}
+{% from "covers/_parts.html.j2" import vars, title_cls, target, findings, parties, classification %}
+{# Cover I, Cyber dark frame: dark framed canvas, optional cover photo, issuer header, client and risk cards. #}
+<div class="cover cover-i cv cv-i cv-dark" style="{{ vars(v) }}">
+  {% if v.cover_image %}<img class="i-img" src="{{ v.cover_image }}" alt=""><div class="i-shade"></div>{% endif %}
+  <div class="i-frame"></div>
+  <header class="cv-issuer">
+    <div class="cv-tile">{{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}</div>
+    {{ classification(ctx) }}
+  </header>
+  <main class="i-main">
+    <div class="cv-badge">{{ v.assessment_badge }}</div>
+    <h1 class="cv-title {{ title_cls(v) }}">{{ v.title }}</h1>
+    <section class="cv-recipient i-card">
+      <div class="cv-label">{{ tr(v.lang, "mh_prepared_for") }}</div>
+      <div class="i-recipient-row">
+        <div class="cv-tile">{{ logo(v.client_logo, ctx.client_name, "client") }}</div>
+        <div class="cv-client">{{ ctx.client_name }}</div>
+      </div>
+    </section>
+    <div class="i-card">{{ target(ctx, v) }}</div>
+    <div class="i-card">{{ findings(ctx, v) }}</div>
+  </main>
+  <footer class="cv-foot">
+    <div>{{ parties(ctx, v) }}{% include "covers/_docmeta.html.j2" %}</div>
+    <div class="cv-foot-r"><div class="cv-footer">{{ v.footer }}</div></div>
+  </footer>
+</div>

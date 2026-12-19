@@ -20,6 +20,23 @@
     syncSource();
   }
 
+  // Cover colour override: picker and hex field stay in sync; blank means the client colour.
+  var coverColor = document.getElementById("cover_color");
+  var coverPicker = document.getElementById("cover_color_picker");
+  var coverReset = document.getElementById("cover_color_reset");
+  if (coverColor && coverPicker) {
+    coverPicker.addEventListener("input", function () {
+      coverColor.value = coverPicker.value.toUpperCase();
+    });
+    coverColor.addEventListener("input", function () {
+      var v = coverColor.value.trim();
+      if (/^#[0-9A-Fa-f]{6}$/.test(v)) coverPicker.value = v;
+    });
+    if (coverReset) {
+      coverReset.addEventListener("click", function () { coverColor.value = ""; });
+    }
+  }
+
   var kindRadios = document.querySelectorAll('input[name="kind"]');
   var parentPanel = document.getElementById("parent-panel");
 

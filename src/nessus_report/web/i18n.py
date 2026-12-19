@@ -207,6 +207,10 @@ ID: dict[str, str] = {
     # ---- request form -----------------------------------------------------------------
     "New Assessment Request": "Request Asesmen Baru",
     "Edit request {ticket}": "Ubah request {ticket}",
+    "Cover colour": "Warna cover",
+    "Use client default": "Pakai bawaan klien",
+    "Cover colour must be a hex colour such as #0B6E79.":
+        "Warna cover harus berupa kode hex seperti #0B6E79.",
     "Set up assessment metadata and link a Nessus scan or upload a .nessus export.":
         "Isi data asesmen, lalu hubungkan scan Nessus atau unggah file .nessus.",
     "Assessment Metadata": "Data Asesmen",

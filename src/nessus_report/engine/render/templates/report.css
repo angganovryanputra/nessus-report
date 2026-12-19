@@ -225,6 +225,45 @@ section.sub { margin-top: 26px; break-inside: avoid; }
 .cv-g .g-body .cv-target { margin-top: 0; }
 .cv-g .cv-foot .cv-parties { margin-bottom: 2mm; }
 
+/* H — Executive asymmetric */
+.cv-h .h-col { position: absolute; top: 0; bottom: 0; left: 0; width: 12mm; background: var(--brand); }
+.cv-h .h-col::after { content: ""; position: absolute; top: 0; bottom: 0; left: 12mm; width: 2.2mm; background: var(--btint); }
+.cv-h .cv-issuer { position: absolute; top: 16mm; left: 28mm; right: 20mm; display: flex; justify-content: space-between;
+                   align-items: center; padding-bottom: 6mm; border-bottom: 1px solid var(--rule); }
+.cv-h .cv-issuer .logo.consultant { justify-content: flex-start; text-align: left; }
+.cv-h .h-main { position: absolute; top: 56mm; left: 28mm; right: 20mm; }
+.cv-h .cv-title { font-size: 50px; }
+.cv-h .cv-title.cv-title-long { font-size: 38px; }
+.cv-h .cv-recipient { margin-top: 10mm; padding: 5mm 6mm; background: var(--bwash); border-left: 1.6mm solid var(--brand); }
+.cv-h .h-recipient-row { display: flex; align-items: center; justify-content: space-between; gap: 8mm; margin-top: 2.5mm; }
+.cv-h .h-recipient-row .cv-client { margin-top: 0; font-size: 17px; font-weight: 700; text-align: right; }
+.cv-h .h-grid { display: grid; grid-template-columns: 1fr 1.45fr; gap: 10mm; margin-top: 8mm;
+                border-top: 2px solid var(--ink); padding-top: 6mm; align-items: start; }
+.cv-h .h-grid .cv-target { margin-top: 0; }
+.cv-h .cv-foot { left: 28mm; }
+.cv-h .cv-foot .cv-parties { margin-bottom: 2mm; }
+
+/* I — Cyber dark frame */
+.cv-i { background: var(--deep); }
+.cv-i .i-img { position: absolute; top: 0; left: 0; width: 100%; height: 118mm; object-fit: cover; }
+.cv-i .i-shade { position: absolute; top: 0; left: 0; width: 100%; height: 118mm;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--deep) 35%, transparent) 0%, var(--deep) 100%); }
+.cv-i .i-frame { position: absolute; inset: 8mm; border: .5mm solid var(--brand); border-radius: 1mm;
+                 box-shadow: inset 0 0 0 1.2mm color-mix(in srgb, var(--brand) 22%, transparent); }
+.cv-i .cv-issuer { position: absolute; top: 18mm; left: 20mm; right: 20mm; display: flex; justify-content: space-between;
+                   align-items: center; }
+.cv-i .cv-issuer .logo.consultant { justify-content: flex-start; text-align: left; }
+.cv-i .i-main { position: absolute; top: 52mm; left: 20mm; right: 20mm; }
+.cv-i .cv-title { font-size: 48px; }
+.cv-i .cv-title.cv-title-long { font-size: 37px; }
+.cv-i .i-card { margin-top: 6mm; padding: 5mm 6mm; background: rgba(255,255,255,.07);
+                border: .3mm solid rgba(255,255,255,.18); border-top: 1.2mm solid var(--brand); border-radius: 1mm; }
+.cv-i .i-card .cv-target { margin-top: 0; }
+.cv-i .i-recipient-row { display: flex; align-items: center; gap: 7mm; margin-top: 2.5mm; }
+.cv-i .i-recipient-row .cv-client { margin-top: 0; font-size: 17px; font-weight: 700; color: #FFFFFF; }
+.cv-i .cv-foot { left: 20mm; right: 20mm; bottom: 17mm; border-top-color: rgba(255,255,255,.18); }
+.cv-i .cv-foot .cv-parties { margin-bottom: 2mm; }
+
 /* ---------- summary ---------- */
 .host { display: grid; grid-template-columns: minmax(0, auto) minmax(140px, 1fr) minmax(0, 240px); gap: 18px;
         align-items: end; }
