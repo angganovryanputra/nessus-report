@@ -35,6 +35,8 @@ from nessus_report.services.ingest import ingest_file
 from nessus_report.services.inventory import parse_bulk_names, set_client_names, upsert_names
 from nessus_report.services import nessus_conn as _nessus_conn_mod
 from nessus_report.services.nessus_conn import NessusConn, open_client, resolve_conn
+from nessus_report.services.telemetry import STATUSES as TELEMETRY_STATUSES
+from nessus_report.services.telemetry import build_overview_telemetry
 from nessus_report.services.storage import (
     HasRetestsError, RequestBusyError, delete_request, delete_request_files, disk_usage,
 )
@@ -344,6 +346,17 @@ def dashboard(request: Request, _: User = Depends(require_user),
     ))
     return render(request, "dashboard.html", requests=reqs, host_counts=host_counts,
                   disk=disk_usage(_settings(request), use_cache=True), kinds=KINDS, labels=STATUS_LABELS)
+
+
+@router.get("/api/overview")
+def api_overview(client_id: int | None = None, status: str | None = None,
+                 _: User = Depends(require_user),  # noqa: B008
+                 session: Session = Depends(get_session)):  # noqa: B008
+    """Metadata-only telemetry for the 3D overview (never reads host BLOBs)."""
+    status = status or None
+    if status is not None and status not in TELEMETRY_STATUSES:
+        raise HTTPException(400, "Unknown status")
+    return JSONResponse(build_overview_telemetry(session, client_id=client_id, status=status))
 
 
 # --- create / edit ---------------------------------------------------------------

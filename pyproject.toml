@@ -41,7 +41,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "nessus_report.engine.render" = ["templates/*.j2", "templates/*.css", "templates/*/*.j2", "fonts/*.ttf", "fonts/OFL.txt", "assets/*.png"]
-"nessus_report.web" = ["templates/*.html", "static/*"]
+"nessus_report.web" = ["templates/*.html", "static/*", "static/vendor/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
