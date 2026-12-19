@@ -561,6 +561,11 @@ JS_KEYS = (
     "Hosts", "Requests", "Clients", "Status", "Findings",
 )
 ID.update({
+    "Highest-risk hosts": "Host berisiko tertinggi",
+    "Drag to orbit, scroll to zoom, click a host to inspect.":
+        "Seret untuk memutar, gulir untuk zoom, klik host untuk melihat detail.",
+    "Overview filters": "Filter ikhtisar",
+    "Interactive 3D risk map": "Peta risiko 3D interaktif",
     "No file chosen.": "Belum ada file dipilih.",
     "files selected": "file dipilih",
     "Generate selected ({n})": "Buat laporan terpilih ({n})",

@@ -345,7 +345,16 @@ def dashboard(request: Request, _: User = Depends(require_user),
         select(Req).options(selectinload(Req.client)).order_by(Req.created_at.desc(), Req.id.desc())
     ))
     return render(request, "dashboard.html", requests=reqs, host_counts=host_counts,
-                  disk=disk_usage(_settings(request), use_cache=True), kinds=KINDS, labels=STATUS_LABELS)
+                  disk=disk_usage(_settings(request), use_cache=True), kinds=KINDS, labels=STATUS_LABELS,
+                  overview_seed=build_overview_telemetry(session, max_nodes=48))
+
+
+@router.get("/overview")
+def overview(request: Request, _: User = Depends(require_user),  # noqa: B008
+             session: Session = Depends(get_session)):  # noqa: B008
+    """Dedicated 3D Security Command Center (metadata only, never reads host BLOBs)."""
+    return render(request, "overview.html", overview=build_overview_telemetry(session),
+                  labels=STATUS_LABELS, kinds=KINDS)
 
 
 @router.get("/api/overview")

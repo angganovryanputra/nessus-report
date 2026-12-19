@@ -1227,7 +1227,7 @@ label:has(+ :is(input, select, textarea)[required])::after {
 .telemetry-legend .legend-dot.sev-4 { background: #ef4444; }
 .telemetry-legend .legend-dot.sev-3 { background: #f97316; }
 .telemetry-legend .legend-dot.sev-2 { background: #eab308; }
-.telemetry-legend .legend-dot.sev-0 { background: #22c55e; }
+.telemetry-legend .legend-dot.sev-0 { background: #38bdf8; }
 
 .telemetry-tooltip {
   position: absolute;
@@ -1288,7 +1288,18 @@ label:has(+ :is(input, select, textarea)[required])::after {
   color: #94a3b8;
   pointer-events: none;
 }
+.telemetry-empty[hidden] { display: none; }
 .telemetry-fallback { margin-top: 14px; }
+.telemetry-fallback[hidden] { display: none; }
+.hero-3d-card .telemetry-canvas[hidden] { display: none; }
+.hero-3d-card .telemetry-empty { position: static; min-height: 120px; }
+.hero-3d-card .hero-stats { display: flex; flex-wrap: wrap; gap: 18px; }
+.hero-3d-card .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.overview-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.overview-controls select { min-width: 160px; }
+.overview-status.is-error { color: var(--bad, #ef4444); }
+.motion-toggle .icon-pause, .motion-toggle .icon-play { display: inline-flex; }
+.motion-toggle [hidden] { display: none; }
 
 /* Dashboard widget: compact live 3D card */
 .hero-3d-card {
@@ -1330,3 +1341,9 @@ label:has(+ :is(input, select, textarea)[required])::after {
   .card, .kpi-card, .topbar .theme-toggle, .telemetry-drawer { transition: none; }
   .kpi-card:hover { transform: none; }
 }
+.overview-table-card { margin-top: 16px; }
+.overview-controls select { width: auto; min-width: 160px; }
+.hero-3d-card { margin-bottom: 20px; }
+.hero-3d-card .hud-stat { display: flex; flex-direction: column; line-height: 1.2; }
+.hero-3d-card .hud-value { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+.hero-3d-card .hud-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }

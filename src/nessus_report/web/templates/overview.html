@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _("3D Overview") }} — Nessus Report{% endblock %}
+{% block content %}
+{% set k = overview.kpis %}
+<div class="page-header">
+  <div>
+    <h1>{{ _("3D Security Command Center") }}</h1>
+    <p class="sub">{{ _("Live 3D risk map of every client and host.") }}</p>
+  </div>
+  <div class="overview-controls" role="group" aria-label="{{ _('Overview filters') }}">
+    <select name="client_id" aria-label="{{ _('Client') }}">
+      <option value="">{{ _("All clients") }}</option>
+      {% for c in overview.filters.clients %}
+      <option value="{{ c.id }}">{{ c.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" aria-label="{{ _('Status') }}">
+      <option value="">{{ _("All statuses") }}</option>
+      {% for s in overview.filters.statuses %}
+      <option value="{{ s }}">{{ tm(labels.get(s, s)) }}</option>
+      {% endfor %}
+    </select>
+    <button type="button" id="reset-view" class="secondary">{{ icon("rotate-ccw") }} {{ _("Reset view") }}</button>
+    <button type="button" id="motion-toggle" class="secondary motion-toggle" aria-pressed="false">
+      <span class="icon-pause">{{ icon("pause") }}</span><span class="icon-play" hidden>{{ icon("play") }}</span>
+      <span data-motion-label>{{ _("Pause motion") }}</span>
+    </button>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card kpi-dark">
+    <div class="kpi-label">{{ _("Total Requests") }}</div>
+    <div class="kpi-value" data-kpi="total_requests">{{ k.total_requests }}</div>
+  </div>
+  <div class="kpi-card kpi-cyan">
+    <div class="kpi-label">{{ _("Total Hosts") }}</div>
+    <div class="kpi-value" data-kpi="total_hosts">{{ k.total_hosts }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">{{ _("Critical") }}</div>
+    <div class="kpi-value" data-kpi="critical">{{ k.critical }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">{{ _("High") }}</div>
+    <div class="kpi-value" data-kpi="high">{{ k.high }}</div>
+  </div>
+  <div class="kpi-card kpi-warn">
+    <div class="kpi-label">{{ _("Risk Index") }}</div>
+    <div class="kpi-value" data-kpi="risk_index">{{ k.risk_index }}</div>
+  </div>
+</div>
+
+<p id="overview-status" class="overview-status muted small" role="status" aria-live="polite"></p>
+
+<section id="overview-stage" class="telemetry-stage" aria-label="{{ _('Interactive 3D risk map') }}">
+  <div id="overview-canvas" class="telemetry-canvas"></div>
+  <div id="overview-empty" class="telemetry-empty" {% if overview.nodes %}hidden{% endif %}>
+    <p>{{ _("No hosts to visualize yet") }}</p>
+  </div>
+  <div class="telemetry-hud hud-bottom">
+    <div class="telemetry-legend" role="list" aria-label="{{ _('Legend') }}">
+      <span class="legend-item" role="listitem"><span class="legend-dot sev-4"></span>{{ _("Critical") }}</span>
+      <span class="legend-item" role="listitem"><span class="legend-dot sev-3"></span>{{ _("High") }}</span>
+      <span class="legend-item" role="listitem"><span class="legend-dot sev-2"></span>{{ _("Medium") }}</span>
+      <span class="legend-item" role="listitem"><span class="legend-dot sev-0"></span>{{ _("Clean") }}</span>
+    </div>
+    <span class="small">{{ _("Drag to orbit, scroll to zoom, click a host to inspect.") }}</span>
+  </div>
+  <div id="telemetry-tooltip" class="telemetry-tooltip" role="tooltip" hidden></div>
+  <aside id="node-drawer" class="telemetry-drawer" aria-label="{{ _('Host details') }}" hidden>
+    <button type="button" class="drawer-close" aria-label="{{ _('Close') }}">{{ _("Close") }}</button>
+    <h2 data-f="label"></h2>
+    <dl>
+      <dt>{{ _("IP") }}</dt><dd data-f="ip"></dd>
+      <dt>{{ _("FQDN") }}</dt><dd data-f="fqdn"></dd>
+      <dt>{{ _("OS") }}</dt><dd data-f="os"></dd>
+      <dt>{{ _("Client") }}</dt><dd data-f="client"></dd>
+      <dt>{{ _("Critical") }}</dt><dd data-f="critical"></dd>
+      <dt>{{ _("High") }}</dt><dd data-f="high"></dd>
+      <dt>{{ _("Medium") }}</dt><dd data-f="medium"></dd>
+      <dt>{{ _("Ticket") }}</dt><dd><a data-f="link" href="/">{{ _("Open request") }}</a></dd>
+    </dl>
+  </aside>
+</section>
+
+<div class="card telemetry-fallback" data-webgl-fallback hidden>
+  <p>{{ _("WebGL unavailable — showing table view") }}</p>
+</div>
+
+<div class="card overview-table-card">
+  <h2>{{ _("Highest-risk hosts") }}</h2>
+  <div class="table-scroll">
+    <table id="overview-table">
+      <thead>
+        <tr>
+          <th>{{ _("Host") }}</th>
+          <th>{{ _("Client") }}</th>
+          <th>{{ _("Ticket") }}</th>
+          <th class="num">{{ _("Critical") }}</th>
+          <th class="num">{{ _("High") }}</th>
+          <th class="num">{{ _("Medium") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in overview.nodes %}
+        <tr>
+          <td><strong>{{ n.label }}</strong>{% if n.ip and n.ip != n.label %} <span class="muted small">{{ n.ip }}</span>{% endif %}</td>
+          <td>{{ n.client_name }}</td>
+          <td><a href="/requests/{{ n.request_id | int }}">{{ n.ticket_no }}</a></td>
+          <td class="num">{{ n.critical }}</td>
+          <td class="num">{{ n.high }}</td>
+          <td class="num">{{ n.medium }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">{{ _("No hosts to visualize yet") }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script type="application/json" id="overview-seed">{{ overview | tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="/static/overview.js?v={{ asset_v }}"></script>
+{% endblock %}

@@ -18,6 +18,34 @@
 {% set ready_count = requests | selectattr('status', 'in', ['generated', 'archived']) | list | length %}
 {% set failed_count = requests | selectattr('status', 'equalto', 'failed') | list | length %}
 
+{% set ok = overview_seed.kpis %}
+<section class="hero-3d-card" aria-label="{{ _('3D Security Command Center') }}">
+  <div class="row">
+    <div>
+      <h2>{{ _("3D Security Command Center") }}</h2>
+      <p>{{ _("Live 3D risk map of every client and host.") }}</p>
+    </div>
+  </div>
+  <div class="hero-stats telemetry-hud-stats">
+    <div class="hud-stat"><span class="hud-value" data-kpi="critical">{{ ok.critical }}</span><span class="hud-label">{{ _("Critical") }}</span></div>
+    <div class="hud-stat"><span class="hud-value" data-kpi="high">{{ ok.high }}</span><span class="hud-label">{{ _("High") }}</span></div>
+    <div class="hud-stat"><span class="hud-value" data-kpi="medium">{{ ok.medium }}</span><span class="hud-label">{{ _("Medium") }}</span></div>
+    <div class="hud-stat"><span class="hud-value" data-kpi="risk_index">{{ ok.risk_index }}</span><span class="hud-label">{{ _("Risk Index") }}</span></div>
+  </div>
+  <div id="dashboard-3d-canvas" class="telemetry-canvas" role="img" aria-label="{{ _('Interactive 3D risk map') }}"></div>
+  <div id="dashboard-3d-empty" class="telemetry-empty" {% if overview_seed.nodes %}hidden{% endif %}>
+    <p>{{ _("No hosts to visualize yet") }}</p>
+  </div>
+  <p class="muted small" data-webgl-fallback hidden>{{ _("WebGL unavailable — showing table view") }}</p>
+  <div class="hero-actions">
+    <a class="button" href="/overview">{{ icon("orbit") }} {{ _("Open 3D Command Center") }}</a>
+    <button type="button" id="dashboard-motion-toggle" class="motion-toggle" aria-pressed="false">
+      <span class="icon-pause">{{ icon("pause") }}</span><span class="icon-play" hidden>{{ icon("play") }}</span>
+      <span data-motion-label>{{ _("Pause motion") }}</span>
+    </button>
+  </div>
+</section>
+
 <div class="kpi-grid">
   <div class="kpi-card kpi-dark">
     <div class="kpi-label">{{ _("Total Requests") }}</div>
@@ -114,4 +142,8 @@
   </div>
   {% endif %}
 </div>
+{% endblock %}
+{% block scripts %}
+<script type="application/json" id="overview-seed">{{ overview_seed | tojson }}</script>
+<script type="module" src="/static/dashboard_widget.js?v={{ asset_v }}"></script>
 {% endblock %}
