@@ -89,7 +89,7 @@ function openDrawer(n) {
   };
   set("label", n.label || n.ip || "");
   set("ip", n.ip || "-");
-  set("fqdn", n.label && n.label !== n.ip ? n.label : "-");
+  set("fqdn", n.fqdn || "-");
   set("os", n.os || "-");
   set("client", n.client_name || "-");
   set("critical", String(n.critical || 0));

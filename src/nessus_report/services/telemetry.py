@@ -50,6 +50,8 @@ def build_overview_telemetry(session: Session, client_id: int | None = None,
     ``client_id``/``status`` filter KPIs, clients and nodes; ``filters`` always lists all
     clients and statuses. ``active_queue`` counts requests in ACTIVE_STATUSES,
     ``completed_requests`` those in COMPLETED_STATUSES. Requests without hosts still count.
+    Each node carries ``label`` (server name, else FQDN, else IP) and the raw ``fqdn``
+    (may be None). ``clients`` lists only clients with at least one matching request.
     """
     all_clients = session.execute(select(Client.id, Client.name).order_by(Client.name)).all()
 
@@ -101,7 +103,8 @@ def build_overview_telemetry(session: Session, client_id: int | None = None,
             "host_id": row.id, "request_id": row.request_id, "ticket_no": row.ticket_no,
             "client_id": row.client_id, "client_name": row.client_name,
             "brand_color": row.brand_color, "status": row.status, "kind": row.kind,
-            "ip": row.ip, "label": row.server_name or row.fqdn or row.ip, "os": row.os,
+            "ip": row.ip, "label": row.server_name or row.fqdn or row.ip,
+            "fqdn": row.fqdn, "os": row.os,
             "critical": c, "high": h, "medium": m, "validation_ok": bool(row.validation_ok),
         }))
     nodes.sort(key=lambda t: t[0], reverse=True)

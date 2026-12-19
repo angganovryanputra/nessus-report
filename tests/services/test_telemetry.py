@@ -71,11 +71,26 @@ def test_telemetry_aggregates_without_loading_data_gz(session):
     assert node["ip"] == "10.0.0.1" and node["critical"] == 2 and node["ticket_no"] == "T-A"
     assert set(node) == {"host_id", "request_id", "ticket_no", "client_id", "client_name",
                          "brand_color", "status", "kind", "ip", "label", "os", "critical", "high",
-                         "medium", "validation_ok"}
+                         "medium", "validation_ok", "fqdn"}
 
     capped = build_overview_telemetry(session, max_nodes=2)
     assert len(capped["nodes"]) == 2
     assert capped["kpis"] == k
+
+
+def test_node_fqdn_is_separate_from_label(session):
+    a = Client(name="A")
+    session.add(a)
+    session.flush()
+    r = _req(session, a)
+    h = _host(session, r, "10.0.0.9", {"4": 1, "3": 0, "2": 0})
+    h.server_name = "srv-a"
+    h.fqdn = "a.example.com"
+    session.commit()
+
+    node = build_overview_telemetry(session)["nodes"][0]
+    assert node["fqdn"] == "a.example.com"
+    assert node["label"] == "srv-a"
 
 
 def test_risk_index_is_bounded(session):
