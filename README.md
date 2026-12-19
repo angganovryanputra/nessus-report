@@ -60,7 +60,7 @@ Designed for internal VA/PT teams and SOCs running on dedicated Mini PCs (such a
 ## Features
 
 - **Per-Host &amp; Consolidated Portfolio PDFs:** Generates `<IP>_<ServerName>[_Retest].pdf` per server plus an on-demand **Executive Roll-Up Summary PDF** (`00_Executive_Summary[_Retest].pdf`) featuring Host Risk Matrix, SLA buckets, and Top 15 Cross-Host Findings (automatically bundled in the request ZIP).
-- **PGNCOM Cover D &amp; Multi-Client Branding:** Ships with transparent PGNCOM corporate logo fallback and **4 cover designs (A, B, C, D — PGNCOM Executive Dark Slate &amp; Cyan)**, custom client logos, brand colour, custom title/footer, document-number pattern (`{year}`, `{ticket}`, `{ip}`, `{seq}`), and scaled live preview.
+- **PGNCOM Cover D &amp; Multi-Client Branding:** Ships with transparent PGNCOM corporate logo fallback and **9 cover designs (A Editorial, B Sidebar, C Image header, D Executive dark, E Formal, F Diagonal, G Split panel, H Executive Asymmetric, I Cyber Dark Frame)**, custom client logos, brand colour, custom title/footer, document-number pattern (`{year}`, `{ticket}`, `{ip}`, `{seq}`), and scaled live preview.
 - **Bilingual Reporting (`en` / `id`):** Per-client default language with per-request override (`English` or `Bahasa Indonesia`), localized covers, dates, TOC, risk grades, SLA policy, charts, narratives, and appendices.
 - **Excel (`.xlsx`) &amp; CSV Remediation Trackers:** Two-sheet styled Excel workbook (`Executive Summary` + `Findings Tracker` with computed SLA due dates, KEV flags, and `Owner` / `Remediation Status` / `Notes` columns), protected against spreadsheet formula injection (`=`, `+`, `-`, `@`).
 - **Mini PC Efficiency Architecture:** Single shared lazy Playwright Chromium instance (auto-closes when idle, auto-restarts on crash/render cap), event-driven `WorkerPool` wakeups (zero SQLite idle write polling), compact `ServiceItem` BLOB serialization, deferred `Host.data_gz` loading, and NVMe-safe incremental vacuum.
@@ -115,10 +115,13 @@ Open `/login`, sign in as `admin` with the password the seed script printed (or 
 ## Using the app
 
 1. **Settings (`/settings`, admin):** Set consultant organization name/logo (empty falls back to the built-in PGNCOM logo), manage users or reset passwords, configure Nessus REST API keys (`/settings/nessus`), and download an online **Database &amp; Assets ZIP backup** (`/settings/backup`).
-2. **Clients (`/clients`):** Configure brand colour, default cover (`A`/`B`/`C`/`D`), default report language (`EN`/`ID`), custom title/footer, document number pattern, and client IP-to-server-name Host Inventory.
-3. **Requests (`/requests/new`):** Choose New Assessment or Retest, language override, cover override, and upload `.nessus` (up to 2 GB) or link a Nessus scan.
+2. **Clients (`/clients`):** Configure brand colour, default cover (`A` to `I`), default report language (`EN`/`ID`), custom title/footer, document number pattern, and client IP-to-server-name Host Inventory.
+3. **Requests (`/requests/new`):** Choose New Assessment or Retest, language override, cover override, optional cover colour override (colour picker; blank uses the client brand colour), and upload `.nessus` (up to 2 GB) or link a Nessus scan.
 4. **Host Workbench (`/requests/{id}`):** Filter hosts, paste server names (`IP<TAB>Name`), quick-select by valid/critical/unnamed/CIDR, save names, **Generate selected**, **Retry failed**, **Cancel pending**, or download **Executive Summary PDF**, **ZIP**, **Excel (.xlsx)**, and **CSV**.
 5. **Storage (`/storage`):** Inspect disk usage (`data/` vs volume) and archive old request artifacts (`admin` only for bulk cleanup) while preserving `Host.data_gz` in SQLite for future retests and exports.
+6. **Security Command Center (`/overview`):** Three.js 3D view of clients and hosts by severity, with a fallback table when WebGL is unavailable. It honours reduced motion, has a Pause/Resume toggle, and reads only scalar host columns. Three.js is vendored under `web/static/vendor` (no CDN), so the strict CSP is unchanged. The dashboard (`/`) shows a smaller live 3D card of the same data.
+7. **Theme:** The topbar toggle switches Light/Dark and the choice is kept in the browser.
+8. **Cover colour:** Per request in the form, or from the CLI with `--brand-color #RRGGBB`. Anything not matching `#RRGGBB` is rejected.
 
 ## What a report contains
 
@@ -128,9 +131,9 @@ Open `/login`, sign in as `admin` with the password the seed script printed (or 
   <img src="docs/images/cover-c.png" alt="Cover C: Full-Bleed Header" width="23%">
   <img src="docs/images/cover-d.png" alt="Cover D: PGNCOM Executive Dark Slate" width="23%">
 </p>
-<p align="center"><em>Covers A, B, C and D (PGNCOM Executive), localized in EN or ID.</em></p>
+<p align="center"><em>Covers A, B, C and D (PGNCOM Executive), localized in EN or ID. Covers E to I have no screenshots yet.</em></p>
 
-1. **Cover (A, B, C, or D):** Branding masthead, assessment badge, Risk Posture pill, target host/IP/FQDN, severity breakdown, and document metadata.
+1. **Cover (A to I):** Branding masthead, assessment badge, Risk Posture pill, target host/IP/FQDN, severity breakdown, and document metadata.
 2. **Document Control &amp; TOC:** Bilingual navigation links + PDF Outline bookmarks.
 3. **Retest Comparison (retests only):** Overall verdict badge, SVG donut chart, before/after severity comparison, and per-finding status (`Fixed`, `Partially Fixed`, `Still Open`, `New`).
 4. **Executive Summary &amp; SLA Policy:** Risk Posture Grade &amp; Index (0–100), Remediation SLA Tiers (`Immediate 72h`, `Crit 7d`, `High 30d`, `Med 90d`, `Low 180d`), Exploitability Indicators, Vulnerability Age, CVSS v3 distribution, and Quick-Win package consolidation.
@@ -181,7 +184,7 @@ Keep `.env` alongside your backups — `SECRET_KEY` is required to decrypt saved
 ```text
 src/nessus_report/
   config.py            Environment settings (pydantic-settings)
-  cli.py               `nessus-report generate` (--cover A|B|C|D, --lang en|id)
+  cli.py               `nessus-report generate` (--cover A..I, --brand-color #RRGGBB, --lang en|id)
   db/                  SQLAlchemy 2 models (deferred Host.data_gz), SQLite WAL + NVMe PRAGMAs
   engine/              Pure report domain & analytics (no DB/network I/O)
     models.py          Slotted Finding/HostData + compact ServiceItem ("svcs")
@@ -206,7 +209,7 @@ src/nessus_report/
 ```sh
 nessus-report generate scan.nessus --out reports/ \
     [--client-name TEXT] [--consultant-name TEXT] \
-    [--cover A|B|C|D] [--lang en|id] \
+    [--cover A..I] [--brand-color "#RRGGBB"] [--lang en|id] \
     [--client-logo logo.png] [--consultant-logo logo.png] \
     [--hosts 10.0.0.1,10.0.0.2] [--names names.csv] \
     [--classification Confidential] [--workers 4]
