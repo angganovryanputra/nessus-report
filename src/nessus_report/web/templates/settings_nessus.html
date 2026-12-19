@@ -1,50 +1,50 @@
 {% extends "base.html" %}
-{% block title %}Nessus Connection — Nessus Report{% endblock %}
+{% block title %}{{ _("Nessus Connection") }} — Nessus Report{% endblock %}
 {% block content %}
 <div class="breadcrumb">
-  <a href="/settings">Settings</a>
+  <a href="/settings">{{ _("Settings") }}</a>
   <span class="sep">/</span>
-  <span>Nessus Connection</span>
+  <span>{{ _("Nessus Connection") }}</span>
 </div>
 
 <div class="page-header">
   <div>
-    <h1>Nessus API Connection</h1>
+    <h1>{{ _("Nessus API Connection") }}</h1>
     <p class="sub">
-      Status:
+      {{ _("Status:") }}
       {% if status == 'env' %}
-        <span class="badge badge-ok">Set in .env.</span>
+        <span class="badge badge-ok">{{ _("Set in .env.") }}</span>
       {% elif status == 'db' %}
-        <span class="badge badge-ok">Saved in database</span>{% if key_hint %} <code>{{ key_hint }}</code>{% endif %}
+        <span class="badge badge-ok">{{ _("Saved in database") }}</span>{% if key_hint %} <code>{{ key_hint }}</code>{% endif %}
       {% elif status == 'unreadable' %}
-        <span class="badge badge-bad">Unreadable keys</span>
+        <span class="badge badge-bad">{{ _("Unreadable keys") }}</span>
       {% else %}
-        <span class="badge badge-warn">Not connected</span>
+        <span class="badge badge-warn">{{ _("Not connected") }}</span>
       {% endif %}
     </p>
   </div>
 </div>
 
 {% if status == 'unreadable' %}
-<div class="error" role="alert">The saved keys can't be read because SECRET_KEY changed. Enter the keys again.</div>
+<div class="error" role="alert">{{ _("The saved keys can't be read because SECRET_KEY changed. Enter the keys again.") }}</div>
 {% endif %}
 
 {% set locked = (status == 'env') %}
 
 <div class="card">
-  <h2>API Keys Connection</h2>
+  <h2>{{ _("API Keys Connection") }}</h2>
   <form method="post" action="/settings/nessus">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="nessus_url">Nessus URL</label>
+    <label for="nessus_url">{{ _("Nessus URL") }}</label>
     <input id="nessus_url" name="url" type="text" value="{{ url }}" placeholder="https://nessus.local:8834" {% if locked %}readonly{% endif %} required>
 
     <div class="grid">
       <div>
-        <label for="access_key">Access Key{% if status == 'db' %} (leave both blank to keep existing){% endif %}</label>
+        <label for="access_key">{{ _("Access Key") }}{% if status == 'db' %} {{ _("(leave both blank to keep existing)") }}{% endif %}</label>
         <input id="access_key" name="access_key" type="text" {% if locked %}readonly{% endif %}>
       </div>
       <div>
-        <label for="secret_key">Secret Key</label>
+        <label for="secret_key">{{ _("Secret Key") }}</label>
         <input id="secret_key" name="secret_key" type="password" {% if locked %}readonly{% endif %}>
       </div>
     </div>
@@ -52,13 +52,13 @@
     <div class="row">
       <label class="inline-check">
         <input type="checkbox" name="verify_tls" value="on" {% if verify %}checked{% endif %} {% if locked %}disabled{% endif %}>
-        Verify TLS certificate
+        {{ _("Verify TLS certificate") }}
       </label>
     </div>
 
     <div class="row">
       {% if not locked %}
-      <button type="submit">Save keys</button>
+      <button type="submit">{{ _("Save keys") }}</button>
       {% endif %}
     </div>
   </form>
@@ -66,13 +66,13 @@
   <div class="row">
     <form class="inline" method="post" action="/settings/nessus/test">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="button secondary">Test connection</button>
+      <button type="submit" class="button secondary">{{ _("Test connection") }}</button>
     </form>
     {% if status == 'db' %}
     <form class="inline" method="post" action="/settings/nessus/remove"
-          data-confirm="Remove stored Nessus API keys?">
+          data-confirm="{{ _('Remove stored Nessus API keys?') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="button danger">Remove keys</button>
+      <button type="submit" class="button danger">{{ _("Remove keys") }}</button>
     </form>
     {% endif %}
   </div>
@@ -80,28 +80,28 @@
 
 {% if not locked %}
 <div class="card">
-  <h2>Generate API Keys from Nessus Credentials</h2>
-  <p class="muted small">Generating replaces this Nessus user's current API keys. Your Nessus password is never stored.</p>
+  <h2>{{ _("Generate API Keys from Nessus Credentials") }}</h2>
+  <p class="muted small">{{ _("Generating replaces this Nessus user's current API keys. Your Nessus password is never stored.") }}</p>
   <form method="post" action="/settings/nessus/generate">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label for="gen_url">Nessus URL</label>
+    <label for="gen_url">{{ _("Nessus URL") }}</label>
     <input id="gen_url" name="url" type="text" value="{{ url }}" placeholder="https://nessus.local:8834" required>
     <div class="grid">
       <div>
-        <label for="gen_user">Nessus username</label>
+        <label for="gen_user">{{ _("Nessus username") }}</label>
         <input id="gen_user" name="username" type="text" required>
       </div>
       <div>
-        <label for="gen_pass">Nessus password</label>
+        <label for="gen_pass">{{ _("Nessus password") }}</label>
         <input id="gen_pass" name="password" type="password" required>
       </div>
     </div>
     <div class="row">
       <label class="inline-check">
         <input type="checkbox" name="verify_tls" value="on" {% if verify %}checked{% endif %}>
-        Verify TLS certificate
+        {{ _("Verify TLS certificate") }}
       </label>
-      <button type="submit" class="button secondary">Generate &amp; save keys</button>
+      <button type="submit" class="button secondary">{{ _("Generate &amp; save keys") }}</button>
     </div>
   </form>
 </div>

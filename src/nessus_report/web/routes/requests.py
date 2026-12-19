@@ -25,7 +25,7 @@ from nessus_report.db.models import Request as Req
 from nessus_report.integrations.nessus import NessusError
 from nessus_report.integrations.watcher import watch_once
 from nessus_report.services.audit import record_event
-from nessus_report.services.clients import COVERS, LANGUAGES
+from nessus_report.services.clients import COVERS, LANGUAGES, ClientFormError, validate_hex_color
 from nessus_report.services.export import export_request_csv, export_request_xlsx
 from nessus_report.services.host_select import filter_hosts, match_hosts, parse_ip_spec
 from nessus_report.services.generate import (
@@ -35,12 +35,15 @@ from nessus_report.services.ingest import ingest_file
 from nessus_report.services.inventory import parse_bulk_names, set_client_names, upsert_names
 from nessus_report.services import nessus_conn as _nessus_conn_mod
 from nessus_report.services.nessus_conn import NessusConn, open_client, resolve_conn
+from nessus_report.services.telemetry import STATUSES as TELEMETRY_STATUSES
+from nessus_report.services.telemetry import build_overview_telemetry
 from nessus_report.services.storage import (
     HasRetestsError, RequestBusyError, delete_request, delete_request_files, disk_usage,
 )
 from nessus_report.web.auth import (
     DEFAULT_MAX_FIELDS, flash, get_session, require_admin, require_operator, require_user,
 )
+from nessus_report.web.i18n import translate_message, ui_lang
 from nessus_report.web.templating import localtime, render
 from nessus_report.worker.queue import cancel_pending, utcnow
 
@@ -58,7 +61,7 @@ ALLOWED_EXT = (".nessus", ".xml")
 KINDS = {"new": "New assessment", "retest": "Retest"}
 STATUS_LABELS = {
     "draft": "Draft", "waiting_scan": "Waiting for scan", "importing": "Importing",
-    "imported": "Ready for review", "generating": "Generating", "generated": "Generated",
+    "imported": "Ready to generate", "generating": "Generating", "generated": "Generated",
     "archived": "Archived", "failed": "Failed",
 }
 UPLOAD_PATHS = r"/requests(/\d+/upload)?"  # the only routes that accept a .nessus body
@@ -185,11 +188,12 @@ class Meta:
     classification: str
     cover: str | None
     report_language: str | None = None
+    cover_color: str | None = None
 
 
 def _validate_meta(ticket_no: str, requester: str, assessor: str, report_date: str,
                    classification: str, cover: str, fallback: str | None = None,
-                   report_language: str = "") -> Meta:
+                   report_language: str = "", cover_color: str = "") -> Meta:
     ticket_no, requester, assessor = ticket_no.strip(), requester.strip(), assessor.strip()
     if not ticket_no:
         raise FormError("Enter a ticket or document number.")
@@ -202,13 +206,17 @@ def _validate_meta(ticket_no: str, requester: str, assessor: str, report_date: s
     except ValueError:
         raise FormError("Enter the report date as YYYY-MM-DD.") from None
     if cover and cover not in COVERS:
-        raise FormError("Choose cover A, B, C or D, or the client default.")
+        raise FormError("Choose a cover from the list, or the client default.")
     lang = (report_language or "").strip().lower()
     if lang and lang not in LANGUAGES:
         raise FormError("Choose English (en), Bahasa Indonesia (id), or the client default.")
+    try:
+        color = validate_hex_color(cover_color)
+    except ClientFormError as e:
+        raise FormError(str(e)) from None
     return Meta(ticket_no[:100], requester[:200], assessor[:200], rd,
                 classification.strip()[:50] or fallback or "Confidential",
-                cover or None, lang or None)
+                cover or None, lang or None, color)
 
 
 def _check_extension(filename: str | None) -> str:
@@ -337,7 +345,27 @@ def dashboard(request: Request, _: User = Depends(require_user),
         select(Req).options(selectinload(Req.client)).order_by(Req.created_at.desc(), Req.id.desc())
     ))
     return render(request, "dashboard.html", requests=reqs, host_counts=host_counts,
-                  disk=disk_usage(_settings(request), use_cache=True), kinds=KINDS, labels=STATUS_LABELS)
+                  disk=disk_usage(_settings(request), use_cache=True), kinds=KINDS, labels=STATUS_LABELS,
+                  overview_seed=build_overview_telemetry(session, max_nodes=48))
+
+
+@router.get("/overview")
+def overview(request: Request, _: User = Depends(require_user),  # noqa: B008
+             session: Session = Depends(get_session)):  # noqa: B008
+    """Dedicated 3D Security Command Center (metadata only, never reads host BLOBs)."""
+    return render(request, "overview.html", overview=build_overview_telemetry(session),
+                  labels=STATUS_LABELS, kinds=KINDS)
+
+
+@router.get("/api/overview")
+def api_overview(client_id: int | None = None, status: str | None = None,
+                 _: User = Depends(require_user),  # noqa: B008
+                 session: Session = Depends(get_session)):  # noqa: B008
+    """Metadata-only telemetry for the 3D overview (never reads host BLOBs)."""
+    status = status or None
+    if status is not None and status not in TELEMETRY_STATUSES:
+        raise HTTPException(400, "Unknown status")
+    return JSONResponse(build_overview_telemetry(session, client_id=client_id, status=status))
 
 
 # --- create / edit ---------------------------------------------------------------
@@ -374,7 +402,7 @@ async def new_request(request: Request, client_id: int | None = None, parent_id:
               "parent_id": parent_id, "ticket_no": "", "requester": "", "assessor": "",
               "report_date": date.today().isoformat(),
               "classification": "Confidential" if parent_id else "",
-              "cover": "", "report_language": "", "source": "upload",
+              "cover": "", "cover_color": "", "report_language": "", "source": "upload",
               "nessus_scan_id": None, "nessus_history_id": None}
     if parent_id:
         parent = session.get(Req, parent_id)
@@ -392,7 +420,7 @@ async def create_request(
     kind: str = Form("new"), client_id: str = Form(""), parent_id: str = Form(""),
     ticket_no: str = Form(""), requester: str = Form(""), assessor: str = Form(""),
     report_date: str = Form(""), classification: str = Form(""), cover: str = Form(""),
-    report_language: str = Form(""),
+    report_language: str = Form(""), cover_color: str = Form(""),
     source: str = Form("upload"), nessus_scan_id: str = Form(""),
     nessus_history_id: str = Form(""),
     nessus_file: UploadFile | None = File(None),
@@ -402,7 +430,7 @@ async def create_request(
     values = {"kind": kind, "client_id": _int(client_id), "parent_id": _int(parent_id),
               "ticket_no": ticket_no, "requester": requester, "assessor": assessor,
               "report_date": report_date, "classification": classification, "cover": cover,
-              "report_language": report_language, "source": source,
+              "cover_color": cover_color, "report_language": report_language, "source": source,
               "nessus_scan_id": _int(nessus_scan_id), "nessus_history_id": _int(nessus_history_id)}
     try:
         if kind not in KINDS:
@@ -420,7 +448,7 @@ async def create_request(
             if parent.status not in PARENT_STATUSES:
                 raise FormError("The original request has no imported scan yet.")
         meta = _validate_meta(ticket_no, requester, assessor, report_date, classification, cover,
-                              client.default_classification, report_language)
+                              client.default_classification, report_language, cover_color)
         filename = None
         if source == "upload":
             if nessus_file is None or not nessus_file.filename:
@@ -449,7 +477,7 @@ async def create_request(
     req = Req(client_id=client.id, kind=kind, parent_id=parent.id if parent else None,
               ticket_no=meta.ticket_no, requester=meta.requester, assessor=meta.assessor,
               report_date=meta.report_date, classification=meta.classification, cover=meta.cover,
-              report_language=meta.report_language,
+              cover_color=meta.cover_color, report_language=meta.report_language,
               status="importing" if source == "upload" else "waiting_scan",
               nessus_scan_id=values["nessus_scan_id"] if source == "scan" else None,
               nessus_history_id=values["nessus_history_id"] if source == "scan" else None)
@@ -508,7 +536,8 @@ def edit_request(request: Request, request_id: int, _: User = Depends(require_op
     req = _get(session, request_id)
     values = {"ticket_no": req.ticket_no, "requester": req.requester, "assessor": req.assessor,
               "report_date": req.report_date.isoformat(), "classification": req.classification,
-              "cover": req.cover or "", "report_language": req.report_language or ""}
+              "cover": req.cover or "", "cover_color": req.cover_color or "",
+              "report_language": req.report_language or ""}
     return render(request, "request_form.html", req=req, values=values, covers=COVERS,
                   kinds=KINDS)
 
@@ -518,11 +547,12 @@ def update_request(request: Request, request_id: int, ticket_no: str = Form(""),
                    requester: str = Form(""), assessor: str = Form(""),
                    report_date: str = Form(""), classification: str = Form(""),
                    cover: str = Form(""), report_language: str = Form(""),
+                   cover_color: str = Form(""),
                    _: User = Depends(require_operator), session: Session = Depends(get_session)):
     req = _get(session, request_id)
     values = {"ticket_no": ticket_no, "requester": requester, "assessor": assessor,
               "report_date": report_date, "classification": classification, "cover": cover,
-              "report_language": report_language}
+              "cover_color": cover_color, "report_language": report_language}
     try:
         meta = _validate_meta(
             ticket_no,
@@ -533,6 +563,7 @@ def update_request(request: Request, request_id: int, ticket_no: str = Form(""),
             cover,
             fallback=req.client.default_classification if req.client else None,
             report_language=report_language,
+            cover_color=cover_color,
         )
     except FormError as e:
         return render(request, "request_form.html", 400, req=req, values=values, covers=COVERS,
@@ -595,11 +626,13 @@ def request_detail(request: Request, request_id: int, _: User = Depends(require_
 
 
 @router.get("/requests/{request_id}/status")
-def request_status(request_id: int, _: User = Depends(require_user),
+def request_status(request: Request, request_id: int, _: User = Depends(require_user),
                    session: Session = Depends(get_session)):
     req = _get(session, request_id)
-    return {"status": req.status, "label": STATUS_LABELS.get(req.status, req.status),
-            "error": req.error, "busy": req.status in POLL_STATUSES,
+    lang = ui_lang(request)
+    return {"status": req.status,
+            "label": translate_message(STATUS_LABELS.get(req.status, req.status), lang),
+            "error": translate_message(req.error, lang) if req.error else None, "busy": req.status in POLL_STATUSES,
             **report_counts(session, req.id)}
 
 
@@ -901,6 +934,7 @@ async def download_executive_pdf(request: Request, request_id: int,
                         lang=rctx.language,
                         outlines=outlines,
                         metadata=metadata,
+                        header_logos=(rctx.consultant_logo, rctx.client_logo),
                     )
                 else:
                     async with PdfRenderer(max_concurrent=1, idle_timeout=0, lazy=False) as own:
@@ -914,6 +948,7 @@ async def download_executive_pdf(request: Request, request_id: int,
                             lang=rctx.language,
                             outlines=outlines,
                             metadata=metadata,
+                            header_logos=(rctx.consultant_logo, rctx.client_logo),
                         )
 
                 def _record():

@@ -208,3 +208,14 @@ def test_ingest_stores_sev_counts(session, write_nessus):
     ingest_file(session, r.id, p, settings=_settings(False))
     session.refresh(r)
     assert r.hosts[0].sev_counts == {"4": 1, "3": 2, "2": 0}
+
+
+def test_ingest_without_hosts_fails_clearly(session, tmp_path):
+    p = tmp_path / "empty.nessus"
+    p.write_text('<NessusClientData_v2><Report name="r"></Report></NessusClientData_v2>', encoding="utf-8")
+    _c, r = _req(session, p)
+    res = ingest_file(session, r.id, p, _settings(False))
+    session.refresh(r)
+    assert res.hosts == 0
+    assert r.status == "failed"
+    assert "no scanned hosts" in r.error

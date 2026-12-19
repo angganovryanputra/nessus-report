@@ -1,5 +1,6 @@
 {% from "partials/_macros.html.j2" import run, group_table %}
-<section class="major" id="findings-overview">
+{# A short overview continues on the summary page instead of opening a near-empty page. #}
+<section class="major{% if v.overview | length <= 4 %} flow{% endif %}" id="findings-overview">
   {{ run(ctx, v, tr(v.lang, "run_overview")) }}
   <h3>{{ tr(v.lang, "run_overview") }}</h3>
   <p class="cap">{{ tr(v.lang, "overview_cap") }}</p>

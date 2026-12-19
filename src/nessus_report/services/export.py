@@ -139,7 +139,7 @@ def _tracker_rows(req: Request, hosts_data) -> list[list]:
                 _SEV_NAMES.get(f.severity, str(f.severity)),
                 f.plugin_id,
                 _safe_cell(f.plugin_name),
-                round(f.cvss3_base, 1) if f.cvss3_base is not None else "",
+                round(f.best_cvss[0], 1) if f.best_cvss[0] is not None else "",
                 round(f.vpr, 1) if f.vpr is not None else "",
                 "Yes" if is_kev else "No",
                 _safe_cell(cves),

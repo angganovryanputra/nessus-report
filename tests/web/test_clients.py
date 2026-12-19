@@ -52,7 +52,7 @@ def test_bad_brand_colour_and_cover_rejected(admin, app):
     assert _create(admin, color="red").status_code == 400
     assert _create(admin, color="#12345").status_code == 400
     assert _create(admin, color="#123456\n").status_code == 400
-    assert _create(admin, cover="E").status_code == 400
+    assert _create(admin, cover="Z").status_code == 400
     assert _client(app) is None
 
 
@@ -305,3 +305,15 @@ def test_client_form_embeds_preview_only_when_editing(admin, app):
     assert f'/clients/{c.id}/cover-preview' in edit and 'title="Cover preview"' in edit
     assert "/static/client.js" in edit
     assert "cover-preview" not in admin.get("/clients/new").text
+
+
+def test_cover_preview_accepts_valid_color_and_rejects_bad_color(admin, app):
+    _create(admin, color="#0B6E79")
+    c = _client(app)
+    ok = admin.get(f"/clients/{c.id}/cover-preview?cover=H&color=%23112233")
+    assert ok.status_code == 200 and "cover-h" in ok.text and "#112233" in ok.text
+    for bad in ("bad", "%23GGGGGG", "%2312345", "%23112233%0A"):
+        r = admin.get(f"/clients/{c.id}/cover-preview?cover=H&color={bad}")
+        assert r.status_code == 200
+        assert "--brand:#0B6E79" in r.text and "--brand:bad" not in r.text and "GGGGGG" not in r.text
+        assert "#112233" not in r.text

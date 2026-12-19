@@ -3,7 +3,7 @@
 {%- endmacro %}
 
 {% macro run(ctx, v, right) -%}
-<div class="run"><span>{{ ctx.host.ip }} · {{ v.server_name }}</span><span>{{ right }}</span></div>
+<div class="run"><span>{{ v.host_label }}</span><span>{{ right }}</span></div>
 {%- endmacro %}
 
 {% macro sevbar(v) -%}

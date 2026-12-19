@@ -15,26 +15,20 @@ NEW_LABEL = {
     "not_detected": "New – not previously detected",
 }
 NEW_LABEL_ID = {
-    "published_after": "Baru – dipublikasikan setelah scan awal",
-    "not_detected": "Baru – tidak terdeteksi sebelumnya",
+    "published_after": "New — dipublikasikan setelah scan awal",
+    "not_detected": "New — tidak terdeteksi sebelumnya",
 }
 STATUS_CLS = {"fixed": "st-fixed", "partial": "st-partial", "open": "st-open"}
 # Stacked-bar segments: key, legend label (en, id), colour, text colour.
 SEGMENTS = [
-    ("fixed", ("Fixed", "Selesai"), "#1D7A3E", "#FFFFFF"),
-    ("partial", ("Partially Fixed", "Sebagian"), "#F2B705", "#3A2D00"),
-    ("open", ("Still Open", "Masih Terbuka"), "#C0262D", "#FFFFFF"),
-    ("new", ("New", "Baru"), "#4A86D9", "#FFFFFF"),
+    ("fixed", ("Fixed", "Fixed"), "#1D7A3E", "#FFFFFF"),
+    ("partial", ("Partially Fixed", "Partially Fixed"), "#F2B705", "#3A2D00"),
+    ("open", ("Still Open", "Still Open"), "#C0262D", "#FFFFFF"),
+    ("new", ("New", "New"), "#4A86D9", "#FFFFFF"),
 ]
 
 
 def status_label(s: GroupStatus, lang: str = "en") -> str:
-    if lang == "id":
-        if s.status == "fixed":
-            return "Selesai"
-        if s.status == "partial":
-            return f"Sebagian ({s.fixed}/{s.total})"
-        return "Masih Terbuka"
     if s.status == "fixed":
         return "Fixed"
     if s.status == "partial":
@@ -110,12 +104,12 @@ def _texts(r: RetestResult, initial_date: str, lang: str = "en") -> tuple[str, s
             pct = max(pct, 1)
         by = {k: sum(1 for s in r.statuses if s.status == k) for k in STATUS_CLS}
         if lang == "id":
-            remediated = f"{pct}% temuan awal telah berhasil diremediasi."
+            remediated = f"{pct}% temuan awal sudah diremediasi."
             summary = (
                 f"{nv.fmt_int(fixed)} dari {nv.fmt_int(total)} temuan pada asesmen awal "
-                f"({initial_date}) tidak lagi terdeteksi. Dari {nv.fmt_int(len(r.statuses))} "
-                f"kelompok temuan, {nv.fmt_int(by['fixed'])} Selesai, "
-                f"{nv.fmt_int(by['partial'])} Sebagian, dan {nv.fmt_int(by['open'])} Masih Terbuka."
+                f"({initial_date}) sudah tidak terdeteksi. Dari {nv.fmt_int(len(r.statuses))} "
+                f"kelompok temuan, {nv.fmt_int(by['fixed'])} berstatus Fixed, "
+                f"{nv.fmt_int(by['partial'])} Partially Fixed, dan {nv.fmt_int(by['open'])} Still Open."
             )
         else:
             remediated = f"{pct}% of initial findings have been remediated."
@@ -129,7 +123,7 @@ def _texts(r: RetestResult, initial_date: str, lang: str = "en") -> tuple[str, s
             )
     else:
         if lang == "id":
-            remediated = "Tidak ada temuan pada asesmen awal; tidak ada yang dibandingkan."
+            remediated = "Asesmen awal tidak mencatat temuan apa pun, jadi tidak ada yang bisa dibandingkan."
         else:
             remediated = ("No findings were recorded in the initial assessment; there is nothing "
                           "to compare.")
@@ -138,15 +132,15 @@ def _texts(r: RetestResult, initial_date: str, lang: str = "en") -> tuple[str, s
     older = len(r.new) - after
     if not r.new:
         new = (
-            "Tidak ditemukan temuan baru pada pemindaian retest."
+            "Retest tidak menemukan temuan baru."
             if lang == "id"
             else "No new findings were detected in the retest."
         )
     elif lang == "id":
         new = (
-            f"Retest mendeteksi {nv.fmt_int(len(r.new))} temuan baru. "
-            f"{nv.fmt_int(after)} terkait advisory yang rilis setelah scan awal; "
-            f"{nv.fmt_int(older)} belum terdeteksi pada scan awal."
+            f"Retest menemukan {nv.fmt_int(len(r.new))} temuan baru. Sebanyak {nv.fmt_int(after)} "
+            f"berasal dari advisory yang terbit setelah scan awal, dan {nv.fmt_int(older)} "
+            f"sebenarnya sudah ada tetapi tidak terdeteksi pada scan awal."
         )
     else:
         relates = "relates to an advisory" if after == 1 else "relate to advisories"
@@ -253,8 +247,8 @@ def build_retest_view(ctx: ReportContext) -> RetestView:
     ]
     if lang == "id":
         captions = {
-            "published_after": f"Advisory yang dipublikasikan setelah asesmen awal ({initial_date}). Belum tersedia untuk diperbaiki saat asesmen awal.",
-            "not_detected": "Temuan yang tanggal rilisnya mendahului scan awal namun baru terdeteksi pada retest (mis. perubahan konfigurasi/cakupan scan).",
+            "published_after": f"Advisory yang terbit setelah asesmen awal ({initial_date}), jadi belum mungkin ditangani saat itu.",
+            "not_detected": "Temuan yang advisory-nya sudah terbit sebelum scan awal, tetapi baru terdeteksi saat retest, misalnya karena konfigurasi atau cakupan pemindaian berubah.",
         }
     else:
         captions = {

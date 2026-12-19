@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}{{ req.ticket_no }} — Nessus Report{% endblock %}
+{% block title %}{{ req.ticket_no }} {{ _("— Nessus Report") }}{% endblock %}
 {% block main_class %}main-wide{% endblock %}
 {% block content %}
 <div class="breadcrumb">
-  <a href="/">Dashboard</a>
+  <a href="/">{{ _("Dashboard") }}</a>
   <span class="sep">/</span>
   <span>{{ req.ticket_no }}</span>
 </div>
@@ -15,44 +15,40 @@
       <h1>{{ req.ticket_no }}</h1>
       {% set st = req.status %}
       {% set badge_cls = 'badge-ok' if st == 'generated' else ('badge-bad' if st == 'failed' else ('badge-muted' if st == 'archived' else ('badge-warn' if st in ('waiting_scan', 'draft') else 'badge-info'))) %}
-      <span class="badge {{ badge_cls }}">{{ labels.get(st, st) }}</span>
-      <span class="badge">{{ kinds.get(req.kind, req.kind) }}</span>
+      <span class="badge {{ badge_cls }}">{{ tm(labels.get(st, st)) }}</span>
+      <span class="badge">{{ tm(kinds.get(req.kind, req.kind)) }}</span>
       <span class="badge">{{ (req.report_language or req.client.report_language or 'en') | upper }}</span>
     </div>
     <p class="sub">
-      Client: <strong>{{ req.client.name }}</strong> &middot;
-      Requester: {{ req.requester }} &middot;
-      Assessor: {{ req.assessor }} &middot;
-      Date: {{ req.report_date }} &middot;
-      Classification: {{ req.classification }}
-      {% if parent %} &middot; Parent: <a href="/requests/{{ parent.id }}">{{ parent.ticket_no }}</a>{% endif %}
+      {{ _("Client:") }} <strong>{{ req.client.name }}</strong> {{ _("&middot; Requester:") }} {{ req.requester }} {{ _("&middot; Assessor:") }} {{ req.assessor }} {{ _("&middot; Date:") }} {{ req.report_date }} {{ _("&middot; Classification:") }} {{ req.classification }}
+      {% if parent %} {{ _("&middot; Parent:") }} <a href="/requests/{{ parent.id }}">{{ parent.ticket_no }}</a>{% endif %}
     </p>
   </div>
 
   <div class="row">
     {% if not user or user.can_edit %}
-    <a class="button secondary" href="/requests/{{ req.id }}/edit">Edit details</a>
+    <a class="button secondary" href="/requests/{{ req.id }}/edit">{{ _("Edit details") }}</a>
     {% endif %}
     {% if can_generate and hosts %}
-    <a class="button secondary" href="/requests/{{ req.id }}/executive-pdf">{{ icon("file-text") }} Executive Summary PDF</a>
+    <a class="button secondary" href="/requests/{{ req.id }}/executive-pdf">{{ icon("file-text") }} {{ _("Executive Summary PDF") }}</a>
     {% endif %}
     {% if req.status == "generated" and counts.done %}
-    <a class="button" href="/requests/{{ req.id }}/zip">{{ icon("download") }} Download all PDFs (ZIP)</a>
+    <a class="button" href="/requests/{{ req.id }}/zip">{{ icon("download") }} {{ _("Download all PDFs (ZIP)") }}</a>
     {% endif %}
     {% if (not user or user.can_edit) and req.status in ("imported", "generated", "archived") %}
-    <a class="button secondary" href="/requests/new?parent_id={{ req.id }}">{{ icon("plus") }} New retest</a>
+    <a class="button secondary" href="/requests/new?parent_id={{ req.id }}">{{ icon("plus") }} {{ _("New retest") }}</a>
     {% endif %}
     {% if hosts or (user and user.is_admin) %}
     <details class="dropdown">
-      <summary>{{ icon("more-horizontal") }} More</summary>
+      <summary>{{ icon("more-horizontal") }} {{ _("More") }}</summary>
       <div class="dropdown-menu">
         {% if hosts %}
-        <a class="dropdown-item" href="/requests/{{ req.id }}/export.xlsx">{{ icon("file-spreadsheet") }} Export Excel (.xlsx)</a>
-        <a class="dropdown-item" href="/requests/{{ req.id }}/export.csv">{{ icon("download") }} Export CSV</a>
+        <a class="dropdown-item" href="/requests/{{ req.id }}/export.xlsx">{{ icon("file-spreadsheet") }} {{ _("Export Excel (.xlsx)") }}</a>
+        <a class="dropdown-item" href="/requests/{{ req.id }}/export.csv">{{ icon("download") }} {{ _("Export CSV") }}</a>
         {% endif %}
         {% if not user or user.is_admin %}
-        <a class="dropdown-item" href="/requests/{{ req.id }}/delete-files">{{ icon("trash-2") }} Delete local files</a>
-        <a class="dropdown-item danger-item" href="/requests/{{ req.id }}/delete">{{ icon("trash-2") }} Delete request</a>
+        <a class="dropdown-item" href="/requests/{{ req.id }}/delete-files">{{ icon("trash-2") }} {{ _("Delete local files") }}</a>
+        <a class="dropdown-item danger-item" href="/requests/{{ req.id }}/delete">{{ icon("trash-2") }} {{ _("Delete request") }}</a>
         {% endif %}
       </div>
     </details>
@@ -66,19 +62,19 @@
 
 {% if stale_pdfs %}
 <div class="notice notice-warn" role="status">
-  Request details were updated after the current PDFs were generated. Regenerate reports to update the PDF covers and metadata.
+  {{ _("Request details were updated after the current PDFs were generated. Regenerate reports to update the PDF covers and metadata.") }}
 </div>
 {% endif %}
 
 <div class="progress-banner">
   <div class="progress-meta">
     <p id="progress" class="small" data-request-id="{{ req.id }}" data-poll="{{ '1' if polling else '0' }}" data-status="{{ req.status }}">
-      <strong>{{ labels.get(req.status, req.status) }}</strong>
+      <strong>{{ tm(labels.get(req.status, req.status)) }}</strong>
       {% if counts.total %}
-        &mdash; {{ counts.done }} / {{ counts.total }} reports done
-        {% if counts.running %} ({{ counts.running }} running){% endif %}
-        {% if counts.pending %} ({{ counts.pending }} pending){% endif %}
-        {% if counts.failed %} ({{ counts.failed }} failed){% endif %}
+        &mdash; {{ counts.done }} / {{ counts.total }} {{ _("reports done") }}
+        {% if counts.running %} ({{ counts.running }} {{ _("running)") }}{% endif %}
+        {% if counts.pending %} ({{ counts.pending }} {{ _("pending)") }}{% endif %}
+        {% if counts.failed %} ({{ counts.failed }} {{ _("failed)") }}{% endif %}
       {% endif %}
     </p>
     {% if not user or user.can_edit %}
@@ -86,13 +82,13 @@
       {% if failed_count > 0 %}
       <form class="inline" method="post" action="/requests/{{ req.id }}/retry-failed">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button type="submit" class="button sm">{{ icon("refresh-cw") }} Retry {{ failed_count }} failed</button>
+        <button type="submit" class="button sm">{{ icon("refresh-cw") }} {{ _("Retry {n} failed", n=failed_count) }}</button>
       </form>
       {% endif %}
       {% if can_cancel %}
-      <form class="inline" method="post" action="/requests/{{ req.id }}/cancel-queue" data-confirm="Cancel pending reports in queue?">
+      <form class="inline" method="post" action="/requests/{{ req.id }}/cancel-queue" data-confirm="{{ _('Cancel pending reports in queue?') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button type="submit" class="button secondary sm">Cancel pending ({{ counts.pending }})</button>
+        <button type="submit" class="button secondary sm">{{ _("Cancel pending (") }}{{ counts.pending }})</button>
       </form>
       {% endif %}
     </div>
@@ -103,12 +99,12 @@
 
 {% if retests %}
 <div class="card">
-  <h2>Retests</h2>
+  <h2>{{ _("Retests") }}</h2>
   <ul>
     {% for rt in retests %}
     <li>
       <a href="/requests/{{ rt.id }}">{{ rt.ticket_no }}</a>
-      <span class="badge">{{ labels.get(rt.status, rt.status) }}</span>
+      <span class="badge">{{ tm(labels.get(rt.status, rt.status)) }}</span>
       <span class="muted small">{{ rt.report_date }}</span>
     </li>
     {% endfor %}
@@ -118,8 +114,8 @@
 
 {% if missing %}
 <div class="card">
-  <h2>Not scanned in retest ({{ missing|length }})</h2>
-  <p class="muted small">These hosts were present in the parent assessment but did not appear in this retest scan:</p>
+  <h2>{{ _("Not scanned in retest (") }}{{ missing|length }})</h2>
+  <p class="muted small">{{ _("These hosts were present in the parent assessment but did not appear in this retest scan:") }}</p>
   <div class="chip-bar">
     {% for ip in missing %}
     <span class="badge badge-warn">{{ ip }}</span>
@@ -130,15 +126,15 @@
 
 {% if can_upload and (not user or user.can_edit) %}
 <div class="card">
-  <h2>Upload Nessus Scan</h2>
-  <form method="post" action="/requests/{{ req.id }}/upload" enctype="multipart/form-data" data-loading-text="Uploading...">
+  <h2>{{ _("Upload Nessus Scan") }}</h2>
+  <form method="post" action="/requests/{{ req.id }}/upload" enctype="multipart/form-data" data-loading-text="{{ _('Uploading...') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="dropzone" data-file-drop>
       <input type="file" name="nessus_file" accept=".nessus,.xml" required>
-      <div class="dropzone-name" data-empty="Drop a .nessus or .xml file here, or click to browse.">Drop a .nessus or .xml file here, or click to browse.</div>
+      <div class="dropzone-name" data-empty="{{ _('Drop a .nessus or .xml file here, or click to browse.') }}">{{ _("Drop a .nessus or .xml file here, or click to browse.") }}</div>
     </div>
     <div class="row">
-      <button type="submit">Upload &amp; import</button>
+      <button type="submit">{{ _("Upload &amp; import") }}</button>
     </div>
   </form>
 </div>
@@ -147,21 +143,21 @@
 <div class="card">
   <div class="card-head">
     <div>
-      <h2>Hosts</h2>
+      <h2>{{ _("Hosts") }}</h2>
       <p class="muted small">
-        {{ selected_count }} of {{ hosts|length }} hosts selected
-        {% if unnamed %} &middot; <span class="badge badge-warn">{{ unnamed }} unnamed</span>{% endif %}
+        {{ _("{n} of {total} hosts selected", n=selected_count, total=hosts|length) }}
+        {% if unnamed %} &middot; <span class="badge badge-warn">{{ _("{n} unnamed", n=unnamed) }}</span>{% endif %}
       </p>
     </div>
     {% if hosts and (not user or user.can_edit) %}
     <div class="row">
       <details class="dropdown">
-        <summary>Bulk Tools &#9662;</summary>
+        <summary>{{ _("Bulk Tools &#9662;") }}</summary>
         <div class="dropdown-menu">
-          <button type="button" class="dropdown-item" data-quick-select="valid">Select valid only</button>
-          <button type="button" class="dropdown-item" data-quick-select="crit-high">Select Crit / High</button>
-          <button type="button" class="dropdown-item" data-quick-select="unnamed">Select unnamed</button>
-          <button type="button" class="dropdown-item" data-quick-select="none">Clear selection</button>
+          <button type="button" class="dropdown-item" data-quick-select="valid">{{ _("Select valid only") }}</button>
+          <button type="button" class="dropdown-item" data-quick-select="crit-high">{{ _("Select Crit / High") }}</button>
+          <button type="button" class="dropdown-item" data-quick-select="unnamed">{{ _("Select unnamed") }}</button>
+          <button type="button" class="dropdown-item" data-quick-select="none">{{ _("Clear selection") }}</button>
         </div>
       </details>
     </div>
@@ -169,42 +165,42 @@
   </div>
 
   {% if not hosts %}
-  <p class="muted">No hosts have been imported for this request yet.</p>
+  <p class="muted">{{ _("No hosts have been imported for this request yet.") }}</p>
   {% else %}
   <form class="row filter-row" method="get" action="/requests/{{ req.id }}">
-    <input type="text" name="q" class="search-box" value="{{ flt.q }}" placeholder="Filter IP or server name...">
-    <select name="min_sev">
-      <option value="">All severities</option>
-      <option value="4" {% if flt.min_sev == 4 %}selected{% endif %}>Critical only</option>
-      <option value="3" {% if flt.min_sev == 3 %}selected{% endif %}>Critical &amp; High</option>
+    <input type="text" name="q" aria-label="{{ _('Filter IP or server name') }}" class="search-box" value="{{ flt.q }}" placeholder="{{ _('Filter IP or server name...') }}">
+    <select name="min_sev" aria-label="{{ _('Minimum severity') }}">
+      <option value="">{{ _("All severities") }}</option>
+      <option value="4" {% if flt.min_sev == 4 %}selected{% endif %}>{{ _("Critical only") }}</option>
+      <option value="3" {% if flt.min_sev == 3 %}selected{% endif %}>{{ _("Critical &amp; High") }}</option>
     </select>
-    <select name="valid">
-      <option value="">All validation states</option>
-      <option value="ok" {% if flt.valid == 'ok' %}selected{% endif %}>Valid only</option>
-      <option value="failed" {% if flt.valid == 'failed' %}selected{% endif %}>Validation failed</option>
+    <select name="valid" aria-label="{{ _('Validation state') }}">
+      <option value="">{{ _("All validation states") }}</option>
+      <option value="ok" {% if flt.valid == 'ok' %}selected{% endif %}>{{ _("Valid only") }}</option>
+      <option value="failed" {% if flt.valid == 'failed' %}selected{% endif %}>{{ _("Validation failed") }}</option>
     </select>
-    <button type="submit" class="button secondary sm">Filter</button>
+    <button type="submit" class="button secondary sm">{{ _("Filter") }}</button>
     {% if flt.active %}
-    <a class="button secondary sm" href="/requests/{{ req.id }}">Reset</a>
+    <a class="button secondary sm" href="/requests/{{ req.id }}">{{ _("Reset") }}</a>
     {% endif %}
   </form>
 
   {% if not user or user.can_edit %}
   <div class="grid">
     <details class="card">
-      <summary><strong>Paste server names</strong></summary>
+      <summary><strong>{{ _("Paste server names") }}</strong></summary>
       <form id="paste-names-form" method="post" action="/requests/{{ req.id }}/names">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <textarea name="bulk" class="mono" placeholder="10.0.0.1&#9;WEB-01&#10;10.0.0.2, DB-01"></textarea>
-        <button type="submit" class="button secondary sm">Apply names</button>
+        <textarea name="bulk" aria-label="{{ _('Server names, one IP and name per line') }}" class="mono" placeholder="10.0.0.1&#9;WEB-01&#10;10.0.0.2, DB-01"></textarea>
+        <button type="submit" class="button secondary sm">{{ _("Apply names") }}</button>
       </form>
     </details>
     <details class="card">
-      <summary><strong>Select by IP / CIDR</strong></summary>
+      <summary><strong>{{ _("Select by IP / CIDR") }}</strong></summary>
       <form method="post" action="/requests/{{ req.id }}/hosts/select-ips">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <textarea name="ips" class="mono" placeholder="10.0.0.1&#10;10.0.1.0/24&#10;10.0.2.1-10.0.2.20"></textarea>
-        <button type="submit" class="button secondary sm">Select matching hosts</button>
+        <textarea name="ips" aria-label="{{ _('IP addresses, CIDR blocks or ranges') }}" class="mono" placeholder="10.0.0.1&#10;10.0.1.0/24&#10;10.0.2.1-10.0.2.20"></textarea>
+        <button type="submit" class="button secondary sm">{{ _("Select matching hosts") }}</button>
       </form>
     </details>
   </div>
@@ -215,23 +211,23 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
     {% if not visible %}
-    <p class="muted">No hosts match these filters.</p>
+    <p class="muted">{{ _("No hosts match these filters.") }}</p>
     {% else %}
     <div class="table-scroll">
       <table>
         <thead>
           <tr>
-            <th><input type="checkbox" id="select-all" aria-label="Select all visible hosts"></th>
-            <th>IP Address</th>
-            <th>Server Name</th>
+            <th><input type="checkbox" id="select-all" aria-label="{{ _('Select all visible hosts') }}"></th>
+            <th>{{ _("IP Address") }}</th>
+            <th>{{ _("Server Name") }}</th>
             <th>OS</th>
-            <th>Cred</th>
-            <th class="num">Crit</th>
-            <th class="num">High</th>
-            <th class="num">Med</th>
-            <th class="num">Low</th>
-            <th>Validation</th>
-            <th>Report</th>
+            <th>{{ _("Cred") }}</th>
+            <th class="num">{{ _("Crit") }}</th>
+            <th class="num">{{ _("High") }}</th>
+            <th class="num">{{ _("Med") }}</th>
+            <th class="num">{{ _("Low") }}</th>
+            <th>{{ _("Validation") }}</th>
+            <th>{{ _("Report") }}</th>
           </tr>
         </thead>
         <tbody>
@@ -244,19 +240,19 @@
             <td>
               <input type="hidden" name="host_id" value="{{ h.id }}">
               <input type="checkbox" class="host-check" name="selected" value="{{ h.id }}"
-                     aria-label="Select {{ h.ip }}" {% if h.selected %}checked{% endif %}>
+                     aria-label="{{ _('Select {name}', name=h.ip) }}" {% if h.selected %}checked{% endif %}>
             </td>
             <td><code>{{ h.ip }}</code></td>
             <td>
-              <input type="text" class="inline-input" name="server_name"
+              <input type="text" class="inline-input" name="server_name" aria-label="{{ _('Server name for {ip}', ip=h.ip) }}"
                      value="{{ h.server_name or '' }}" placeholder="{{ h.fqdn or h.name or '' }}">
             </td>
             <td class="small">{{ h.os or '—' }}</td>
             <td>
               {% if h.credentialed is true %}
-                <span class="badge badge-ok">Cred</span>
+                <span class="badge badge-ok">{{ _("Cred") }}</span>
               {% elif h.credentialed is false %}
-                <span class="badge badge-warn">Uncred</span>
+                <span class="badge badge-warn">{{ _("Uncred") }}</span>
               {% else %}
                 <span class="muted">—</span>
               {% endif %}
@@ -277,7 +273,7 @@
               {% if h.validation_ok %}
                 <span class="badge badge-ok">OK</span>
               {% else %}
-                <span class="badge badge-bad" title="{{ (h.validation_errors or []) | join('; ') or 'Validation failed' }}">Failed</span>
+                <span class="badge badge-bad" title="{{ (h.validation_errors or []) | join('; ') or _('Validation failed') }}">{{ _("Failed") }}</span>
                 {% if h.validation_errors %}<div class="small muted">{{ h.validation_errors | join('; ') }}</div>{% endif %}
               {% endif %}
             </td>
@@ -286,7 +282,7 @@
                 {% if rep.status == 'done' %}
                   <a class="button secondary sm" href="/reports/{{ rep.id }}/download">PDF</a>
                 {% elif rep.status == 'failed' %}
-                  <span class="badge badge-bad" title="{{ rep.error or '' }}">Failed</span>
+                  <span class="badge badge-bad" title="{{ rep.error or '' }}">{{ _("Failed") }}</span>
                 {% else %}
                   <span class="badge badge-info">{{ rep.status }}</span>
                 {% endif %}
@@ -294,7 +290,7 @@
                 <span class="muted small">—</span>
               {% endif %}
               {% if can_generate and h.validation_ok and (not user or user.can_edit) %}
-              <button type="submit" class="button secondary sm" name="regenerate" value="{{ h.id }}">Regenerate</button>
+              <button type="submit" class="button secondary sm" name="regenerate" value="{{ h.id }}">{{ "Regenerate" if rep else "Generate" }}</button>
               {% endif %}
             </td>
           </tr>
@@ -306,12 +302,12 @@
 
     {% if not user or user.can_edit %}
     <div class="sticky-actions">
-      <div class="muted small">Checked hosts pass into PDF report generation.</div>
+      <div class="muted small">{{ _("Checked hosts pass into PDF report generation.") }}</div>
       <div class="row">
-        <button type="submit" class="button secondary" name="action" value="save">Save server names</button>
+        <button type="submit" class="button secondary" name="action" value="save">{{ _("Save server names") }}</button>
         {% if can_generate %}
         <button type="submit" id="generate-selected-btn" class="button" name="action" value="generate">
-          Generate selected ({{ selected_count }})
+          {{ _("Generate selected (") }}{{ selected_count }})
         </button>
         {% endif %}
       </div>
@@ -322,5 +318,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/request.js"></script>
+<script src="/static/request.js?v={{ asset_v }}"></script>
 {% endblock %}

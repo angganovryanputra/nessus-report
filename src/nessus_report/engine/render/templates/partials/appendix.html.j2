@@ -10,7 +10,8 @@
   {% endif %}
 </section>
 
-<section class="major" id="appendix-b">
+{% set nb = namespace(n=0) %}{% for g in v.appendix_b %}{% set nb.n = nb.n + (g.entries | length) %}{% endfor %}
+<section class="major{% if nb.n <= 12 %} flow{% endif %}" id="appendix-b">
   {{ run(ctx, v, tr(v.lang, "apx_b_run")) }}
   <h3>{{ tr(v.lang, "apx_b_title") }}</h3>
   <p class="cap">{{ tr(v.lang, "apx_b_cap") }}</p>
@@ -26,7 +27,7 @@
   {% endfor %}
 </section>
 
-<section class="major" id="appendix-c">
+<section class="major{% if v.all_services | length <= 15 %} flow{% endif %}" id="appendix-c">
   {{ run(ctx, v, tr(v.lang, "apx_c_run")) }}
   <h3>{{ tr(v.lang, "apx_c_title") }}</h3>
   <p class="cap">{{ tr(v.lang, "apx_c_cap") }}</p>

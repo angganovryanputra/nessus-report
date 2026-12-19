@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}{{ status_code }} {{ title }} — Nessus Report{% endblock %}
+{% block title %}{{ status_code }} {{ tm(title) }} {{ _("— Nessus Report") }}{% endblock %}
 {% block content %}
 <div class="card card-narrow">
   <div class="page-header">
     <div>
       <span class="badge badge-bad">HTTP {{ status_code }}</span>
-      <h1 class="mt-sm">{{ title }}</h1>
+      <h1 class="mt-sm">{{ tm(title) }}</h1>
     </div>
   </div>
-  <p class="muted">{{ detail }}</p>
+  <p class="muted">{{ tm(detail) }}</p>
   <div class="row mt-sm">
-    <a class="button secondary" href="/">{{ icon("layout-dashboard") }} Back to Dashboard</a>
+    <a class="button secondary" href="/">{{ icon("layout-dashboard") }} {{ _("Back to Dashboard") }}</a>
   </div>
 </div>
 {% endblock %}

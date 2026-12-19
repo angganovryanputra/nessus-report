@@ -107,7 +107,7 @@
     <ol>
       <li>Open <code>/login</code> (when static seed users are set via <code>.env</code> / <code>scripts/seed_demo.py</code>) or <code>/setup</code> to create the first admin account, then update your password via your username link (<code>/account/password</code>).</li>
       <li>In <strong>Settings</strong>, optionally upload a consultant logo (the built-in PGNCOM logo is used by default), manage users, and download online ZIP backups.</li>
-      <li>In <strong>Clients</strong>, add each client with its logo, default report language (<code>EN</code> / <code>ID</code>), and cover choice (<strong>A, B, C, or D — PGNCOM Executive</strong>).</li>
+      <li>In <strong>Clients</strong>, add each client with its logo, default report language (<code>EN</code> / <code>ID</code>), and default cover. There are seven: A Editorial, B Sidebar, C Image header, D Executive dark, E Formal, F Diagonal and G Split panel. All of them take their colours from the client's brand colour; C and G also use the client's cover image when one is uploaded.</li>
     </ol>
     <h3>New assessment</h3>
     <ol>
@@ -117,7 +117,7 @@
       <li>Download single host PDFs, the multi-host <strong>Executive Summary PDF</strong>, all PDFs as a ZIP, or remediation trackers as <strong>Excel (.xlsx)</strong> and <strong>CSV</strong> from the <em>More</em> menu.</li>
     </ol>
     <h3>Retest</h3>
-    <p>From a finished request, click <strong>Start a retest</strong>. The retest must belong to the same client. Each finding is compared with the original scan and gets one status:</p>
+    <p>From a finished request, click <strong>New retest</strong>. The retest must belong to the same client. Each finding is compared with the original scan and gets one status:</p>
     <ul>
       <li><strong>Fixed</strong>: no longer found.</li>
       <li><strong>Partially Fixed</strong>: some of the affected instances are gone, some remain.</li>
@@ -135,7 +135,7 @@
     <h2>This app's CLI</h2>
     <p>You can generate PDFs without the web UI:</p>
     {{ cli_generate() }}
-    <p><code>--hosts</code>, <code>--names</code> and the logos are optional. <code>--cover</code> is A, B, C or D; <code>--lang</code> is <code>en</code> or <code>id</code>. <code>names.csv</code> has the columns <code>ip,name</code>; the header row is optional:</p>
+    <p><code>--hosts</code>, <code>--names</code> and the logos are optional. <code>--cover</code> is a letter from A to G; <code>--lang</code> is <code>en</code> or <code>id</code>. <code>names.csv</code> has the columns <code>ip,name</code>; the header row is optional:</p>
     {{ names_csv() }}
     <h3>Inside Docker</h3>
     {{ cli_docker() }}

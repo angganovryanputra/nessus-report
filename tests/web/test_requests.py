@@ -500,7 +500,7 @@ def test_storage_page_and_bulk_delete(admin, app, imported, settings):
 def test_status_json(admin, app, imported):
     rid, _ = imported
     st = admin.get(f"/requests/{rid}/status").json()
-    assert st == {"status": "imported", "label": "Ready for review", "error": None,
+    assert st == {"status": "imported", "label": "Ready to generate", "error": None,
                   "busy": False, "total": 0, "pending": 0, "running": 0, "done": 0, "failed": 0}
     assert admin.get("/requests/999/status").status_code == 404
 
@@ -898,3 +898,31 @@ def test_detail_shows_empty_filter_row(admin, app, imported):
     page = admin.get(f"/requests/{rid}?min_sev=4").text
     assert "No hosts match these filters." in page
     assert "No hosts match these filters." not in admin.get(f"/requests/{rid}").text
+
+
+def test_request_cover_color_override_and_validation(admin, app, write_nessus):
+    cid = _make_client(app)
+    content = write_nessus(_hosts(1)).read_bytes()
+    rid = _rid(_create(admin, cid, content, cover_color="#1a2b3c"))
+    with _db(app) as s:
+        assert s.get(Request, rid).cover_color == "#1A2B3C"
+
+    def _update(**over):
+        data = {"ticket_no": "T-1", "requester": "Ann", "assessor": "Bob",
+                "report_date": "2026-11-10", "classification": "Confidential", "cover": "",
+                "report_language": "", "cover_color": "", "csrf_token": csrf(admin, f"/requests/{rid}/edit")}
+        data.update(over)
+        return admin.post(f"/requests/{rid}", data=data)
+
+    assert _update(cover_color="#445566").status_code == 303
+    with _db(app) as s:
+        assert s.get(Request, rid).cover_color == "#445566"
+    assert _update(cover_color="notacolor").status_code == 400
+    assert _update(cover_color="#112233\n").status_code == 400
+    with _db(app) as s:
+        assert s.get(Request, rid).cover_color == "#445566"
+    assert _update(cover_color="").status_code == 303
+    with _db(app) as s:
+        assert s.get(Request, rid).cover_color is None
+    bad = _create(admin, cid, content, cover_color="notacolor")
+    assert bad.status_code == 400

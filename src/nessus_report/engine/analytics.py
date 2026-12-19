@@ -83,8 +83,12 @@ def build_summary(host: HostData, reference_date: date | None = None) -> HostSum
             maturity[key] += 1
 
     groups = group_findings(fs)
+    # Most findings resolved first; ties go to the most severe / most urgent package so the
+    # "single most impactful update" named in the narrative is never picked alphabetically.
     packages = sorted((g for g in groups if g.is_package),
-                      key=lambda g: (-len(g.findings), g.title))[:10]
+                      key=lambda g: (-len(g.findings), -g.max_severity,
+                                     -(g.max_vpr if g.max_vpr is not None else -1.0),
+                                     -len(g.unique_cves), g.title))[:10]
     with_vpr = [f for f in fs if f.vpr is not None]
     top = sorted(with_vpr, key=lambda f: (-f.vpr, -f.severity, f.plugin_id))[:6]
     svc = sorted({(s.port, s.protocol, s.svc_name) for s in host.services if s.port != 0})

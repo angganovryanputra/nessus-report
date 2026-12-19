@@ -44,6 +44,26 @@ class Finding:
     vuln_pub_date: date | None = None
     patch_pub_date: date | None = None
     plugin_pub_date: date | None = None
+    cvss4_base: float | None = None
+    cvss4_vector: str | None = None
+    cvss2_base: float | None = None
+
+    @property
+    def best_cvss(self) -> tuple[float | None, str]:
+        """(score, label) preferring CVSS v3, then v4, then v2 (older plugins/scanners)."""
+        if self.cvss3_base is not None:
+            return self.cvss3_base, "CVSS v3"
+        if self.cvss4_base is not None:
+            return self.cvss4_base, "CVSS v4"
+        if self.cvss2_base is not None:
+            return self.cvss2_base, "CVSS v2"
+        return None, "CVSS v3"
+
+    @property
+    def best_cvss_vector(self) -> str | None:
+        if self.cvss3_base is not None or self.cvss3_vector:
+            return self.cvss3_vector
+        return self.cvss4_vector
 
     @property
     def match_key(self) -> tuple[int, int, str]:
@@ -77,6 +97,9 @@ class Finding:
             "vuln_pub_date": self.vuln_pub_date.isoformat() if self.vuln_pub_date is not None else None,
             "patch_pub_date": self.patch_pub_date.isoformat() if self.patch_pub_date is not None else None,
             "plugin_pub_date": self.plugin_pub_date.isoformat() if self.plugin_pub_date is not None else None,
+            "cvss4_base": self.cvss4_base,
+            "cvss4_vector": self.cvss4_vector,
+            "cvss2_base": self.cvss2_base,
         }
 
     @classmethod

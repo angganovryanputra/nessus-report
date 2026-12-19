@@ -16,7 +16,7 @@ from ..models import Finding
 from ..remediation import remediation_command
 from ..versions import is_kernel_package, parse_should_be, pkg_name
 from .assets import default_consultant_logo_uri as _unused  # kept for callers
-from .context import DEFAULT_BRAND, ReportContext
+from .context import DEFAULT_BRAND, ReportContext, host_display_name
 from .i18n import DASH, date_long as _i18n_date_long, date_short as _i18n_date_short
 from .i18n import maturity_name, norm_lang, risk_label, sev_label, tr
 
@@ -39,8 +39,8 @@ _MATURITY = {
     "high": "High",
 }
 _AGE_ID = {
-    "0–7 d": "0–7 h",
-    "7–30 d": "7–30 h",
+    "0–7 d": "0–7 hr",
+    "7–30 d": "7–30 hr",
     "1–2 mo": "1–2 bln",
     "2–6 mo": "2–6 bln",
     "6–12 mo": "6–12 bln",
@@ -96,6 +96,30 @@ def brand_ink(hex_color: str) -> str:
         return hex_color
     scale = 0.55
     return "#" + "".join(f"{max(0, min(255, round(c * 255 * scale))):02X}" for c in (r, g, b))
+
+
+def _luminance(hex_color: str) -> float:
+    def lin(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(int(hex_color[i:i + 2], 16) / 255.0) for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def brand_deep(hex_color: str) -> str:
+    """A dark shade of the brand colour that white text reads well on (>= 7:1)."""
+    r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+    base = (10, 16, 24)  # cool near-black, keeps the hue recognisable
+    for share in (0.42, 0.34, 0.27, 0.21, 0.15, 0.1):
+        out = "#" + "".join(f"{round(c * share + k * (1 - share)):02X}"
+                            for c, k in zip((r, g, b), base, strict=True))
+        if _luminance(out) <= 0.03:
+            return out
+    return "#0A1018"
+
+
+def brand_on(hex_color: str) -> str:
+    """Text colour on a solid brand fill: white, or dark ink for pale brands."""
+    return "#FFFFFF" if _luminance(hex_color) <= 0.32 else "#14202B"
 
 
 def cover_ip_class(ip: str) -> str:
@@ -216,12 +240,12 @@ def _single_metrics(f: Finding, lang: str = "en") -> list[Metric]:
     if lang == "id":
         kev = (Metric("CISA KEV", f"sejak {date_short(f.kev_date, lang)}", kev_pill=True)
                if f.kev_date else Metric("Tidak", "CISA KEV"))
-        return [Metric(fmt_score(f.vpr), "VPR"), Metric(fmt_score(f.cvss3_base), "CVSS v3"),
+        return [Metric(fmt_score(f.vpr), "VPR"), Metric(fmt_score(f.best_cvss[0]), f.best_cvss[1]),
                 Metric(fmt_epss(f.epss), "EPSS"), Metric(maturity_label(f.exploit_maturity, lang),
-                                                          "Kematangan eksploit"), kev]
+                                                          "Exploit Maturity"), kev]
     kev = (Metric("CISA KEV", f"since {date_short(f.kev_date)}", kev_pill=True)
            if f.kev_date else Metric("No", "CISA KEV"))
-    return [Metric(fmt_score(f.vpr), "VPR"), Metric(fmt_score(f.cvss3_base), "CVSS v3"),
+    return [Metric(fmt_score(f.vpr), "VPR"), Metric(fmt_score(f.best_cvss[0]), f.best_cvss[1]),
             Metric(fmt_epss(f.epss), "EPSS"), Metric(maturity_label(f.exploit_maturity),
                                                       "Exploit maturity"), kev]
 
@@ -235,8 +259,8 @@ def _multi_metrics(g: FindingGroup, lang: str = "en") -> list[Metric]:
             Metric(" / ".join(nv.fmt_int(sc.get(s, 0)) for s in sevs),
                    " / ".join(sev_label(s, lang) for s in sevs)),
             Metric(nv.fmt_int(g.kev_count), "CISA KEV"),
-            Metric(date_short(g.latest.patch_pub_date, lang), "Advisory terbaru"),
-            Metric("1", "Aksi diperlukan"),
+            Metric(date_short(g.latest.patch_pub_date, lang), "Advisory Terbaru"),
+            Metric("1", "Aksi Diperlukan"),
         ]
     return [
         Metric(fmt_score(g.max_vpr), "Highest VPR"),
@@ -367,7 +391,7 @@ def build_detail_block(
         finding_ref=finding_ref,
         anchor=anchor,
         group_key=g.key,
-        cvss_vector=f.cvss3_vector or "",
+        cvss_vector=f.best_cvss_vector or "",
         synopsis=syn,
         threat_pills=threat_pills,
         ref_links=ref_links,
@@ -425,7 +449,7 @@ def _group_row(
     reference: date | None = None,
     sla_days: dict[str, int] | None = None,
 ) -> GroupRow:
-    cvss = [f.cvss3_base for f in g.findings if f.cvss3_base is not None]
+    cvss = [cv for f in g.findings if (cv := f.best_cvss[0]) is not None]
     ref = f"F-{i:02d}"
     breached = _is_sla_breached(g.findings, reference, sla_days) if reference else False
     return GroupRow(i, g.title, g.max_severity, len(g.findings), len(g.unique_cves),
@@ -516,7 +540,11 @@ class ReportView:
     appendix_a: list[GroupRow]
     appendix_b: list[dict]
     lang: str = "en"
+    host_label: str = ""
     cover_ip_cls: str = ""
+    brand_deep: str = "#0A1018"
+    brand_on: str = "#FFFFFF"
+    scope_label: str = ""
     assessment_badge: str = "INITIAL ASSESSMENT"
     assessment_type_label: str = "Initial Assessment"
     risk_grade: str = "LOW"
@@ -596,14 +624,14 @@ def build_view(ctx: ReportContext) -> ReportView:
         is_fallback = True
         prio_src = sorted(
             host.findings,
-            key=lambda f: (-(f.cvss3_base if f.cvss3_base is not None else -1.0), -f.severity, f.plugin_id),
+            key=lambda f: (-(cv if (cv := f.best_cvss[0]) is not None else -1.0), -f.severity, f.plugin_id),
         )[:6]
     priorities = []
     for f in prio_src:
         pkg = package_key(f.plugin_name)
         name = f"{pkg} — {advisory_name(f)}" if pkg else f.plugin_name
         priorities.append(dict(name=name, vpr=fmt_score(f.vpr), epss=fmt_epss(f.epss),
-                               cvss=fmt_score(f.cvss3_base), kev=f.kev_date is not None,
+                               cvss=fmt_score(f.best_cvss[0]), kev=f.kev_date is not None,
                                sev=f.severity, sev_label=sev_label(f.severity, lang)))
 
     peak = max((len(g.findings) for g in s.top_packages), default=1)
@@ -665,6 +693,7 @@ def build_view(ctx: ReportContext) -> ReportView:
             )
     sc_counts = an.scored_counts(host)
     c_logo = safe_image(ctx.consultant_logo)
+    host_name = host_display_name(ctx.server_name, host)
 
     return ReportView(
         title=title,
@@ -673,11 +702,15 @@ def build_view(ctx: ReportContext) -> ReportView:
         brand_ink=b_ink,
         brand_tint=tint(brand, 0.12),
         brand_wash=tint(brand, 0.05),
+        brand_deep=brand_deep(brand),
+        brand_on=brand_on(brand),
+        scope_label=tr(lang, "doc_scope"),
         client_logo=safe_image(ctx.client_logo),
         consultant_logo=c_logo,
         cover_image=safe_image(ctx.cover_image),
-        server_name=ctx.server_name or DASH,
-        fqdn=host.fqdn or DASH,
+        server_name=host_name or DASH,
+        fqdn=host.fqdn if host.fqdn and host.fqdn != host_name else DASH,
+        host_label=f"{host.ip} · {host_name}" if host_name and host_name != host.ip else host.ip,
         os=host.os or DASH,
         scan_text=scan_text,
         scan_duration=scan_dur,

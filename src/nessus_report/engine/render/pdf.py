@@ -27,15 +27,31 @@ _CHROME_ARGS = [
 _ALLOWED_SCHEMES = ("data:", "about:", "blob:", "file:")
 
 
-def header_template(left: str = "", right: str = "") -> str:
-    if not left and not right:
+_HEADER_LOGO_STYLE = ("height:11px;max-width:32mm;object-fit:contain;display:block;"
+                      "flex:none;")
+
+
+def _header_logo(src: str | None) -> str:
+    # Only inline PNG/JPEG data URIs: the header is rendered outside the routed page.
+    if not src or not src.startswith(("data:image/png;base64,", "data:image/jpeg;base64,")):
+        return ""
+    return f'<img src="{escape(src)}" alt="" style="{_HEADER_LOGO_STYLE}">'
+
+
+def header_template(left: str = "", right: str = "", left_logo: str | None = None,
+                    right_logo: str | None = None) -> str:
+    """Running header: [consultant logo] left text ............ right text [client logo]."""
+    ll, rl = _header_logo(left_logo), _header_logo(right_logo)
+    if not left and not right and not ll and not rl:
         return "<span></span>"
     return (
         '<div style="width:100%;font-size:7.5px;font-family:\'Archivo\',Arial,sans-serif;'
         'color:#5E6970;padding:0 16mm 4px;margin:0;border-bottom:0.5px solid #D8E0E4;'
-        'display:flex;justify-content:space-between;align-items:center;">'
-        f'<span style="font-weight:600;color:#2C3A45;">{escape(left)}</span>'
-        f'<span>{escape(right)}</span>'
+        'display:flex;justify-content:space-between;align-items:center;gap:12px;">'
+        '<span style="display:flex;align-items:center;gap:7px;min-width:0;">'
+        f'{ll}<span style="font-weight:600;color:#2C3A45;">{escape(left)}</span></span>'
+        '<span style="display:flex;align-items:center;gap:7px;min-width:0;text-align:right;">'
+        f'<span>{escape(right)}</span>{rl}</span>'
         '</div>'
     )
 
@@ -43,7 +59,7 @@ def header_template(left: str = "", right: str = "") -> str:
 def footer_template(classification: str, footer: str | None = None, lang: str = "en") -> str:
     lang = norm_lang(lang)
     default_msg = (
-        f"{classification} — hanya untuk penerima yang dituju"
+        f"{classification} — hanya untuk penerima yang berhak"
         if lang == "id"
         else f"{classification} — intended recipient only"
     )
@@ -68,7 +84,9 @@ def host_outlines(lang: str = "en", is_retest: bool = False) -> list[tuple[str, 
     lang = norm_lang(lang)
     items: list[tuple[str, int | str]] = [
         ("Cover", 0),
-        (tr(lang, "toc_title"), "#toc"),
+        # Page 1 is always the TOC (the cover is its own part); "#toc" has no link to it,
+        # so Chromium writes no destination for it.
+        (tr(lang, "toc_title"), 1),
     ]
     if is_retest:
         items.extend([
@@ -110,7 +128,11 @@ def _resolve_outline_page(writer: PdfWriter, target: int | str) -> int | None:
     if isinstance(target, int):
         return max(0, min(total - 1, target))
     anchor = target.lstrip("#")
-    dest = writer.named_destinations.get(anchor)
+    # Chromium writes destination names as PDF names, so pypdf reports "/summary", not
+    # "summary". Look up both spellings. Chromium also only emits a destination for an
+    # anchor something links to, so a bookmark target must be linked from the TOC.
+    dests = writer.named_destinations
+    dest = dests.get(anchor) or dests.get("/" + anchor)
     if dest is None:
         return None
     try:
@@ -280,6 +302,7 @@ class PdfRenderer:
         lang: str = "en",
         outlines: list[tuple[str, int | str]] | None = None,
         metadata: dict[str, Any] | None = None,
+        header_logos: tuple[str | None, str | None] = (None, None),
     ) -> int:
         assert self._sem is not None and self._launch_lock is not None, (
             "use PdfRenderer as an async context manager"
@@ -293,6 +316,7 @@ class PdfRenderer:
             try:
                 cover, body = await self._render_parts_with_retry(
                     html, cover_html, classification, footer, header_left, header_right, lang,
+                    header_logos,
                 )
                 self._renders_since_launch += 1
                 self._last_used = time.monotonic()
@@ -318,6 +342,7 @@ class PdfRenderer:
         header_left: str,
         header_right: str,
         lang: str,
+        header_logos: tuple[str | None, str | None] = (None, None),
     ) -> tuple[bytes, bytes]:
         for attempt in range(2):
             browser = await self._ensure_browser()
@@ -338,6 +363,7 @@ class PdfRenderer:
                     header_left=header_left,
                     header_right=header_right,
                     lang=lang,
+                    header_logos=header_logos,
                 )
                 return cover, body
             except asyncio.CancelledError:
@@ -395,6 +421,7 @@ class PdfRenderer:
         header_left: str = "",
         header_right: str = "",
         lang: str = "en",
+        header_logos: tuple[str | None, str | None] = (None, None),
     ) -> bytes:
         """Render only the cover (no header/footer) or only the body (numbered footer)."""
         lang = norm_lang(lang)
@@ -420,7 +447,7 @@ class PdfRenderer:
                     print_background=True,
                     prefer_css_page_size=True,
                     display_header_footer=True,
-                    header_template=header_template(header_left, header_right),
+                    header_template=header_template(header_left, header_right, *header_logos),
                     footer_template=ft,
                 ),
                 timeout=self._pdf_timeout,

@@ -1,0 +1,50 @@
+{#- Building blocks shared by every cover. `v` is the report view, `ctx` the report context. -#}
+{% from "partials/_macros.html.j2" import sevbar %}
+
+{% macro vars(v) -%}
+--deep:{{ v.brand_deep }};--on:{{ v.brand_on }};--brand:{{ v.brand }};--bink:{{ v.brand_ink }};--btint:{{ v.brand_tint }};--bwash:{{ v.brand_wash }}
+{%- endmacro %}
+
+{% macro title_cls(v) -%}
+{{ 'cv-title-long' if v.title | length > 44 else '' }}
+{%- endmacro %}
+
+{# Target: server name as the headline, IP underneath (or the host count on the roll-up). #}
+{% macro target(ctx, v) -%}
+<div class="cv-target">
+  <div class="cv-label">{{ v.scope_label }}</div>
+  {% if v.server_name != "—" %}<div class="cv-server">{{ v.server_name }}</div>{% endif %}
+  <div class="cv-ip cover-ip {{ v.cover_ip_cls }}">{{ ctx.host.ip }}</div>
+  {% if v.fqdn != "—" %}<div class="cv-fqdn">{{ v.fqdn }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Findings: one count for each severity, the overall rating and the bar. #}
+{% macro findings(ctx, v) -%}
+<div class="cv-findings">
+  <div class="cv-find-head">
+    <span class="cv-label">{{ tr(v.lang, "risk_posture") }}</span>
+    <span class="risk-pill rk-{{ v.risk_grade | lower }}">{{ v.risk_label }}</span>
+  </div>
+  <div class="cv-counts">
+    {% for sev, label, n in v.severity_totals %}
+    <div class="cv-count cv-s{{ sev }}{% if not n %} zero{% endif %}"><b>{{ n | num }}</b><span>{{ label }}</span></div>
+    {% endfor %}
+    <div class="cv-count cve"><b>{{ ctx.summary.unique_cves | num }}</b><span>{{ tr(v.lang, "unique_cves") }}</span></div>
+  </div>
+  {{ sevbar(v) }}
+</div>
+{%- endmacro %}
+
+{# Who the report is for and who wrote it. #}
+{% macro parties(ctx, v) -%}
+<dl class="cv-parties">
+  <dt>{{ tr(v.lang, "mh_prepared_for") }}</dt><dd>{{ ctx.client_name }}</dd>
+  <dt>{{ tr(v.lang, "mh_prepared_by") }}</dt><dd>{{ ctx.consultant_name }}</dd>
+</dl>
+{%- endmacro %}
+
+{% macro classification(ctx) -%}
+<div class="cv-class">{{ ctx.classification }}</div>
+{%- endmacro %}
+

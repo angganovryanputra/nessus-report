@@ -38,6 +38,7 @@ _ADDED_COLUMNS = (
     ("reports", "started_at", "DATETIME"),
     ("requests", "nessus_history_id", "INTEGER"),
     ("requests", "report_language", "VARCHAR(8)"),
+    ("requests", "cover_color", "VARCHAR(20)"),
     ("requests", "rollup_pdf_path", "VARCHAR(500)"),
     ("requests", "details_updated_at", "DATETIME"),
     ("hosts", "sev_counts", "JSON"),

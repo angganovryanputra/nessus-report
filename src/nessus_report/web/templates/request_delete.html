@@ -1,26 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Delete request{% endblock %}
+{% block title %}{{ _("Delete request") }}{% endblock %}
 {% block content %}
 <section class="card card-narrow">
-  <h1>Delete request {{ req.ticket_no }}?</h1>
-  <p>This deletes the request for {{ req.client.name }} with its hosts, findings, PDFs, ZIP and uploaded scan.
-     You will not be able to run a retest against this request afterwards.</p>
+  <h1>{{ _("Delete request {ticket}?", ticket=req.ticket_no) }}</h1>
+  <p>{{ _("This deletes the request for {client} with its hosts, findings, PDFs, ZIP and uploaded scan. You will not be able to run a retest against this request afterwards.", client=req.client.name) }}</p>
   {% if retests %}
-  <p>This request has {{ retests | length }} retest{{ "s" if retests | length != 1 }}. They will be deleted too:</p>
+  <p>{{ _("This request has {n} retest(s). They will be deleted too:", n=retests | length) }}</p>
   <ul>
     {% for r in retests %}<li><a href="/requests/{{ r.id }}">{{ r.ticket_no }}</a> ({{ r.report_date.strftime("%d %b %Y") }})</li>{% endfor %}
   </ul>
   {% endif %}
-  <p>If you only want to free disk space, use <a href="/requests/{{ req.id }}/delete-files">Delete local files</a> instead. It keeps the findings so retests still work.</p>
-  <p>This cannot be undone.</p>
+  <p>{{ _("If you only want to free disk space, use") }} <a href="/requests/{{ req.id }}/delete-files">{{ _("Delete local files") }}</a> {{ _("instead. It keeps the findings so retests still work.") }}</p>
+  <p>{{ _("This cannot be undone.") }}</p>
   <form method="post" action="/requests/{{ req.id }}/delete">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if retests %}
-    <label class="inline-check"><input type="checkbox" name="force" value="true" required> Also delete the {{ retests | length }} retest{{ "s" if retests | length != 1 }}</label>
+    <label class="inline-check"><input type="checkbox" name="force" value="true" required> {{ _("Also delete the {n} retest(s)", n=retests | length) }}</label>
     {% endif %}
     <div class="row mt-sm">
-      <button type="submit" class="button danger">Delete request</button>
-      <a class="button secondary" href="/requests/{{ req.id }}">Cancel</a>
+      <button type="submit" class="button danger">{{ _("Delete request") }}</button>
+      <a class="button secondary" href="/requests/{{ req.id }}">{{ _("Cancel") }}</a>
     </div>
   </form>
 </section>

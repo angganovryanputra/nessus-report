@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from nessus_report.db.models import Client, Request as Req, User
 from nessus_report.services.audit import record_event
 from nessus_report.services.clients import (
-    COVERS, ClientFormError, clean_language, clean_report_text, delete_impact, validate_client,
+    BRAND_COLOR, COVERS, ClientFormError, clean_language, clean_report_text, delete_impact, validate_client,
 )
 from nessus_report.engine.render.context import CONSULTANT_DEFAULT
 from nessus_report.engine.render.html import render_cover_preview_html
@@ -66,7 +66,7 @@ async def _save(request: Request, session: Session, client: Client | None, name:
             Client.name == fields.name, Client.id != (client.id if client else -1)))
         if taken is not None:
             raise ClientFormError(DUPLICATE)
-        new_logo = await asyncio.to_thread(save_image, settings, logo_data, max_dim=800) if logo_data else None
+        new_logo = await asyncio.to_thread(save_image, settings, logo_data, max_dim=800, trim=True) if logo_data else None
         try:
             new_cover = (
                 await asyncio.to_thread(save_image, settings, cover_data, max_dim=2480, prefer_jpeg=True)
@@ -196,6 +196,7 @@ _PREVIEW_HEADERS = {
 
 @router.get("/clients/{client_id}/cover-preview")
 def cover_preview(request: Request, client_id: int, cover: str = "", lang: str = "",
+                  color: str = "",
                   _: User = Depends(require_user), session: Session = Depends(get_session)):
     client = _get_client(session, client_id)
     settings = request.app.state.settings
@@ -210,6 +211,8 @@ def cover_preview(request: Request, client_id: int, cover: str = "", lang: str =
         _logo(settings, client.cover_image_path),
         cover,
         language=resolved_lang,
+        # The live preview fires on partial hex while typing: ignore anything invalid.
+        brand_color=color.upper() if BRAND_COLOR.fullmatch(color) else None,
     )
     return HTMLResponse(render_cover_preview_html(ctx), headers=_PREVIEW_HEADERS)
 

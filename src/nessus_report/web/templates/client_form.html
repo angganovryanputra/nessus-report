@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit client' if client else 'New client' }} — Nessus Report{% endblock %}
+{% block title %}{{ _('Edit client') if client else _('New client') }} — Nessus Report{% endblock %}
 {% block content %}
 <div class="breadcrumb">
-  <a href="/clients">Clients</a>
+  <a href="/clients">{{ _("Clients") }}</a>
   <span class="sep">/</span>
-  <span>{{ client.name if client else 'New client' }}</span>
+  <span>{{ client.name if client else _('New client') }}</span>
 </div>
 
 <div class="page-header">
   <div>
-    <h1>{{ 'Edit ' + client.name if client else 'New client' }}</h1>
-    <p class="sub">Configure default PDF cover layout, report language, branding, and naming rules.</p>
+    <h1>{{ _('Edit {name}', name=client.name) if client else _('New client') }}</h1>
+    <p class="sub">{{ _("Configure default PDF cover layout, report language, branding, and naming rules.") }}</p>
   </div>
   {% if client %}
   <div class="row">
-    <a class="button secondary" href="/clients/{{ client.id }}/inventory">Host inventory</a>
+    <a class="button secondary" href="/clients/{{ client.id }}/inventory">{{ _("Host inventory") }}</a>
   </div>
   {% endif %}
 </div>
@@ -24,102 +24,96 @@
     <form method="post" action="{{ '/clients/' + client.id|string if client else '/clients' }}" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-      <label for="client-name">Client name</label>
+      <label for="client-name">{{ _("Client name") }}</label>
       <input id="client-name" name="name" type="text" value="{{ values.name }}" required>
 
       <div class="grid">
         <div>
-          <label for="brand_color">Brand colour</label>
+          <label for="brand_color">{{ _("Brand colour") }}</label>
           <div class="color-picker-row">
-            <input type="color" id="brand_color_picker" class="swatch-input" value="{{ values.brand_color if values.brand_color and values.brand_color.startswith('#') and values.brand_color|length == 7 else '#007CB0' }}" aria-label="Colour picker">
+            <input type="color" id="brand_color_picker" class="swatch-input" value="{{ values.brand_color if values.brand_color and values.brand_color.startswith('#') and values.brand_color|length == 7 else '#007CB0' }}" aria-label="{{ _('Colour picker') }}">
             <input id="brand_color" name="brand_color" type="text" value="{{ values.brand_color }}" placeholder="#007CB0" required>
           </div>
         </div>
         <div>
-          <label for="report_language">Default report language</label>
+          <label for="report_language">{{ _("Default report language") }}</label>
           <select id="report_language" name="report_language">
-            <option value="en" {% if (values.report_language or 'en') == 'en' %}selected{% endif %}>English (EN)</option>
-            <option value="id" {% if values.report_language == 'id' %}selected{% endif %}>Bahasa Indonesia (ID)</option>
+            <option value="en" {% if (values.report_language or 'en') == 'en' %}selected{% endif %}>{{ _("English (EN)") }}</option>
+            <option value="id" {% if values.report_language == 'id' %}selected{% endif %}>{{ _("Bahasa Indonesia (ID)") }}</option>
           </select>
         </div>
       </div>
 
-      <label>Default cover</label>
+      <label>{{ _("Default cover") }}</label>
       <div class="cover-grid">
-        {% set cover_descs = {
-          'A': 'Classic Corporate — formal grid & accent rule',
-          'B': 'Vertical Stripe — bold edge band & executive metadata',
-          'C': 'Full-Bleed Brand — colored backdrop with white card',
-          'D': 'PGNCOM Executive — dark slate canvas & cyan accents'
-        } %}
         {% for c in covers %}
         <label class="cover-option">
           <div class="cover-option-head">
             <input type="radio" name="default_cover" value="{{ c }}" {% if values.default_cover == c %}checked{% endif %}>
-            <span>Cover {{ c }}</span>
+            <span>{{ c }} &middot; {{ cover_info[c].label(ui_lang) }}</span>
           </div>
-          <div class="cover-option-desc">{{ cover_descs.get(c, '') }}</div>
+          <div class="cover-option-desc">{{ cover_info[c].description(ui_lang) }}</div>
         </label>
         {% endfor %}
       </div>
 
-      <label>Client logo (PNG or JPEG, max 5 MB)</label>
+      <label>{{ _("Client company logo (PNG, JPG, WebP, GIF, BMP or TIFF; max 5 MB; transparent PNG recommended)") }}</label>
       {% if client and client.logo_path %}
       <div class="row">
         <img class="client-logo-preview" src="/assets/{{ client.logo_path }}" alt="{{ client.name }} logo">
         <label class="inline-check">
           <input type="checkbox" name="remove_logo" value="1">
-          Remove current logo
+          {{ _("Remove current logo") }}
         </label>
       </div>
       {% endif %}
       <div class="dropzone" data-file-drop>
-        <input type="file" name="logo" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
-        <div class="dropzone-name" data-empty="Drop a logo image or browse (PNG / JPEG).">Drop a logo image or browse (PNG / JPEG).</div>
+        <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
+        <div class="dropzone-name" data-empty="{{ _('Drop the client\'s logo or browse. Empty margins are trimmed automatically.') }}">{{ _("Drop the client's logo or browse. Empty margins are trimmed automatically.") }}</div>
       </div>
 
-      <label>Custom cover background image (optional, Cover C / D, PNG or JPEG)</label>
+      <label>{{ _("Cover image (optional, used by covers {codes}; PNG, JPG, WebP, GIF, BMP or TIFF)", codes=cover_image_codes) }}</label>
       {% if client and client.cover_image_path %}
       <div class="row">
-        <img class="client-logo-preview" src="/assets/{{ client.cover_image_path }}" alt="Cover image">
+        <img class="client-logo-preview" src="/assets/{{ client.cover_image_path }}" alt="{{ _('Cover image') }}">
         <label class="inline-check">
           <input type="checkbox" name="remove_cover" value="1">
-          Remove cover image
+          {{ _("Remove cover image") }}
         </label>
       </div>
       {% endif %}
       <div class="dropzone" data-file-drop>
-        <input type="file" name="cover_image" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
-        <div class="dropzone-name" data-empty="Drop a cover background image or browse (PNG / JPEG).">Drop a cover background image or browse (PNG / JPEG).</div>
+        <input type="file" name="cover_image" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
+        <div class="dropzone-name" data-empty="{{ _('Drop a cover background image or browse.') }}">{{ _("Drop a cover background image or browse.") }}</div>
       </div>
 
-      <h3>Report text</h3>
+      <h3>{{ _("Report text") }}</h3>
       <div class="grid">
         <div>
-          <label for="report_title">Report title</label>
-          <input id="report_title" name="report_title" type="text" value="{{ values.report_title or '' }}" placeholder="Vulnerability Assessment Report">
+          <label for="report_title">{{ _("Report title") }}</label>
+          <input id="report_title" name="report_title" type="text" value="{{ values.report_title or '' }}" placeholder="{{ _('Vulnerability Assessment Report') }}">
         </div>
         <div>
-          <label for="default_classification">Default classification</label>
-          <input id="default_classification" name="default_classification" type="text" value="{{ values.default_classification or '' }}" placeholder="Confidential">
+          <label for="default_classification">{{ _("Default classification") }}</label>
+          <input id="default_classification" name="default_classification" type="text" value="{{ values.default_classification or '' }}" placeholder="{{ _('Confidential') }}">
         </div>
       </div>
 
       <div class="grid">
         <div>
-          <label for="doc_number_pattern">Document number pattern</label>
+          <label for="doc_number_pattern">{{ _("Document number pattern") }}</label>
           <input id="doc_number_pattern" name="doc_number_pattern" type="text" value="{{ values.doc_number_pattern or '' }}" placeholder="{year}/{ticket}/{ip}/{seq}">
-          <div class="muted small">Placeholders: <code>{year}</code>, <code>{ticket}</code>, <code>{ip}</code>, <code>{seq}</code></div>
+          <div class="muted small">{{ _("Placeholders:") }} <code>{year}</code>, <code>{ticket}</code>, <code>{ip}</code>, <code>{seq}</code></div>
         </div>
         <div>
-          <label for="footer_text">Footer line</label>
-          <input id="footer_text" name="footer_text" type="text" value="{{ values.footer_text or '' }}" placeholder="Internal Security Assessment">
+          <label for="footer_text">{{ _("Footer line") }}</label>
+          <input id="footer_text" name="footer_text" type="text" value="{{ values.footer_text or '' }}" placeholder="{{ _('Internal Security Assessment') }}">
         </div>
       </div>
 
       <div class="row">
-        <button type="submit">{{ 'Save changes' if client else 'Create client' }}</button>
-        <a class="button secondary" href="/clients">Cancel</a>
+        <button type="submit">{{ _('Save changes') if client else _('Create client') }}</button>
+        <a class="button secondary" href="/clients">{{ _("Cancel") }}</a>
       </div>
     </form>
   </div>
@@ -127,15 +121,15 @@
   {% if client %}
   <div class="card split-sticky">
     <div class="card-head">
-      <h2>Cover Preview</h2>
-      <span id="preview-dirty" class="badge badge-warn" hidden>Unsaved edits</span>
+      <h2>{{ _("Cover Preview") }}</h2>
+      <span id="preview-dirty" class="badge badge-warn" hidden>{{ _("Unsaved edits") }}</span>
     </div>
-    <iframe id="cover-preview" class="cover-frame" data-src="/clients/{{ client.id }}/cover-preview" src="/clients/{{ client.id }}/cover-preview?cover={{ values.default_cover }}&lang={{ values.report_language or 'en' }}" title="Cover preview"></iframe>
-    <p class="muted small">Preview updates when you switch Cover A/B/C/D or Language. Save changes to apply brand colour, logo, and title text.</p>
+    <iframe id="cover-preview" class="cover-frame" data-src="/clients/{{ client.id }}/cover-preview" src="/clients/{{ client.id }}/cover-preview?cover={{ values.default_cover }}&lang={{ values.report_language or 'en' }}" title="{{ _('Cover preview') }}"></iframe>
+    <p class="muted small">{{ _("Preview updates when you switch the cover or language. Save changes to apply brand colour, logo, and title text.") }}</p>
   </div>
   {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/client.js"></script>
+<script src="/static/client.js?v={{ asset_v }}"></script>
 {% endblock %}

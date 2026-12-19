@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from nessus_report.config import Settings
 from nessus_report.db.models import Host, Report, Request
+from nessus_report.engine.render.context import host_header
 from nessus_report.engine.render.html import render_cover_preview_html, render_report_html
 from nessus_report.engine.render.i18n import tr
 from nessus_report.engine.render.pdf import PdfRenderer, host_outlines
@@ -180,7 +181,7 @@ class WorkerPool:
             request_id, ctx, out = await asyncio.to_thread(prepare)
             html = await asyncio.to_thread(render_report_html, ctx)
             cover_html = await asyncio.to_thread(render_cover_preview_html, ctx)
-            header_left = f"{ctx.host.ip} · {ctx.server_name or ctx.host.ip}"
+            header_left = host_header(ctx.server_name, ctx.host)
             default_title = tr(ctx.language, "default_title")
             report_title = ctx.report_title or default_title
             header_right = f"{report_title} · {ctx.classification}"
@@ -201,6 +202,7 @@ class WorkerPool:
                 lang=ctx.language,
                 outlines=outlines,
                 metadata=metadata,
+                header_logos=(ctx.consultant_logo, ctx.client_logo),
             )
 
             def finish() -> None:

@@ -5,7 +5,7 @@
   <div class="retest-head">
     <div>
       <h3>{{ tr(v.lang, "retest_title") }}</h3>
-      <p class="cap">{% if v.lang == "id" %}Retest pada {{ ctx.host.ip }} ({{ v.server_name }}), dipindai {{ v.scan_text }}, dibandingkan dengan asesmen awal tanggal {{ r.initial_date }}.{% else %}Retest of {{ ctx.host.ip }} ({{ v.server_name }}), scanned {{ v.scan_text }}, compared with the initial assessment of {{ r.initial_date }}.{% endif %}</p>
+      <p class="cap">{% if v.lang == "id" %}Retest terhadap {{ ctx.host.ip }}{% if v.server_name != "—" %} ({{ v.server_name }}){% endif %}, dipindai {{ v.scan_text }}, dibandingkan dengan asesmen awal tanggal {{ r.initial_date }}.{% else %}Retest of {{ ctx.host.ip }}{% if v.server_name != "—" %} ({{ v.server_name }}){% endif %}, scanned {{ v.scan_text }}, compared with the initial assessment of {{ r.initial_date }}.{% endif %}</p>
     </div>
     <span class="verdict-pill {{ r.verdict_cls }}">{{ r.verdict_label }}</span>
   </div>
@@ -21,8 +21,8 @@
 
   <section class="sub two">
     <div>
-      <h3>{% if v.lang == "id" %}Awal vs Retest{% else %}Initial vs Retest{% endif %}</h3>
-      <p class="cap">{% if v.lang == "id" %}Jumlah temuan per tingkat keparahan pada masing-masing scan.{% else %}Number of findings per severity in each scan.{% endif %}</p>
+      <h3>{% if v.lang == "id" %}Asesmen Awal vs. Retest{% else %}Initial vs Retest{% endif %}</h3>
+      <p class="cap">{% if v.lang == "id" %}Jumlah temuan menurut severity di kedua pemindaian.{% else %}Number of findings per severity in each scan.{% endif %}</p>
       <table class="t cmp">
         <thead><tr><th>{{ tr(v.lang, "col_sev") }}</th><th class="num">{{ tr(v.lang, "col_initial") }}</th><th class="num">{{ tr(v.lang, "col_retest") }}</th><th class="num">{{ tr(v.lang, "col_change") }}</th></tr></thead>
         <tbody>
@@ -38,8 +38,8 @@
       </table>
     </div>
     <div>
-      <h3>{% if v.lang == "id" %}Status Remediasi per Keparahan{% else %}Remediation Status by Severity{% endif %}</h3>
-      <p class="cap">{% if v.lang == "id" %}Kelompok temuan berdasarkan status penyelesaian.{% else %}Finding groups (one remediation action each) by status. Initial groups use their initial severity; New groups use their retest severity.{% endif %}</p>
+      <h3>{% if v.lang == "id" %}Status Remediasi berdasarkan Severity{% else %}Remediation Status by Severity{% endif %}</h3>
+      <p class="cap">{% if v.lang == "id" %}Kelompok temuan menurut status remediasi. Kelompok lama memakai severity dari asesmen awal, kelompok baru memakai severity saat retest.{% else %}Finding groups (one remediation action each) by status. Initial groups use their initial severity; New groups use their retest severity.{% endif %}</p>
       <div class="stack">
         {% for b in r.bars %}
         <div class="lb">{{ b.label }}</div>
@@ -62,13 +62,13 @@
                 stroke-dasharray="{{ r.donut_dash }}" stroke-linecap="round"
                 transform="rotate(-90 55 55)"/>
         <text x="55" y="53" text-anchor="middle" font-size="20" font-weight="800" fill="#1E2328">{{ r.remediated_pct_int }}%</text>
-        <text x="55" y="67" text-anchor="middle" font-size="8.5" fill="#5E6970">{% if v.lang == "id" %}Selesai{% else %}Fixed{% endif %}</text>
+        <text x="55" y="67" text-anchor="middle" font-size="8.5" fill="#5E6970">{% if v.lang == "id" %}Fixed{% else %}Fixed{% endif %}</text>
       </svg>
       {% else %}
       <svg class="donut" viewBox="0 0 110 110" width="108" height="108" role="img" aria-label="N/A">
         <circle cx="55" cy="55" r="40" fill="none" stroke="#E2E7E6" stroke-width="11"/>
         <text x="55" y="55" text-anchor="middle" font-size="18" font-weight="800" fill="#5E6970">—</text>
-        <text x="55" y="69" text-anchor="middle" font-size="8" fill="#5E6970">{% if v.lang == "id" %}Tanpa Dasar{% else %}No Baseline{% endif %}</text>
+        <text x="55" y="69" text-anchor="middle" font-size="8" fill="#5E6970">{% if v.lang == "id" %}Tanpa Baseline{% else %}No Baseline{% endif %}</text>
       </svg>
       {% endif %}
       <div>
@@ -100,7 +100,7 @@
 <section class="major" id="retest-status">
   {{ run(ctx, v, tr(v.lang, "retest_status_title")) }}
   <h3>{{ tr(v.lang, "retest_status_title") }}</h3>
-  <p class="cap">{% if v.lang == "id" %}Seluruh kelompok temuan dari asesmen awal. Kolom "Tersisa" menunjukkan jumlah temuan yang masih terdeteksi saat retest.{% else %}Every finding group from the initial assessment, in the same order as the initial report. "Remaining" counts the findings of the group still detected in the retest.{% endif %}</p>
+  <p class="cap">{% if v.lang == "id" %}Semua kelompok temuan dari asesmen awal, dengan urutan yang sama seperti laporan awal. Kolom "Tersisa" berisi jumlah temuan yang masih terdeteksi saat retest.{% else %}Every finding group from the initial assessment, in the same order as the initial report. "Remaining" counts the findings of the group still detected in the retest.{% endif %}</p>
   {% if r.status_rows %}
   <table class="t">
     <thead><tr><th style="width:5%">#</th><th style="width:44%">{{ tr(v.lang, "col_pkg_finding") }}</th><th>{{ tr(v.lang, "col_sev") }}</th><th class="num">{{ tr(v.lang, "col_initial") }}</th><th class="num">{{ tr(v.lang, "col_remaining") }}</th><th style="width:20%">{{ tr(v.lang, "col_status") }}</th></tr></thead>
@@ -111,7 +111,7 @@
     </tbody>
   </table>
   {% else %}
-  <p class="empty">{% if v.lang == "id" %}Tidak ada temuan pada asesmen awal.{% else %}No findings were recorded in the initial assessment.{% endif %}</p>
+  <p class="empty">{% if v.lang == "id" %}Asesmen awal tidak mencatat temuan apa pun.{% else %}No findings were recorded in the initial assessment.{% endif %}</p>
   {% endif %}
 
   {% for sec in r.new_sections %}

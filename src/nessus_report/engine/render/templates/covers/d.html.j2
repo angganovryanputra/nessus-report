@@ -1,44 +1,24 @@
-{% from "partials/_macros.html.j2" import logo, sevbar %}
-{# Cover D — PGNCOM Signature Executive Dark Slate (#0F1E2E) & Cyan (#00ACF0) with clean light masthead. #}
-<div class="cover cover-d">
-  <div class="d-masthead">
+{% from "partials/_macros.html.j2" import logo %}
+{% from "covers/_parts.html.j2" import vars, title_cls, target, findings, parties, classification %}
+{# Cover D, Executive dark: deep brand page under a light logo strip. #}
+<div class="cover cover-d cv cv-d cv-dark" style="{{ vars(v) }}">
+  <header class="d-strip">
     {{ logo(v.client_logo, ctx.client_name, "client") }}
     {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
-  </div>
-  <div class="d-accent-line"></div>
-  <div class="d-canvas">
-    <div class="d-grid-bg"></div>
-    <div class="d-hero">
-      <div class="cover-badges">
-        <span class="d-badge">{{ v.assessment_badge }}</span>
-        <span class="risk-pill rk-{{ v.risk_grade | lower }}">{{ v.risk_label }}</span>
-      </div>
-      <div class="d-title">{{ v.title }}</div>
-      <div class="d-client">{{ ctx.client_name }}</div>
-      <div class="d-target">
-        <div class="d-server">{{ v.server_name }}</div>
-        <div class="cover-ip d-ip {{ v.cover_ip_cls }}">{{ ctx.host.ip }}</div>
-        <div class="d-fqdn mono">{{ v.fqdn }}</div>
-      </div>
+  </header>
+  <div class="d-line"></div>
+  <main class="d-main">
+    <div class="d-top">
+      <div class="cv-badge">{{ v.assessment_badge }}</div>
+      {{ classification(ctx) }}
     </div>
-
-    <div class="d-snapshot">
-      <div class="d-snap-head">
-        <span>{{ tr(v.lang, "risk_posture") }} · {{ v.risk_score }}/100</span>
-        <span>{{ v.os }} · {{ v.credentialed }}</span>
-      </div>
-      {{ sevbar(v) }}
-      <div class="d-snap-grid">
-        {% for sev, label, n in v.severity_totals %}
-        <div><div class="d-sn c{{ sev }}">{{ n | num }}</div><div class="d-sl">{{ label }}</div></div>
-        {% endfor %}
-        <div><div class="d-sn d-cve">{{ ctx.summary.unique_cves | num }}</div><div class="d-sl">{{ tr(v.lang, "unique_cves") }}</div></div>
-      </div>
-    </div>
-
-    <div class="d-doc">
-      {% include "covers/_docmeta.html.j2" %}
-      <div class="d-foot">{{ v.footer }}</div>
-    </div>
-  </div>
+    <h1 class="cv-title {{ title_cls(v) }}">{{ v.title }}</h1>
+    <div class="cv-client">{{ ctx.client_name }}</div>
+    {{ target(ctx, v) }}
+  </main>
+  <section class="d-find">{{ findings(ctx, v) }}</section>
+  <footer class="cv-foot">
+    {% include "covers/_docmeta.html.j2" %}
+    <div class="cv-footer">{{ v.footer }}</div>
+  </footer>
 </div>

@@ -33,7 +33,8 @@ def test_generate_two_hosts(write_nessus, tmp_path):
     for p in pdfs:
         assert p.read_bytes().startswith(b"%PDF")
         t = _text(p)
-        assert p.stem in t and "Vulnerability Assessment Report" in t
+        flat = " ".join(t.split())  # the cover title wraps over two lines
+        assert p.stem in t and "Vulnerability Assessment Report" in flat
     assert res.output.count("OK ") == 2
 
 
@@ -70,14 +71,20 @@ def test_parse_error_exit_2(tmp_path):
 
 
 def test_logo_to_data_uri(tmp_path):
+    from PIL import Image
+
     png = tmp_path / "l.png"
-    png.write_bytes(b"\x89PNG\r\n\x1a\nxx")
+    Image.new("RGBA", (40, 20), (10, 20, 30, 255)).save(png)
     uri = cli.logo_data_uri(png)
     assert uri.startswith("data:image/png;base64,")
     bad = tmp_path / "l.svg"
     bad.write_text("<svg/>")
     with pytest.raises(typer.BadParameter):
         cli.logo_data_uri(bad)
+    fake = tmp_path / "fake.png"
+    fake.write_bytes(b"\x89PNG\r\n\x1a\nxx")  # PNG magic but not a decodable image
+    with pytest.raises(typer.BadParameter):
+        cli.logo_data_uri(fake)
 
 
 def test_golden_host(tmp_path, golden):
@@ -101,3 +108,13 @@ def test_footer_on_body_not_cover(write_nessus, tmp_path):
     assert "Page 1 of" not in _text(pdf, 0) and "Page" not in _text(pdf, 0).split("only")[-1]
     t2 = _text(pdf, 1)
     assert "Secret \u2014 intended recipient only" in t2 and "Page 1 of" in t2
+
+
+def test_generate_accepts_brand_color_and_rejects_invalid(write_nessus, tmp_path):
+    f = write_nessus([_host("10.0.0.1")])
+    ok = runner.invoke(app, ["generate", str(f), "--out", str(tmp_path / "o"), "--client-name", "ACME",
+                             "--cover", "H", "--brand-color", "#224466"])
+    assert ok.exit_code == 0, ok.output
+    bad = runner.invoke(app, ["generate", str(f), "--out", str(tmp_path / "o2"), "--brand-color", "invalid"])
+    assert bad.exit_code != 0
+    assert not list((tmp_path / "o2").glob("*.pdf"))

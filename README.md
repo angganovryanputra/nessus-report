@@ -60,7 +60,7 @@ Designed for internal VA/PT teams and SOCs running on dedicated Mini PCs (such a
 ## Features
 
 - **Per-Host &amp; Consolidated Portfolio PDFs:** Generates `<IP>_<ServerName>[_Retest].pdf` per server plus an on-demand **Executive Roll-Up Summary PDF** (`00_Executive_Summary[_Retest].pdf`) featuring Host Risk Matrix, SLA buckets, and Top 15 Cross-Host Findings (automatically bundled in the request ZIP).
-- **PGNCOM Cover D &amp; Multi-Client Branding:** Ships with transparent PGNCOM corporate logo fallback and **4 cover designs (A, B, C, D — PGNCOM Executive Dark Slate &amp; Cyan)**, custom client logos, brand colour, custom title/footer, document-number pattern (`{year}`, `{ticket}`, `{ip}`, `{seq}`), and scaled live preview.
+- **PGNCOM Cover D &amp; Multi-Client Branding:** Ships with transparent PGNCOM corporate logo fallback and **9 cover designs (A Editorial, B Sidebar, C Image header, D Executive dark, E Formal, F Diagonal, G Split panel, H Executive Asymmetric, I Cyber Dark Frame)**, custom client logos, brand colour, custom title/footer, document-number pattern (`{year}`, `{ticket}`, `{ip}`, `{seq}`), and scaled live preview.
 - **Bilingual Reporting (`en` / `id`):** Per-client default language with per-request override (`English` or `Bahasa Indonesia`), localized covers, dates, TOC, risk grades, SLA policy, charts, narratives, and appendices.
 - **Excel (`.xlsx`) &amp; CSV Remediation Trackers:** Two-sheet styled Excel workbook (`Executive Summary` + `Findings Tracker` with computed SLA due dates, KEV flags, and `Owner` / `Remediation Status` / `Notes` columns), protected against spreadsheet formula injection (`=`, `+`, `-`, `@`).
 - **Mini PC Efficiency Architecture:** Single shared lazy Playwright Chromium instance (auto-closes when idle, auto-restarts on crash/render cap), event-driven `WorkerPool` wakeups (zero SQLite idle write polling), compact `ServiceItem` BLOB serialization, deferred `Host.data_gz` loading, and NVMe-safe incremental vacuum.
@@ -90,17 +90,17 @@ For full Mini PC tuning &amp; Tailscale Serve HTTPS setup, see [`docs/MINI_PC_DE
 
 ## Default / Static Credentials &amp; Demo Data
 
-When `DEFAULT_ADMIN_*` / `DEFAULT_OPERATOR_*` are set in `.env` (included in `.env.example`), the app creates both accounts idempotently on first boot without overwriting existing passwords:
+When `DEFAULT_ADMIN_*` / `DEFAULT_OPERATOR_*` are set in `.env`, the app creates those accounts on first boot while no user exists, and never overwrites a password later. The repository ships no fixed passwords: `scripts/setup.sh` writes random ones into `.env` and prints them once. With every password left empty, the first visit opens the one-time `/setup` wizard.
 
-| Role | Username | Static Password | Capabilities |
-| --- | --- | --- | --- |
-| **Admin** | `admin` | `AdminPGNCOM#2026` | Full access: Settings, Users, Backup ZIP, Delete Client, Bulk Storage Cleanup |
-| **Operator** | `operator` | `OperatorPGNCOM#2026` | Clients, Host Inventory, Requests, PDF/Excel/CSV generation &amp; exports |
+| Role | Username | Capabilities |
+| --- | --- | --- |
+| **Admin** | `admin` | Full access: Settings, Users, Backup ZIP, Delete Client, Bulk Storage Cleanup |
+| **Operator** | `operator` | Clients, Host Inventory, Requests, PDF/Excel/CSV generation &amp; exports |
 
 > [!IMPORTANT]
-> Change the default passwords immediately after signing in by clicking your username in the top-right bar (`/account/password`), or clear `DEFAULT_*` in `.env` before first boot to use the one-time `/setup` wizard instead.
+> Change the generated passwords after the first sign-in by clicking your username in the top-right bar (`/account/password`). Older versions of this README published fixed default passwords; if an install still uses them, change them now.
 
-### Seed static users &amp; synthetic demo scan locally
+### Seed users &amp; synthetic demo scan locally
 
 ```sh
 # 1. Seed users + synthetic 6-host demo client ("PT Contoh Nusantara", Cover D, ID)
@@ -110,15 +110,18 @@ python scripts/seed_demo.py --with-demo
 python scripts/make_demo_scan.py demo.nessus
 ```
 
-Open `/login`, sign in as `admin` (`AdminPGNCOM#2026`), open request `VA-2026-DEMO-01`, and test generating per-host PDFs, **Executive Summary PDF**, or **Export Excel (.xlsx)**.
+Open `/login`, sign in as `admin` with the password the seed script printed (or the one in `.env`), open request `VA-2026-DEMO-01`, and test generating per-host PDFs, **Executive Summary PDF**, or **Export Excel (.xlsx)**.
 
 ## Using the app
 
 1. **Settings (`/settings`, admin):** Set consultant organization name/logo (empty falls back to the built-in PGNCOM logo), manage users or reset passwords, configure Nessus REST API keys (`/settings/nessus`), and download an online **Database &amp; Assets ZIP backup** (`/settings/backup`).
-2. **Clients (`/clients`):** Configure brand colour, default cover (`A`/`B`/`C`/`D`), default report language (`EN`/`ID`), custom title/footer, document number pattern, and client IP-to-server-name Host Inventory.
-3. **Requests (`/requests/new`):** Choose New Assessment or Retest, language override, cover override, and upload `.nessus` (up to 2 GB) or link a Nessus scan.
+2. **Clients (`/clients`):** Configure brand colour, default cover (`A` to `I`), default report language (`EN`/`ID`), custom title/footer, document number pattern, and client IP-to-server-name Host Inventory.
+3. **Requests (`/requests/new`):** Choose New Assessment or Retest, language override, cover override, optional cover colour override (colour picker; blank uses the client brand colour), and upload `.nessus` (up to 2 GB) or link a Nessus scan.
 4. **Host Workbench (`/requests/{id}`):** Filter hosts, paste server names (`IP<TAB>Name`), quick-select by valid/critical/unnamed/CIDR, save names, **Generate selected**, **Retry failed**, **Cancel pending**, or download **Executive Summary PDF**, **ZIP**, **Excel (.xlsx)**, and **CSV**.
 5. **Storage (`/storage`):** Inspect disk usage (`data/` vs volume) and archive old request artifacts (`admin` only for bulk cleanup) while preserving `Host.data_gz` in SQLite for future retests and exports.
+6. **Security Command Center (`/overview`):** Three.js 3D view of clients and hosts by severity, with a fallback table when WebGL is unavailable. It honours reduced motion, has a Pause/Resume toggle, and reads only scalar host columns. Three.js is vendored under `web/static/vendor` (no CDN), so the strict CSP is unchanged. The dashboard (`/`) shows a smaller live 3D card of the same data.
+7. **Theme:** The topbar toggle switches Light/Dark and the choice is kept in the browser.
+8. **Cover colour:** Per request in the form, or from the CLI with `--brand-color #RRGGBB`. Anything not matching `#RRGGBB` is rejected.
 
 ## What a report contains
 
@@ -128,9 +131,9 @@ Open `/login`, sign in as `admin` (`AdminPGNCOM#2026`), open request `VA-2026-DE
   <img src="docs/images/cover-c.png" alt="Cover C: Full-Bleed Header" width="23%">
   <img src="docs/images/cover-d.png" alt="Cover D: PGNCOM Executive Dark Slate" width="23%">
 </p>
-<p align="center"><em>Covers A, B, C and D (PGNCOM Executive), localized in EN or ID.</em></p>
+<p align="center"><em>Covers A, B, C and D (PGNCOM Executive), localized in EN or ID. Covers E to I have no screenshots yet.</em></p>
 
-1. **Cover (A, B, C, or D):** Branding masthead, assessment badge, Risk Posture pill, target host/IP/FQDN, severity breakdown, and document metadata.
+1. **Cover (A to I):** Branding masthead, assessment badge, Risk Posture pill, target host/IP/FQDN, severity breakdown, and document metadata.
 2. **Document Control &amp; TOC:** Bilingual navigation links + PDF Outline bookmarks.
 3. **Retest Comparison (retests only):** Overall verdict badge, SVG donut chart, before/after severity comparison, and per-finding status (`Fixed`, `Partially Fixed`, `Still Open`, `New`).
 4. **Executive Summary &amp; SLA Policy:** Risk Posture Grade &amp; Index (0–100), Remediation SLA Tiers (`Immediate 72h`, `Crit 7d`, `High 30d`, `Med 90d`, `Low 180d`), Exploitability Indicators, Vulnerability Age, CVSS v3 distribution, and Quick-Win package consolidation.
@@ -154,8 +157,8 @@ All settings live in `.env` (see [`.env.example`](.env.example)):
 | `TMP_TTL_DAYS` | `3` | Clean leftover partial uploads/temp files older than N days. |
 | `SESSION_HTTPS_ONLY` | `false` | Set `true` behind HTTPS reverse proxy (`tailscale serve` or Caddy). |
 | `DISPLAY_TZ` | `Asia/Jakarta` | Display timezone in Web UI (DB stores UTC). |
-| `DEFAULT_ADMIN_USER`, `DEFAULT_ADMIN_PASSWORD` | `admin`, `AdminPGNCOM#2026` | Optional idempotent static admin seed account on first startup. |
-| `DEFAULT_OPERATOR_USER`, `DEFAULT_OPERATOR_PASSWORD` | `operator`, `OperatorPGNCOM#2026` | Optional idempotent static non-admin operator account on first startup. |
+| `DEFAULT_ADMIN_USER`, `DEFAULT_ADMIN_PASSWORD` | `admin`, *(empty; `setup.sh` generates one)* | Optional admin account created on first startup. |
+| `DEFAULT_OPERATOR_USER`, `DEFAULT_OPERATOR_PASSWORD` | `operator`, *(empty; `setup.sh` generates one)* | Optional operator account created on first startup. |
 | `NESSUS_URL`, `NESSUS_ACCESS_KEY`, `NESSUS_SECRET_KEY` | *(empty)* | Optional Nessus API override (takes precedence over UI Settings). |
 | `NESSUS_VERIFY_TLS` | `false` | Verify Nessus TLS certificate. |
 
@@ -181,7 +184,7 @@ Keep `.env` alongside your backups — `SECRET_KEY` is required to decrypt saved
 ```text
 src/nessus_report/
   config.py            Environment settings (pydantic-settings)
-  cli.py               `nessus-report generate` (--cover A|B|C|D, --lang en|id)
+  cli.py               `nessus-report generate` (--cover A..I, --brand-color #RRGGBB, --lang en|id)
   db/                  SQLAlchemy 2 models (deferred Host.data_gz), SQLite WAL + NVMe PRAGMAs
   engine/              Pure report domain & analytics (no DB/network I/O)
     models.py          Slotted Finding/HostData + compact ServiceItem ("svcs")
@@ -206,7 +209,7 @@ src/nessus_report/
 ```sh
 nessus-report generate scan.nessus --out reports/ \
     [--client-name TEXT] [--consultant-name TEXT] \
-    [--cover A|B|C|D] [--lang en|id] \
+    [--cover A..I] [--brand-color "#RRGGBB"] [--lang en|id] \
     [--client-logo logo.png] [--consultant-logo logo.png] \
     [--hosts 10.0.0.1,10.0.0.2] [--names names.csv] \
     [--classification Confidential] [--workers 4]
@@ -223,7 +226,7 @@ uv pip install -e ".[dev]"
 .\.venv\Scripts\pytest.exe -q                     # Linux: .venv/bin/pytest -q
 ```
 
-Run locally with seeded static accounts:
+Run locally with the seeded accounts:
 
 ```sh
 .\.venv\Scripts\uvicorn.exe nessus_report.web.app:app_factory --factory --host 127.0.0.1 --port 8080

@@ -289,3 +289,19 @@ def test_context_uses_client_fields(engine, settings, write_nessus):
         s.add(Setting(key="consultant_name", value="Other Firm"))
         s.commit()
         assert generate.build_context_for_host(s, ids[0], settings).consultant_name == "Other Firm"
+
+
+def test_request_cover_color_overrides_client_brand_color(engine, settings, write_nessus):
+    p = write_nessus(_hosts())
+    with SessionLocal(bind=engine) as s:
+        r = _req(s, p)
+        s.get(Client, r.client_id).brand_color = "#0B6E79"
+        s.commit()
+        ingest_file(s, r.id, p, settings=settings)
+        hid = s.query(Host).filter_by(request_id=r.id).order_by(Host.id).first().id
+        assert generate.build_context_for_host(s, hid, settings).brand_color == "#0B6E79"
+        assert generate.build_rollup_context(s, r.id, settings).brand_color == "#0B6E79"
+        r.cover_color = "#1A2B3C"
+        s.commit()
+        assert generate.build_context_for_host(s, hid, settings).brand_color == "#1A2B3C"
+        assert generate.build_rollup_context(s, r.id, settings).brand_color == "#1A2B3C"

@@ -27,6 +27,17 @@
     var cover = checked ? checked.value : "A";
     var lang = langSelect ? langSelect.value : "en";
     frame.src = frame.dataset.src + "?cover=" + encodeURIComponent(cover) + "&lang=" + encodeURIComponent(lang);
+    var color = colorInput ? colorInput.value.trim() : "";
+    if (/^#[0-9A-Fa-f]{6}$/.test(color)) frame.src += "&color=" + encodeURIComponent(color);
+  }
+
+  [colorInput, colorPicker].forEach(function (el) {
+    if (el) el.addEventListener("change", refreshPreview);
+  });
+  if (colorInput) {
+    colorInput.addEventListener("input", function () {
+      if (/^#[0-9A-Fa-f]{6}$/.test(colorInput.value.trim())) refreshPreview();
+    });
   }
 
   document.querySelectorAll('input[name="default_cover"]').forEach(function (radio) {

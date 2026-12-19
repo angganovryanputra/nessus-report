@@ -1,31 +1,21 @@
-{% from "partials/_macros.html.j2" import logo, sevbar %}
-{# Cover A — Swiss Editorial: IP as hero, client accent strip, risk posture badge. #}
-<div class="cover cover-a">
-  <div class="cover-a-bar"></div>
-  <div class="top">
+{% from "partials/_macros.html.j2" import logo %}
+{% from "covers/_parts.html.j2" import vars, title_cls, target, findings, parties, classification %}
+{# Cover A, Editorial: white page, brand rule down the left edge, condensed headline. #}
+<div class="cover cover-a cv cv-a" style="{{ vars(v) }}">
+  <div class="a-rule"></div>
+  <header class="cv-logos">
     {{ logo(v.client_logo, ctx.client_name, "client") }}
     {{ logo(v.consultant_logo, ctx.consultant_name, "consultant") }}
-  </div>
-  <div class="hero">
-    <div class="cover-badges">
-      <span class="cover-badge">{{ v.assessment_badge }}</span>
-      <span class="risk-pill rk-{{ v.risk_grade | lower }}">{{ v.risk_label }}</span>
-    </div>
-    <div class="cover-title">{{ v.title }}</div>
-    <div class="cover-ip {{ v.cover_ip_cls }}">{{ ctx.host.ip }}</div>
-    <div class="server">{{ v.server_name }}</div>
-    <div class="fqdn mono">{{ v.fqdn }}</div>
-    <div class="client-name">{{ ctx.client_name }}</div>
-  </div>
-  <div class="risk">
-    {{ sevbar(v) }}
-    <div class="meta">
-      <span class="sev-inline">{% for sev, label, n in v.severity_totals %}<b>{{ n | num }}</b> {{ label | lower }}{% if not loop.last %} &nbsp;·&nbsp; {% endif %}{% endfor %}</span>
-      <span class="os-inline">{{ v.os }}</span>
-    </div>
-  </div>
-  <div class="doc">
+  </header>
+  <main class="a-main">
+    <div class="cv-badge">{{ v.assessment_badge }}</div>
+    <h1 class="cv-title {{ title_cls(v) }}">{{ v.title }}</h1>
+    <div class="cv-client">{{ ctx.client_name }}</div>
+    {{ target(ctx, v) }}
+  </main>
+  <section class="a-find">{{ findings(ctx, v) }}</section>
+  <footer class="cv-foot">
     {% include "covers/_docmeta.html.j2" %}
-    <div class="meta cover-foot-note">{{ v.footer }}</div>
-  </div>
+    <div class="cv-foot-r">{{ classification(ctx) }}<div class="cv-footer">{{ v.footer }}</div></div>
+  </footer>
 </div>

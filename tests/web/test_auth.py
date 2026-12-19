@@ -172,7 +172,7 @@ def test_login_and_logout(admin):
     assert r.status_code == 303 and r.headers["location"] == "/login"
     assert admin.get("/clients").status_code == 303
     r = login(admin, "admin", "correct horse battery")
-    assert r.status_code == 303 and r.headers["location"] == "/clients"
+    assert r.status_code == 303 and r.headers["location"] == "/"
     assert admin.get("/clients").status_code == 200
 
 
@@ -414,3 +414,23 @@ def test_watcher_scheduled_but_idle_without_connection(tmp_path, monkeypatch):
         assert len(app.state.background_tasks) == 3  # janitor + stale sweep + watcher
         web_app._watch_tick(s, app.state.session_factory)
     assert watched == []
+
+
+def test_consultant_logo_webp_is_converted_and_trimmed(admin, app, settings):
+    import io
+
+    from PIL import Image
+
+    im = Image.new("RGBA", (600, 300), (0, 0, 0, 0))
+    im.paste((20, 60, 140, 255), (200, 100, 400, 200))
+    buf = io.BytesIO()
+    im.save(buf, format="WEBP", lossless=True)
+    token = csrf(admin, "/settings")
+    r = admin.post("/settings", data={"consultant_name": "PT. Example", "csrf_token": token},
+                   files={"consultant_logo": ("logo.webp", buf.getvalue(), "image/webp")})
+    assert r.status_code == 303
+    with _db(app) as s:
+        logo = s.get(Setting, "consultant_logo_path").value
+    assert logo.endswith(".png")
+    with Image.open(settings.data_dir / "assets" / logo) as stored:
+        assert stored.size[0] < 260 and stored.size[1] < 130  # empty margins cropped

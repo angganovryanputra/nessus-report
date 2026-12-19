@@ -1,24 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Delete client{% endblock %}
+{% block title %}{{ _("Delete client") }}{% endblock %}
 {% block content %}
 <section class="card card-narrow">
-  <h1>Delete {{ client.name }}?</h1>
+  <h1>{{ _("Delete {name}?", name=client.name) }}</h1>
   {% if impact.requests %}
-  <p>This client has {{ impact.requests }} request{{ "s" if impact.requests != 1 }}, including {{ impact.retests }} retest{{ "s" if impact.retests != 1 }}.
-     Deleting the client also deletes all of them, with their findings, PDFs and ZIP files.
-     You will not be able to run a retest against these requests again.</p>
+  <p>{{ _("This client has {n} request(s), including {r} retest(s). Deleting the client also deletes all of them, with their findings, PDFs and ZIP files. You will not be able to run a retest against these requests again.", n=impact.requests, r=impact.retests) }}</p>
   {% else %}
-  <p>This client has no requests. Its logo, cover image and host inventory will be deleted.</p>
+  <p>{{ _("This client has no requests. Its logo, cover image and host inventory will be deleted.") }}</p>
   {% endif %}
-  <p>This cannot be undone.</p>
+  <p>{{ _("This cannot be undone.") }}</p>
   <form method="post" action="/clients/{{ client.id }}/delete">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if impact.requests %}
-    <label class="inline-check"><input type="checkbox" name="force" value="true" required> Also delete the {{ impact.requests }} request{{ "s" if impact.requests != 1 }}</label>
+    <label class="inline-check"><input type="checkbox" name="force" value="true" required> {{ _("Also delete the {n} request(s)", n=impact.requests) }}</label>
     {% endif %}
     <div class="row mt-sm">
-      <button type="submit" class="button danger">Delete client</button>
-      <a class="button secondary" href="/clients">Cancel</a>
+      <button type="submit" class="button danger">{{ _("Delete client") }}</button>
+      <a class="button secondary" href="/clients">{{ _("Cancel") }}</a>
     </div>
   </form>
 </section>

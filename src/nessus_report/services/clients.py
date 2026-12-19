@@ -10,9 +10,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from nessus_report.db.models import Request
+from nessus_report.engine.render.covers import COVER_CODES
 
 BRAND_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
-COVERS = ("A", "B", "C", "D")
+COVERS = COVER_CODES
 LANGUAGES = ("en", "id")
 DOC_PLACEHOLDERS = ("year", "ticket", "ip", "seq")
 PATTERN_ERROR = "Use only {year}, {ticket}, {ip} and {seq} in the document number pattern."
@@ -66,6 +67,16 @@ class ClientFields:
     default_cover: str
 
 
+def validate_hex_color(value: str | None) -> str | None:
+    """Upper-cased ``#RRGGBB`` for a valid colour, ``None`` for blank; anything else is an error."""
+    v = value or ""
+    if not v.strip():
+        return None
+    if not BRAND_COLOR.fullmatch(v):  # no stripping: "#112233\n" is rejected
+        raise ClientFormError("Cover colour must be a hex colour such as #0B6E79.")
+    return v.upper()
+
+
 def validate_client(name: str, brand_color: str, default_cover: str) -> ClientFields:
     name = (name or "").strip()
     if not name:
@@ -75,7 +86,7 @@ def validate_client(name: str, brand_color: str, default_cover: str) -> ClientFi
     if not BRAND_COLOR.fullmatch(brand_color or ""):
         raise ClientFormError("Brand colour must be a hex colour such as #0B6E79.")
     if default_cover not in COVERS:
-        raise ClientFormError("Default cover must be A, B, C or D.")
+        raise ClientFormError("Default cover must be one of the listed covers.")
     return ClientFields(name, brand_color, default_cover)
 
 

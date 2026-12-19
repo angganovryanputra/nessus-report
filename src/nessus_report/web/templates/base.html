@@ -5,7 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Nessus Report{% endblock %}</title>
-  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js?v={{ asset_v }}"></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -13,60 +14,75 @@
 <header class="topbar">
   <a class="brand" href="/">
     <span class="brand-mark" aria-hidden="true">{{ icon("shield-check") }}</span>
-    <span>Nessus Report</span>
+    <span>{{ _("Nessus Report") }}</span>
   </a>
   {% if user %}
-  <nav aria-label="Main navigation">
+  <nav aria-label="{{ _('Main navigation') }}">
     <a href="/" {% if path == '/' or path.startswith('/requests') %}aria-current="page"{% endif %}>
       {{ icon("layout-dashboard") }}
-      Dashboard
+      {{ _("Dashboard") }}
+    </a>
+    <a href="/overview" {% if path.startswith('/overview') %}aria-current="page"{% endif %}>
+      {{ icon("orbit") }}
+      {{ _("3D Overview") }}
     </a>
     <a href="/clients" {% if path.startswith('/clients') %}aria-current="page"{% endif %}>
       {{ icon("building-2") }}
-      Clients
+      {{ _("Clients") }}
     </a>
     <a href="/storage" {% if path.startswith('/storage') %}aria-current="page"{% endif %}>
       {{ icon("hard-drive") }}
-      Storage
+      {{ _("Storage") }}
     </a>
     {% if user.is_admin %}
     <a href="/settings" {% if path.startswith('/settings') %}aria-current="page"{% endif %}>
       {{ icon("settings") }}
-      Settings
+      {{ _("Settings") }}
     </a>
     {% endif %}
     <a href="/help" {% if path.startswith('/help') %}aria-current="page"{% endif %}>
       {{ icon("circle-help") }}
-      Help
+      {{ _("Help") }}
     </a>
   </nav>
   <span class="spacer"></span>
   <div class="user-meta">
     <span class="badge">{{ user.effective_role | capitalize }}</span>
-    <a class="user-link" href="/account/password" title="Change password">{{ icon("key-round") }} {{ user.username }}</a>
+    <a class="user-link" href="/account/password" title="{{ _('Change password') }}">{{ icon("key-round") }} {{ user.username }}</a>
     <form class="inline" method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="ghost">{{ icon("log-out") }} Log out</button>
+      <button type="submit" class="ghost">{{ icon("log-out") }} {{ _("Log out") }}</button>
     </form>
   </div>
   {% endif %}
+  {% if not user %}<span class="spacer"></span>{% endif %}
+  <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false"
+          title="{{ _('Toggle dark mode') }}" aria-label="{{ _('Toggle dark mode') }}">
+    {{ icon("sun", "nav-icon icon-sun") }}{{ icon("moon", "nav-icon icon-moon") }}
+  </button>
+  {% set other = 'en' if ui_lang == 'id' else 'id' %}
+  <a class="lang-switch" href="/ui-lang/{{ other }}?next={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) | urlencode }}"
+     hreflang="{{ other }}" lang="{{ other }}" title="{{ _('Switch language') }}" aria-label="{{ _('Switch language') }}">
+    {{ icon("languages") }}<span class="lang-cur" aria-hidden="true">{{ ui_lang | upper }}</span><span class="lang-sep" aria-hidden="true">/</span><span>{{ other | upper }}</span>
+  </a>
 </header>
 <main class="{% block main_class %}{% endblock %}">
   {% for msg in flashes %}
     <div class="notice" role="status">
       {{ icon("info") }}
-      <div>{{ msg }}</div>
+      <div>{{ tm(msg) }}</div>
     </div>
   {% endfor %}
   {% if error %}
     <div class="error" role="alert">
       {{ icon("alert-circle") }}
-      <div>{{ error }}</div>
+      <div>{{ tm(error) }}</div>
     </div>
   {% endif %}
   {% block content %}{% endblock %}
 </main>
-<script src="/static/app.js"></script>
+<script type="application/json" id="ui-strings">{{ js_strings | tojson }}</script>
+<script src="/static/app.js?v={{ asset_v }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
