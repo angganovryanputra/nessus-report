@@ -60,3 +60,24 @@ def test_catalog_has_no_per_wording():
     # House style for Indonesian copy: no "per <noun>" phrasing.
     import re
     assert not [v for v in ID.values() if re.search(r"\bper\s", v, re.I)]
+
+
+def _inline_scripts(html):
+    import re
+    return [m for m in re.findall(r"<script\b([^>]*)>", html)
+            if "src=" not in m and 'type="application/json"' not in m]
+
+
+def test_topbar_has_overview_link_and_theme_toggle_without_inline_scripts(admin):
+    r = admin.get("/")
+    assert 'href="/overview"' in r.text and "3D Overview" in r.text
+    assert "data-theme-toggle" in r.text and 'aria-pressed="false"' in r.text
+    assert not _inline_scripts(r.text)
+    head = r.text.split("</head>")[0]
+    assert '<script src="/static/theme.js' in head  # theme applied before first paint
+    assert " style=" not in r.text.split("<header", 1)[1].split("</header>")[0]
+    admin.cookies.set("ui_lang", "id")
+    r = admin.get("/")
+    nav = r.text.split("</header>")[0]
+    assert "Ikhtisar 3D" in nav and "3D Overview" not in nav
+    assert not _inline_scripts(r.text)

@@ -141,4 +141,28 @@
       });
     });
   });
+
+  // 5. Light/dark theme toggle. static/theme.js (loaded in <head>) already applied
+  //    the stored theme before first paint; this wires the button and persistence.
+  function currentTheme() {
+    return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  }
+  function syncToggles() {
+    var dark = currentTheme() === "dark";
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", dark ? "true" : "false");
+    });
+  }
+  function setTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    try { window.localStorage.setItem("nr_theme", theme); } catch (err) { /* ignore */ }
+    syncToggles();
+    document.dispatchEvent(new CustomEvent("nr:theme-change", { detail: { theme: theme } }));
+  }
+  document.querySelectorAll("[data-theme-toggle]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setTheme(currentTheme() === "dark" ? "light" : "dark");
+    });
+  });
+  syncToggles();
 })();

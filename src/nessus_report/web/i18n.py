@@ -553,6 +553,12 @@ ID: dict[str, str] = {
 JS_KEYS = (
     "No file chosen.", "files selected", "Latest completed run", "Generate selected ({n})",
     "{label}: {done} / {total} completed ({pct}%)", "{n} failed",
+    "Pause motion", "Resume motion", "Reset view", "Risk Index", "Total Hosts", "Critical",
+    "High", "Medium", "Low", "Clean", "Host", "IP", "FQDN", "OS", "Client", "Ticket",
+    "Open request", "All clients", "All statuses", "Close", "No hosts to visualize yet",
+    "WebGL unavailable — showing table view", "Open 3D Command Center", "3D Overview",
+    "Critical hosts", "Hosts with findings", "Loading telemetry...", "Could not load telemetry.",
+    "Hosts", "Requests", "Clients", "Status", "Findings",
 )
 ID.update({
     "No file chosen.": "Belum ada file dipilih.",
@@ -572,6 +578,46 @@ ID.update({
         "Ubah data cover, bahasa laporan, atau klasifikasi.",
     "Set up assessment metadata and link a Nessus scan or upload a .nessus export.":
         "Isi data asesmen, lalu hubungkan scan Nessus atau unggah file .nessus.",
+})
+
+ID.update({
+    "3D Overview": "Ikhtisar 3D",
+    "Toggle dark mode": "Aktifkan mode gelap",
+    "Light mode": "Mode terang",
+    "Dark mode": "Mode gelap",
+    "Pause motion": "Jeda gerakan",
+    "Resume motion": "Lanjutkan gerakan",
+    "Reset view": "Atur ulang tampilan",
+    "Risk Index": "Indeks Risiko",
+    "Total Hosts": "Total Host",
+    "Critical": "Critical",
+    "Medium": "Medium",
+    "Clean": "Bersih",
+    "Host": "Host",
+    "IP": "IP",
+    "FQDN": "FQDN",
+    "OS": "OS",
+    "Ticket": "Tiket",
+    "Open request": "Buka request",
+    "All clients": "Semua klien",
+    "All statuses": "Semua status",
+    "Close": "Tutup",
+    "No hosts to visualize yet": "Belum ada host untuk divisualisasikan",
+    "WebGL unavailable — showing table view": "WebGL tidak tersedia — menampilkan tampilan tabel",
+    "Open 3D Command Center": "Buka Pusat Komando 3D",
+    "3D Security Command Center": "Pusat Komando Keamanan 3D",
+    "Live 3D risk map of every client and host.": "Peta risiko 3D langsung untuk setiap klien dan host.",
+    "Critical hosts": "Host critical",
+    "Hosts with findings": "Host dengan temuan",
+    "Loading telemetry...": "Memuat telemetri...",
+    "Could not load telemetry.": "Telemetri tidak dapat dimuat.",
+    "Requests": "Request",
+    "Status": "Status",
+    "Findings": "Temuan",
+    "Legend": "Legenda",
+    "Host details": "Detail host",
+    "Cover colour override": "Warna cover khusus",
+    "Leave blank to use the client brand colour.": "Kosongkan untuk memakai warna merek klien.",
 })
 
 _CATALOGS = {"id": ID}

@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Nessus Report{% endblock %}</title>
+  <script src="/static/theme.js?v={{ asset_v }}"></script>
   <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
   {% block head %}{% endblock %}
 </head>
@@ -20,6 +21,10 @@
     <a href="/" {% if path == '/' or path.startswith('/requests') %}aria-current="page"{% endif %}>
       {{ icon("layout-dashboard") }}
       {{ _("Dashboard") }}
+    </a>
+    <a href="/overview" {% if path.startswith('/overview') %}aria-current="page"{% endif %}>
+      {{ icon("orbit") }}
+      {{ _("3D Overview") }}
     </a>
     <a href="/clients" {% if path.startswith('/clients') %}aria-current="page"{% endif %}>
       {{ icon("building-2") }}
@@ -51,6 +56,10 @@
   </div>
   {% endif %}
   {% if not user %}<span class="spacer"></span>{% endif %}
+  <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false"
+          title="{{ _('Toggle dark mode') }}" aria-label="{{ _('Toggle dark mode') }}">
+    {{ icon("sun", "nav-icon icon-sun") }}{{ icon("moon", "nav-icon icon-moon") }}
+  </button>
   {% set other = 'en' if ui_lang == 'id' else 'id' %}
   <a class="lang-switch" href="/ui-lang/{{ other }}?next={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) | urlencode }}"
      hreflang="{{ other }}" lang="{{ other }}" title="{{ _('Switch language') }}" aria-label="{{ _('Switch language') }}">
