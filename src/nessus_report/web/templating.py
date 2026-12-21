@@ -11,6 +11,7 @@ from markupsafe import Markup
 
 from nessus_report.engine.render.covers import COVER_LIST, COVERS
 from nessus_report.services.images import MAX_IMAGE_BYTES
+from nessus_report.version import get_build_info
 from nessus_report.web.auth import csrf_token
 from nessus_report.web.i18n import js_strings, translate_message, ui_lang, ui_text
 
@@ -77,6 +78,7 @@ def _asset_version() -> str:
 
 
 _env.globals["asset_v"] = _asset_version()
+_env.globals["build_info"] = get_build_info
 
 
 @pass_context

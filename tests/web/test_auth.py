@@ -22,7 +22,7 @@ def _db(app):
 def test_healthz_is_public(client):
     r = client.get("/healthz")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json()["status"] == "ok"
 
 
 def test_unauthenticated_clients_redirects_to_login(client):

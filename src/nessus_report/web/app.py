@@ -29,6 +29,7 @@ from nessus_report.services.ingest import recover_interrupted_imports
 from nessus_report.services.nessus_conn import open_client, resolve_conn
 from nessus_report.services.storage import janitor, remove_orphaned_parts
 from nessus_report.services.users import ensure_seed_users
+from nessus_report.version import get_build_info
 from nessus_report.web.auth import LoginRequired, csrf_protect
 from nessus_report.web.limits import MB, BodyLimitMiddleware, BodyLimits
 from nessus_report.web.routes import auth, clients, help, inventory, requests, storage
@@ -284,7 +285,8 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
 
     @app.get("/healthz")
     async def healthz():
-        return {"status": "ok"}
+        info = get_build_info()
+        return {"status": "ok", "version": info.version, "commit": info.commit}
 
     @app.get("/readyz")
     async def readyz(request: Request):

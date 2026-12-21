@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.event.workflow_run.head_sha || github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/angganovryanputra/nessus-report
+
+jobs:
+  publish:
+    if: github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Compute build metadata
+        id: meta_vars
+        run: |
+          sha="$(git rev-parse HEAD)"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+          fi
+          {
+            echo "sha=${sha}"
+            echo "short=${sha:0:7}"
+            echo "version=${version}"
+            echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          context: git
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref_type != 'tag' }}
+            type=raw,value=sha-${{ steps.meta_vars.outputs.short }},enable=${{ github.ref_type != 'tag' }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=stable,enable=${{ github.ref_type == 'tag' }}
+
+      - name: Build image for smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: nessus-report:smoke
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.meta_vars.outputs.version }}
+            GIT_SHA=${{ steps.meta_vars.outputs.sha }}
+            BUILD_DATE=${{ steps.meta_vars.outputs.date }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test /healthz
+        env:
+          EXPECTED_SHA: ${{ steps.meta_vars.outputs.sha }}
+        run: |
+          secret="$(head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 48)"
+          docker run -d --name smoke -e SECRET_KEY="$secret" -p 8080:8080 nessus-report:smoke
+          ok=0
+          for _ in $(seq 1 30); do
+            if body="$(curl -fsS http://127.0.0.1:8080/healthz)"; then ok=1; break; fi
+            sleep 2
+          done
+          if [ "$ok" != "1" ]; then
+            echo "healthz never became ready"
+            docker logs smoke || true
+            exit 1
+          fi
+          echo "healthz: $body"
+          commit="$(printf '%s' "$body" | python3 -c "import json,sys; print(json.load(sys.stdin)['commit'])")"
+          if [ "$commit" != "$EXPECTED_SHA" ]; then
+            echo "commit mismatch: got '$commit', expected '$EXPECTED_SHA'"
+            docker logs smoke || true
+            exit 1
+          fi
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker logs smoke || true
+
+      - name: Push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.meta_vars.outputs.version }}
+            GIT_SHA=${{ steps.meta_vars.outputs.sha }}
+            BUILD_DATE=${{ steps.meta_vars.outputs.date }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

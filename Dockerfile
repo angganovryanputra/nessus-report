@@ -17,6 +17,18 @@ RUN mkdir -p src/nessus_report && touch src/nessus_report/__init__.py \
 COPY src ./src
 RUN pip install --no-cache-dir --no-deps . && rm -rf /app/build
 
+# Build metadata (declared late so changing them never busts the dependency layers above).
+ARG APP_VERSION=dev
+ARG GIT_SHA=dev
+ARG BUILD_DATE=
+ENV APP_VERSION=${APP_VERSION} \
+    GIT_SHA=${GIT_SHA} \
+    BUILD_DATE=${BUILD_DATE}
+LABEL org.opencontainers.image.source="https://github.com/angganovryanputra/nessus-report" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.created="${BUILD_DATE}"
+
 # /data is the only writable location. The entrypoint starts as root, hands /data to
 # pwuser (uid 1001) when needed, then drops privileges: the app never runs as root.
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
