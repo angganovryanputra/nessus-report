@@ -22,17 +22,22 @@
 
 {% if requests %}
 {% set lane_import = requests | selectattr('status', 'in', ['draft', 'waiting_scan', 'importing']) | list %}
+{% set lane_failed = requests | selectattr('status', 'equalto', 'failed') | list %}
 {% set lane_review = requests | selectattr('status', 'equalto', 'imported') | list %}
 {% set lane_generate = requests | selectattr('status', 'equalto', 'generating') | list %}
-{% set lane_done = requests | selectattr('status', 'in', ['generated', 'archived']) | list %}
+{% set lane_done = requests | selectattr('status', 'equalto', 'generated') | list %}
 {% macro lane_links(items, stretch=false) -%}
   {% if items %}<ul class="flow-links">{% for r in items[:3] %}<li><a href="/requests/{{ r.id }}"{% if stretch and items|length == 1 %} class="flow-link-stretch"{% endif %}>{{ r.ticket_no }}</a></li>{% endfor %}</ul>{% endif %}
 {%- endmacro %}
 <ol class="flow-lane" aria-label="{{ _('Report workflow') }}">
-  <li class="flow-step {% if lane_import %}has-work{% endif %}">
+  <li class="flow-step {% if lane_import or lane_failed %}has-work{% endif %}">
     <p class="flow-step-title"><span class="flow-num" aria-hidden="true">1</span>{{ _("Import scan") }}</p>
     <p class="flow-count">{{ _("{n} request(s)", n=lane_import|length) }}</p>
-    {% if lane_import %}{{ lane_links(lane_import, true) }}{% else %}<p class="flow-note">{{ _("Nothing waiting for a scan.") }}</p>{% endif %}
+    {% if lane_import %}{{ lane_links(lane_import, not lane_failed) }}{% elif not lane_failed %}<p class="flow-note">{{ _("Nothing waiting for a scan.") }}</p>{% endif %}
+    {% if lane_failed %}
+      <p class="flow-note is-bad">{{ _("Import failed: {n}. Open the request to upload the scan again.", n=lane_failed|length) }}</p>
+      {{ lane_links(lane_failed) }}
+    {% endif %}
   </li>
   <li class="flow-step {% if lane_review %}has-work{% endif %}">
     <p class="flow-step-title"><span class="flow-num" aria-hidden="true">2</span>{{ _("Review hosts") }}</p>
@@ -46,12 +51,12 @@
     <p class="flow-step-title"><span class="flow-num" aria-hidden="true">3</span>{{ _("Generate reports") }}</p>
     <p class="flow-count">{{ _("{n} request(s)", n=lane_generate|length) }}</p>
     {% if lane_generate %}{{ lane_links(lane_generate, true) }}{% else %}<p class="flow-note">{{ _("No reports rendering right now.") }}</p>{% endif %}
-    {% if failed_count %}<p class="flow-note is-bad">{{ _("{n} failed, open the request to retry.", n=failed_count) }}</p>{% endif %}
   </li>
-  <li class="flow-step">
-    <p class="flow-step-title"><span class="flow-num" aria-hidden="true">4</span>{{ _("Delivered") }}</p>
+  <li class="flow-step {% if lane_done %}has-work{% endif %}">
+    <p class="flow-step-title"><span class="flow-num" aria-hidden="true">4</span>{{ _("Ready to deliver") }}</p>
     <p class="flow-count">{{ _("{n} request(s)", n=lane_done|length) }}</p>
-    <p class="flow-note">{{ _("Reports generated or archived.") }}</p>
+    {% if lane_done %}{{ lane_links(lane_done, true) }}<p class="flow-note">{{ _("Download the ZIP for the client") }}</p>
+    {% else %}<p class="flow-note">{{ _("No reports waiting to be delivered.") }}</p>{% endif %}
   </li>
 </ol>
 {% endif %}
@@ -86,6 +91,7 @@
   <div class="setup">
     <h3>{{ _("Set up in three steps") }}</h3>
     <p class="muted">{{ _("No requests yet. Work through these once and the first report is ready.") }}</p>
+    {% if user and not user.can_edit %}<p class="setup-viewer">{{ _("Ask an editor or administrator to complete these steps.") }}</p>{% endif %}
     <ol class="setup-checklist">
       <li class="{% if client_count %}setup-done{% endif %}">
         <span class="flow-num">{% if client_count %}{{ icon("check", "setup-check") }}{% else %}1{% endif %}</span>
@@ -102,7 +108,7 @@
       <li>
         <span class="flow-num">3</span>
         <div class="setup-text"><strong>{{ _("Create your first request") }}</strong><span>{{ _("Upload the .nessus export or link a Nessus scan.") }}</span></div>
-        {% if not user or user.can_edit %}<a class="button sm" href="/requests/new">{{ _("+ New request") }}</a>{% endif %}
+        {% if not user or user.can_edit %}<a class="button sm" href="/requests/new">{{ icon("plus") }} {{ _("New request") }}</a>{% endif %}
       </li>
     </ol>
   </div>
