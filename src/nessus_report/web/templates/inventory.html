@@ -46,7 +46,7 @@
         <input type="file" name="file" accept=".csv,text/csv" required>
         {{ icon("upload", "dropzone-icon") }}
         <span class="dropzone-cta"><strong>{{ _("Choose a file") }}</strong> {{ _("or drag it here") }}</span>
-        <div class="dropzone-name" data-empty="{{ _('Drop a .csv file here, or click to browse.') }}">{{ _("Drop a .csv file here, or click to browse.") }}</div>
+        <span class="dropzone-name" data-empty="{{ _('Drop a .csv file here, or click to browse.') }}">{{ _("Drop a .csv file here, or click to browse.") }}</span>
       </label>
       <div class="row">
         <button type="submit" class="button secondary sm">{{ _("Import CSV") }}</button>

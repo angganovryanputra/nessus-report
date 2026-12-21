@@ -72,7 +72,7 @@
         <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
         {{ icon("upload", "dropzone-icon") }}
         <span class="dropzone-cta"><strong>{{ _("Choose a file") }}</strong> {{ _("or drag it here") }}</span>
-        <div class="dropzone-name" data-empty="{{ _('Drop the client\'s logo or browse. Empty margins are trimmed automatically.') }}">{{ _("Drop the client's logo or browse. Empty margins are trimmed automatically.") }}</div>
+        <span class="dropzone-name" data-empty="{{ _('Drop the client\'s logo or browse. Empty margins are trimmed automatically.') }}">{{ _("Drop the client's logo or browse. Empty margins are trimmed automatically.") }}</span>
       </label>
 
       <label>{{ _("Cover image (optional, used by covers {codes}; PNG, JPG, WebP, GIF, BMP or TIFF)", codes=cover_image_codes) }}</label>
@@ -89,7 +89,7 @@
         <input type="file" name="cover_image" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
         {{ icon("upload", "dropzone-icon") }}
         <span class="dropzone-cta"><strong>{{ _("Choose a file") }}</strong> {{ _("or drag it here") }}</span>
-        <div class="dropzone-name" data-empty="{{ _('Drop a cover background image or browse.') }}">{{ _("Drop a cover background image or browse.") }}</div>
+        <span class="dropzone-name" data-empty="{{ _('Drop a cover background image or browse.') }}">{{ _("Drop a cover background image or browse.") }}</span>
       </label>
 
       <h3>{{ _("Report text") }}</h3>
