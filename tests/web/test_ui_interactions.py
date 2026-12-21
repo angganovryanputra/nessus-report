@@ -103,3 +103,32 @@ def test_copy_button_label_translated_in_indonesian(admin, request_id):
     assert 'aria-label="Salin nomor ticket"' in body
     assert 'aria-label="Salin alamat IP"' in body
     assert 'title="Salin alamat IP"' in body
+
+
+def test_shortcuts_dialog_present(admin, app):
+    body = admin.get("/").text
+    assert 'id="shortcuts-dialog"' in body
+    assert "<kbd>/</kbd>" in body
+    assert "data-shortcuts-open" in body
+    assert "style=" not in body
+    dlg = body.split('id="shortcuts-dialog"', 1)[1].split("</dialog>", 1)[0]
+    assert "New request" in dlg
+
+    from fastapi.testclient import TestClient
+    from test_rbac_audit_readyz import _make_user
+    from webhelpers import login
+    _make_user(admin, "view4", "viewer-pass-1234", "viewer")
+    with TestClient(app, follow_redirects=False) as vc:
+        assert login(vc, "view4", "viewer-pass-1234").status_code == 303
+        vbody = vc.get("/").text
+    vdlg = vbody.split('id="shortcuts-dialog"', 1)[1].split("</dialog>", 1)[0]
+    assert "Search this page" in vdlg
+    assert "New request" not in vdlg
+
+
+def test_shortcuts_strings_translated(admin):
+    from nessus_report.web.i18n import gettext
+    assert gettext("Keyboard shortcuts", "id") == "Pintasan keyboard"
+    assert gettext("then", "id") == "lalu"
+    admin.get("/ui-lang/id", follow_redirects=False)
+    assert "Cari di halaman ini" in admin.get("/").text

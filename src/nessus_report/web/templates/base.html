@@ -100,6 +100,8 @@
     <div class="sidebar-tools">
       {{ theme_toggle() }}
       {{ lang_switch() }}
+      <button type="button" class="theme-toggle shortcuts-btn" data-shortcuts-open aria-haspopup="dialog"
+              title="{{ _('Keyboard shortcuts') }}" aria-label="{{ _('Keyboard shortcuts') }}">{{ icon("keyboard", "nav-icon") }}</button>
       <span class="build-tag">v{{ bi.version }} ({{ bi.commit[:7] }})</span>
     </div>
   </div>
@@ -123,6 +125,24 @@
 </main>
 {% if not user %}
 <footer class="site-footer">v{{ bi.version }} ({{ bi.commit[:7] }})</footer>
+{% endif %}
+{% if user %}
+<dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="shortcuts-title">
+  <div class="shortcuts-head">
+    <h2 id="shortcuts-title">{{ _("Keyboard shortcuts") }}</h2>
+    <button type="button" class="ghost shortcuts-close" data-shortcuts-close aria-label="{{ _('Close') }}">{{ icon("x") }}</button>
+  </div>
+  <dl class="shortcuts-list">
+    <div><dt><kbd>/</kbd></dt><dd>{{ _("Search this page") }}</dd></div>
+    {% if user.can_edit %}
+    <div><dt><kbd>n</kbd></dt><dd>{{ _("New request") }}</dd></div>
+    {% endif %}
+    <div><dt><kbd>g</kbd> <span class="shortcuts-then">{{ _("then") }}</span> <kbd>d</kbd></dt><dd>{{ _("Go to dashboard") }}</dd></div>
+    <div><dt><kbd>g</kbd> <span class="shortcuts-then">{{ _("then") }}</span> <kbd>c</kbd></dt><dd>{{ _("Go to clients") }}</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>{{ _("Show keyboard shortcuts") }}</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>{{ _("Close") }}</dd></div>
+  </dl>
+</dialog>
 {% endif %}
 <script type="application/json" id="ui-strings">{{ js_strings | tojson }}</script>
 <script src="/static/app.js?v={{ asset_v }}"></script>

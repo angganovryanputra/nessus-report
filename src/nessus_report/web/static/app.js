@@ -308,4 +308,68 @@
       copyDone(btn, fallbackCopy(text));
     }
   });
+
+  // 9. Keyboard shortcuts: / search, n new request, g d / g c go to, ? help. Ignored while
+  //    typing, with modifier keys, or while another dialog is open. Esc is native to <dialog>.
+  var shortcutsDlg = document.getElementById("shortcuts-dialog");
+  function openShortcuts() {
+    if (!shortcutsDlg || shortcutsDlg.open) return;
+    if (typeof shortcutsDlg.showModal === "function") shortcutsDlg.showModal();
+    else shortcutsDlg.setAttribute("open", "");
+  }
+  function closeShortcuts() {
+    if (!shortcutsDlg) return;
+    if (typeof shortcutsDlg.close === "function") shortcutsDlg.close();
+    else shortcutsDlg.removeAttribute("open");
+  }
+  document.querySelectorAll("[data-shortcuts-open]").forEach(function (b) {
+    b.addEventListener("click", openShortcuts);
+  });
+  document.querySelectorAll("[data-shortcuts-close]").forEach(function (b) {
+    b.addEventListener("click", closeShortcuts);
+  });
+  if (shortcutsDlg) {
+    shortcutsDlg.addEventListener("click", function (e) {
+      if (e.target === shortcutsDlg) closeShortcuts();
+    });
+  }
+  function visibleSearch() {
+    var boxes = document.querySelectorAll("input.search-box");
+    for (var i = 0; i < boxes.length; i++) {
+      if (boxes[i].offsetWidth || boxes[i].offsetHeight) return boxes[i];
+    }
+    return null;
+  }
+  var gPending = 0;
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (t && t.closest && t.closest("input, textarea, select, [contenteditable]")) return;
+    var openDlgs = document.querySelectorAll("dialog[open]");
+    for (var i = 0; i < openDlgs.length; i++) {
+      if (openDlgs[i] !== shortcutsDlg) return;
+    }
+    var key = e.key;
+    if (gPending && key !== "g") {
+      var fresh = Date.now() - gPending < 1000;
+      gPending = 0;
+      if (fresh && (key === "d" || key === "c")) {
+        e.preventDefault();
+        window.location.href = key === "d" ? "/" : "/clients";
+        return;
+      }
+    }
+    if (key === "g") {
+      gPending = Date.now();
+    } else if (key === "/") {
+      var box = visibleSearch();
+      if (box) { e.preventDefault(); box.focus(); box.select(); }
+    } else if (key === "n") {
+      var cta = document.querySelector(".sidebar-cta");
+      if (cta) { e.preventDefault(); window.location.href = cta.getAttribute("href"); }
+    } else if (key === "?") {
+      e.preventDefault();
+      openShortcuts();
+    }
+  });
 })();

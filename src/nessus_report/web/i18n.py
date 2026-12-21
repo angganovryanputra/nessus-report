@@ -812,6 +812,12 @@ ID.update({
     "Copy failed": "Gagal menyalin",
     "ticket number": "nomor ticket",
     "IP address": "alamat IP",
+    "Keyboard shortcuts": "Pintasan keyboard",
+    "Search this page": "Cari di halaman ini",
+    "Go to dashboard": "Buka dasbor",
+    "Go to clients": "Buka klien",
+    "Show keyboard shortcuts": "Tampilkan pintasan keyboard",
+    "then": "lalu",
 })
 
 __all__ = ["COOKIE", "UI_LANGS", "escape", "gettext", "js_strings", "safe_next",
