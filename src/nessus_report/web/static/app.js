@@ -258,19 +258,17 @@
 
   // 8b. Copy buttons: [data-copy] copies its value. Uses the async clipboard API in a
   //     secure context, otherwise a temporary off-screen textarea (plain-http LAN use).
-  var copyLive = null;
+  var copyLive = document.createElement("div");
+  copyLive.className = "sr-only";
+  copyLive.setAttribute("role", "status");
+  copyLive.setAttribute("aria-live", "polite");
+  document.body.appendChild(copyLive);
   function announce(text) {
-    if (!copyLive) {
-      copyLive = document.createElement("div");
-      copyLive.className = "sr-only";
-      copyLive.setAttribute("role", "status");
-      copyLive.setAttribute("aria-live", "polite");
-      document.body.appendChild(copyLive);
-    }
     copyLive.textContent = "";
     window.setTimeout(function () { copyLive.textContent = text; }, 30);
   }
   function fallbackCopy(text) {
+    var prev = document.activeElement;
     var ta = document.createElement("textarea");
     ta.value = text;
     ta.setAttribute("readonly", "");
@@ -282,12 +280,18 @@
     var ok = false;
     try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
     document.body.removeChild(ta);
+    if (prev && prev.focus) {
+      try { prev.focus({ preventScroll: true }); } catch (err) { prev.focus(); }
+    }
     return ok;
   }
   function copyDone(btn, ok) {
+    window.clearTimeout(btn._copyTimer);
     if (ok) {
       btn.classList.add("is-copied");
-      window.setTimeout(function () { btn.classList.remove("is-copied"); }, 1500);
+      btn._copyTimer = window.setTimeout(function () { btn.classList.remove("is-copied"); }, 1500);
+    } else {
+      btn.classList.remove("is-copied");
     }
     announce(window.uiT(ok ? "Copied" : "Copy failed"));
   }

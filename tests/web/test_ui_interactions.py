@@ -95,3 +95,11 @@ def test_copy_strings_translated():
     assert "Copied" in JS_KEYS and "Copy failed" in JS_KEYS
     assert gettext("Copy {label}", "id") == "Salin {label}"
     assert gettext("Copied", "id") == "Disalin"
+
+
+def test_copy_button_label_translated_in_indonesian(admin, request_id):
+    admin.get("/ui-lang/id", follow_redirects=False)
+    body = admin.get(f"/requests/{request_id}").text
+    assert 'aria-label="Salin nomor ticket"' in body
+    assert 'aria-label="Salin alamat IP"' in body
+    assert 'title="Salin alamat IP"' in body

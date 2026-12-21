@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon, copy_button %}
+{% from "_icons.html" import icon, copy_button with context %}
 {% block title %}{{ req.ticket_no }} {{ _("— Nessus Report") }}{% endblock %}
 {% block main_class %}main-wide{% endblock %}
 {% block content %}
