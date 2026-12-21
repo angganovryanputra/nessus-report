@@ -1,3 +1,4 @@
+import types
 import zipfile
 from datetime import date
 
@@ -7,11 +8,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from webhelpers import csrf, login
 
+from fake_ghcr import FakeGhcr
 from nessus_report.config import Settings
 from nessus_report.db.models import AuditEvent, Client, Host, Report, Request
 from nessus_report.services import updates
 from nessus_report.version import BuildInfo
 from nessus_report.web.app import create_app
+from nessus_report.web.routes import settings as settings_routes
 
 PAGE = "/settings/updates"
 SHA_OLD = "a" * 40
@@ -20,20 +23,27 @@ UPD_TOKEN = "UPD-TOKEN-XYZZY-9917"
 GH_TOKEN = "GH-TOKEN-QWERTY-4421"
 
 
+def _restarting(request):
+    # A real update stops this container, so the updater's answer never arrives.
+    raise httpx.RemoteProtocolError("server disconnected")
+
+
 class Net:
-    """Programmable fake for GitHub and the updater; records every request."""
+    """Programmable fake for GHCR and the updater; records every request."""
 
     def __init__(self):
-        self.github = []
+        self.ghcr = FakeGhcr(SHA_NEW)
         self.updater = []
-        self.github_sha = SHA_NEW
-        self.updater_reply = lambda request: httpx.Response(200, json={})
+        self.updater_reply = _restarting
+
+    @property
+    def checks(self) -> int:
+        """How many registry lookups were made (one pull token per lookup)."""
+        return sum(1 for r in self.ghcr.calls if r.url.path == "/token")
 
     def __call__(self, request):
-        if request.url.host == "api.github.com":
-            self.github.append(request)
-            return httpx.Response(200, json={"sha": self.github_sha,
-                                             "commit": {"committer": {"date": "2026-02-02T00:00:00Z"}}})
+        if self.ghcr.handles(request):
+            return self.ghcr(request)
         self.updater.append(request)
         return self.updater_reply(request)
 
@@ -117,7 +127,7 @@ def test_page_shows_update_available(admin, net):
 
 
 def test_up_to_date(admin, net):
-    net.github_sha = SHA_OLD
+    net.ghcr.revision = SHA_OLD
     assert "Up to date" in admin.get(PAGE).text
 
 
@@ -135,11 +145,11 @@ def test_offline_shows_cannot_check_and_rest_of_app_works(admin, app):
 def test_second_load_uses_cache_and_check_clears_it(admin, net):
     admin.get(PAGE)
     admin.get(PAGE)
-    assert len(net.github) == 1
+    assert net.checks == 1
     r = _post(admin, PAGE + "/check")
     assert r.status_code == 303 and r.headers["location"] == PAGE
     admin.get(PAGE)
-    assert len(net.github) == 2
+    assert net.checks == 2
 
 
 def test_pinned_tag_makes_no_request_and_blocks_apply(app, net):
@@ -151,7 +161,7 @@ def test_pinned_tag_makes_no_request_and_blocks_apply(app, net):
         assert "Pinned to IMAGE_TAG=sha-abc1234" in r.text and "disabled" in r.text
         r = _post(c, PAGE + "/apply")
         assert r.status_code == 409
-    assert net.github == [] and net.updater == []
+    assert net.checks == 0 and net.updater == []
 
 
 def test_dev_build_blocks_apply(admin, net, monkeypatch):
@@ -178,7 +188,7 @@ def test_update_check_false_makes_no_request_but_apply_works(app, net):
         from webhelpers import do_setup
         do_setup(c)
         assert "Update checks are turned off" in c.get(PAGE).text
-        assert net.github == []
+        assert net.checks == 0
         assert _post(c, PAGE + "/apply").status_code == 202
     assert len(net.updater) == 1
 
@@ -290,14 +300,14 @@ def test_blocked_pages_without_cache_never_claim_up_to_date(admin, app, net):
     assert r.status_code == 409
     assert "Up to date" not in r.text
     assert "Not checked" in r.text
-    assert net.github == []
+    assert net.checks == 0
 
     def down(request):
         raise httpx.ConnectError("no route")
     net.updater_reply = down
     r = _post(admin, PAGE + "/apply", _from="/settings", force="1")
     assert r.status_code == 502 and "Up to date" not in r.text
-    assert net.github == []
+    assert net.checks == 0
 
 
 def test_blocked_page_uses_cached_check(admin, app, net):
@@ -305,4 +315,84 @@ def test_blocked_page_uses_cached_check(admin, app, net):
     _add_job(app, "running")
     r = _post(admin, PAGE + "/apply")
     assert r.status_code == 409 and "Update available" in r.text and SHA_NEW in r.text
-    assert len(net.github) == 1
+    assert net.checks == 1
+
+
+def test_fast_2xx_from_updater_means_no_newer_image(admin, app, net):
+    net.updater_reply = lambda request: httpx.Response(200, json={})
+    r = _post(admin, PAGE + "/apply")
+    assert r.status_code == 200
+    assert "No newer image was available" in r.text and "try again in a few minutes" in r.text
+    assert "data-current-commit" not in r.text and "/static/updates.js" not in r.text
+    assert len(net.updater) == 1
+    with app.state.session_factory() as s:
+        ev = s.scalars(select(AuditEvent).where(AuditEvent.action == "update.no_change")).one()
+        assert "outcome=no_change" in ev.detail
+    assert UPD_TOKEN not in r.text
+
+
+def test_no_newer_image_message_in_indonesian(admin, net):
+    net.updater_reply = lambda request: httpx.Response(200, json={})
+    admin.cookies.set("ui_lang", "id")
+    r = _post(admin, PAGE + "/apply")
+    assert r.status_code == 200 and "Tidak ada image yang lebih baru" in r.text
+
+
+def test_cut_connection_is_started_and_polls(admin, net):
+    r = _post(admin, PAGE + "/apply")
+    assert r.status_code == 202 and 'data-current-commit="' in r.text
+
+
+def test_updater_error_is_audited_without_token(admin, app, net):
+    net.updater_reply = lambda request: httpx.Response(401)
+    assert _post(admin, PAGE + "/apply").status_code == 502
+    with app.state.session_factory() as s:
+        ev = s.scalars(select(AuditEvent).where(AuditEvent.action == "update.failed")).one()
+        assert "rejected the token" in ev.detail
+        assert UPD_TOKEN not in ev.detail and GH_TOKEN not in ev.detail
+
+
+def test_force_checkbox_is_unchecked_on_active_jobs_page(admin, app, net):
+    _add_job(app, "running")
+    r = _post(admin, PAGE + "/apply")
+    assert r.status_code == 409
+    box = r.text.split('name="force"')[1].split(">")[0]
+    assert "checked" not in box
+
+
+def test_rollback_hint_on_stable_suggests_version_tag(app, net):
+    app.state.settings.image_tag = "stable"
+    with TestClient(app, follow_redirects=False) as c:
+        from webhelpers import do_setup
+        do_setup(c)
+        r = _post(c, PAGE + "/apply")
+    assert r.status_code == 202
+    assert "IMAGE_TAG=1.2.0" in r.text and "IMAGE_TAG=sha-" not in r.text
+
+
+def test_updater_client_ignores_proxy_env_but_check_client_honours_it(app, monkeypatch):
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, "http://proxy.invalid:3128")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    del app.state.update_transport  # production: no injected transport
+    req = types.SimpleNamespace(app=app)
+    with settings_routes._updater_client(req) as c:
+        assert c.trust_env is False
+        assert not c._mounts  # no proxy transport, so the Bearer token never reaches a proxy
+    with settings_routes._check_client(req) as c:
+        assert c.trust_env is True
+        assert any(m is not None for m in c._mounts.values())
+
+
+def test_apply_posts_through_a_client_without_env_trust(admin, net, monkeypatch):
+    seen = []
+    real = httpx.Client
+
+    class Spy(real):
+        def post(self, *a, **kw):
+            seen.append(self.trust_env)
+            return super().post(*a, **kw)
+    monkeypatch.setattr(settings_routes.httpx, "Client", Spy)
+    assert _post(admin, PAGE + "/apply").status_code == 202
+    assert seen == [False] and len(net.updater) == 1

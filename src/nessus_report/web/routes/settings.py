@@ -423,14 +423,30 @@ def remove_nessus(request: Request, me: User = Depends(require_admin),
 KEEP_PRE_UPDATE_BACKUPS = 5
 
 
-def _http_client(request: Request) -> httpx.Client:
-    return httpx.Client(timeout=5.0, transport=getattr(request.app.state, "update_transport", None))
+NO_NEWER_IMAGE = ("No newer image was available. If a build was just pushed, it may still be "
+                  "publishing — try again in a few minutes.")
+
+
+def _http_client(request: Request, *, trust_env: bool) -> httpx.Client:
+    return httpx.Client(timeout=5.0, trust_env=trust_env,
+                        transport=getattr(request.app.state, "update_transport", None))
+
+
+def _check_client(request: Request) -> httpx.Client:
+    """For the registry lookup: honours HTTP(S)_PROXY like any outbound call."""
+    return _http_client(request, trust_env=True)
+
+
+def _updater_client(request: Request) -> httpx.Client:
+    """For the updater sidecar: never via a proxy, so its Bearer token stays on the
+    compose network (and ``updater`` is not resolved by a proxy)."""
+    return _http_client(request, trust_env=False)
 
 
 def _updates_page(request: Request, status_code: int = 200, *, status=None, **ctx):
     settings = request.app.state.settings
     if status is None:
-        with _http_client(request) as client:
+        with _check_client(request) as client:
             status = updates.check_latest(settings, client)
     blocked = _apply_blocker(settings, status)
     return render(request, "settings_updates.html", status_code, status=status,
@@ -480,7 +496,7 @@ def updates_apply(request: Request, force: str = Form(""),
                   me: User = Depends(require_admin), session: Session = Depends(get_session)):
     settings = request.app.state.settings
     build = updates.get_build_info()
-    # Local facts and the cache only: applying must not wait on GitHub.
+    # Local facts and the cache only: applying must not wait on the registry.
     probe = updates.peek_status(settings, build)
     reason = _apply_blocker(settings, probe)
     if reason:
@@ -507,8 +523,18 @@ def updates_apply(request: Request, force: str = Form(""),
     )
     session.commit()
     try:
-        with _http_client(request) as client:
-            updates.trigger_update(settings, client)
+        with _updater_client(request) as client:
+            outcome = updates.trigger_update(settings, client)
     except updates.UpdateError as e:
+        record_event(session, action="update.failed", actor=me, request=request,
+                     detail=f"error={e}, backup={dest.name}")
+        session.commit()
         return _updates_page(request, 502, status=probe, apply_error=str(e), backup_name=dest.name)
+    if outcome == "no_change":
+        record_event(session, action="update.no_change", actor=me, request=request,
+                     detail=f"outcome=no_change, from={build.commit[:7]}, "
+                            f"channel={settings.image_tag}, backup={dest.name}")
+        session.commit()
+        return _updates_page(request, 200, status=probe, update_note=NO_NEWER_IMAGE,
+                             backup_name=dest.name)
     return _updates_page(request, 202, status=probe, updating=True, backup_name=dest.name)

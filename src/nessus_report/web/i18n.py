@@ -387,8 +387,8 @@ ID: dict[str, str] = {
     "The app is restarting with the new version. This page reloads when it is back.":
         "Aplikasi dimulai ulang dengan versi baru. Halaman ini dimuat ulang saat aplikasi sudah kembali.",
     "A backup was saved:": "Backup disimpan:",
-    "The new version did not come back in 3 minutes. To roll back, set":
-        "Versi baru tidak kembali dalam 3 menit. Untuk rollback, set",
+    "The new version did not come back in 3 minutes; this page keeps checking. To roll back, set":
+        "Versi baru belum kembali dalam 3 menit; halaman ini terus mengecek. Untuk rollback, set",
     "in .env and run": "di .env lalu jalankan",
     "Current version": "Versi saat ini",
     "Version": "Versi",
@@ -425,6 +425,15 @@ ID: dict[str, str] = {
     "The updater rejected the token.": "Updater menolak token.",
     "The updater request failed.": "Permintaan ke updater gagal.",
     "The updater answered with HTTP {code}.": "Updater menjawab dengan HTTP {code}.",
+    "No newer image was available. If a build was just pushed, it may still be publishing — try again in a few minutes.":
+        "Tidak ada image yang lebih baru. Jika build baru saja di-push, mungkin masih dipublikasikan — coba lagi beberapa menit lagi.",
+    "GHCR refused access to the image. If it is private, set GITHUB_TOKEN to a token with read:packages.":
+        "GHCR menolak akses ke image. Jika image-nya privat, isi GITHUB_TOKEN dengan token yang punya read:packages.",
+    "GHCR rejected GITHUB_TOKEN. It needs the read:packages scope.":
+        "GHCR menolak GITHUB_TOKEN. Token perlu scope read:packages.",
+    "The image tag was not found on GHCR.": "Tag image tidak ditemukan di GHCR.",
+    "The image has no linux/amd64 build.": "Image tidak punya build linux/amd64.",
+    "The image on GHCR has no revision label.": "Image di GHCR tidak punya label revision.",
     "Security Audit Log": "Log Audit Keamanan",
     "Authentication, role changes, configuration updates, backups, and destructive actions.":
         "Login, perubahan peran, perubahan konfigurasi, backup, dan tindakan yang menghapus data.",

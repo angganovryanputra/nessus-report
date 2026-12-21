@@ -6,14 +6,17 @@
   var original = box.getAttribute("data-current-commit");
   var hint = document.getElementById("update-timeout-hint");
   var started = Date.now();
-  var INTERVAL = 3000;
-  var LIMIT = 180000;
+  var FAST = 3000; // while a normal restart is expected
+  var SLOW = 10000; // after the hint is shown
+  var HINT_AFTER = 180000; // 3 minutes
+  var GIVE_UP = 900000; // 15 minutes
 
   function tick() {
-    if (Date.now() - started > LIMIT) {
-      if (hint) hint.hidden = false;
-      return;
-    }
+    var elapsed = Date.now() - started;
+    if (elapsed > GIVE_UP) return;
+    var slow = elapsed > HINT_AFTER;
+    if (slow && hint) hint.hidden = false;
+    var next = slow ? SLOW : FAST;
     fetch("/healthz", { cache: "no-store" })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -21,9 +24,9 @@
           location.assign("/settings/updates");
           return;
         }
-        setTimeout(tick, INTERVAL);
+        setTimeout(tick, next);
       })
-      .catch(function () { setTimeout(tick, INTERVAL); }); // restarting: expected
+      .catch(function () { setTimeout(tick, next); }); // restarting: expected
   }
-  setTimeout(tick, INTERVAL);
+  setTimeout(tick, FAST);
 })();
