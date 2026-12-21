@@ -3,7 +3,10 @@ from types import SimpleNamespace
 
 from nessus_report.db.models import Host
 from nessus_report.services.host_select import (
-    filter_hosts, match_hosts, parse_ip_spec, severity_counts,
+    filter_hosts,
+    match_hosts,
+    parse_ip_spec,
+    severity_counts,
 )
 
 SPEC = "10.0.0.1\n\n10.0.0.5-10.0.0.7\n10.0.1.0/30\nfe80::1\nnot-an-ip\n10.0.0.9-10.0.0.8"

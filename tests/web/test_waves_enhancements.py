@@ -5,20 +5,18 @@ import io
 import sqlite3
 import zipfile
 from datetime import date, datetime, timezone
-from pathlib import Path
 
 from openpyxl import load_workbook
 from pypdf import PdfReader
 from sqlalchemy import select
+from webhelpers import PNG, csrf, login
 
 from nessus_report.db.models import Client, Host, Report, Request, User
+from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.models import Finding, HostData, ServiceItem
 from nessus_report.engine.render.assets import default_consultant_logo_uri
 from nessus_report.engine.render.context import ReportContext
 from nessus_report.engine.render.html import render_report_html
-from nessus_report.engine.analytics import build_summary
-from nessus_report.worker import queue
-from webhelpers import PNG, csrf, login
 
 
 def _db(app):
@@ -364,6 +362,7 @@ def test_retest_rollup_and_exports_cover_id(admin, app, settings):
 
 def test_static_seed_users_idempotent_and_rbac(tmp_path):
     from fastapi.testclient import TestClient
+
     from nessus_report.config import Settings
     from nessus_report.web.app import create_app
 

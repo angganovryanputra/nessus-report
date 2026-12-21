@@ -9,8 +9,8 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from pypdf import PdfReader, PdfWriter
 from playwright.async_api import Browser, Playwright, Route, async_playwright
+from pypdf import PdfReader, PdfWriter
 
 from .i18n import norm_lang, tr
 

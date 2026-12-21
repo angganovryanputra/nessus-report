@@ -1,8 +1,8 @@
 from sqlalchemy import select
+from webhelpers import PNG, csrf
 
 from nessus_report.db.models import Client
 from nessus_report.web.limits import MB, BodyLimits
-from webhelpers import PNG, csrf
 
 _BOUNDARY = "xxBOUNDARYxx"
 _MULTIPART = f"multipart/form-data; boundary={_BOUNDARY}"

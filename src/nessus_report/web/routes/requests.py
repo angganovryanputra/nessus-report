@@ -13,7 +13,14 @@ from pathlib import Path
 from typing import BinaryIO
 
 from fastapi import (
-    APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile,
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
 )
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy import func, select, update
@@ -24,24 +31,35 @@ from nessus_report.db.models import Client, Host, Report, User
 from nessus_report.db.models import Request as Req
 from nessus_report.integrations.nessus import NessusError
 from nessus_report.integrations.watcher import watch_once
+from nessus_report.services import nessus_conn as _nessus_conn_mod
 from nessus_report.services.audit import record_event
 from nessus_report.services.clients import COVERS, LANGUAGES, ClientFormError, validate_hex_color
 from nessus_report.services.export import export_request_csv, export_request_xlsx
-from nessus_report.services.host_select import filter_hosts, match_hosts, parse_ip_spec
 from nessus_report.services.generate import (
-    enqueue_request, generate_rollup_pdf, missing_in_retest, zip_request,
+    enqueue_request,
+    missing_in_retest,
+    zip_request,
 )
+from nessus_report.services.host_select import filter_hosts, match_hosts, parse_ip_spec
 from nessus_report.services.ingest import ingest_file
 from nessus_report.services.inventory import parse_bulk_names, set_client_names, upsert_names
-from nessus_report.services import nessus_conn as _nessus_conn_mod
 from nessus_report.services.nessus_conn import NessusConn, open_client, resolve_conn
+from nessus_report.services.storage import (
+    HasRetestsError,
+    RequestBusyError,
+    delete_request,
+    delete_request_files,
+    disk_usage,
+)
 from nessus_report.services.telemetry import STATUSES as TELEMETRY_STATUSES
 from nessus_report.services.telemetry import build_overview_telemetry
-from nessus_report.services.storage import (
-    HasRetestsError, RequestBusyError, delete_request, delete_request_files, disk_usage,
-)
 from nessus_report.web.auth import (
-    DEFAULT_MAX_FIELDS, flash, get_session, require_admin, require_operator, require_user,
+    DEFAULT_MAX_FIELDS,
+    flash,
+    get_session,
+    require_admin,
+    require_operator,
+    require_user,
 )
 from nessus_report.web.i18n import translate_message, ui_lang
 from nessus_report.web.templating import localtime, render
@@ -899,8 +917,8 @@ async def download_executive_pdf(request: Request, request_id: int,
                     existing = _rollup_fresh(session, settings, req)
                     if existing is not None:
                         return existing, None
-                    from nessus_report.services.generate import build_rollup_context
                     from nessus_report.engine.render.html import render_rollup_html
+                    from nessus_report.services.generate import build_rollup_context
                     rctx = build_rollup_context(session, req.id, settings)
                     cover_html, body_html = render_rollup_html(rctx)
                     return None, (rctx, cover_html, body_html)
@@ -977,8 +995,8 @@ def download_xlsx(request: Request, request_id: int, _: User = Depends(require_u
     req = _get(session, request_id)
     try:
         data = export_request_xlsx(session, req.id)
-    except LookupError:
-        raise HTTPException(status_code=404)
+    except LookupError as exc:
+        raise HTTPException(status_code=404) from exc
     client = session.get(Client, req.client_id)
     fname = f"{_safe_name(client.name)}_{_safe_name(req.ticket_no)}_Findings_Tracker.xlsx"
     return Response(
@@ -994,8 +1012,8 @@ def download_csv(request: Request, request_id: int, _: User = Depends(require_us
     req = _get(session, request_id)
     try:
         data = export_request_csv(session, req.id)
-    except LookupError:
-        raise HTTPException(status_code=404)
+    except LookupError as exc:
+        raise HTTPException(status_code=404) from exc
     client = session.get(Client, req.client_id)
     fname = f"{_safe_name(client.name)}_{_safe_name(req.ticket_no)}_Findings_Tracker.csv"
     return Response(

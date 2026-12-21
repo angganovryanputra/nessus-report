@@ -3,8 +3,16 @@ from datetime import date, datetime
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.models import Finding, HostData
 from nessus_report.engine.narratives import (
-    age_text, cvss_text, fmt_int, fmt_pct, indicators_text, maturity_text,
-    number_word, packages_text, priorities_text, services_text,
+    age_text,
+    cvss_text,
+    fmt_int,
+    fmt_pct,
+    indicators_text,
+    maturity_text,
+    number_word,
+    packages_text,
+    priorities_text,
+    services_text,
 )
 
 

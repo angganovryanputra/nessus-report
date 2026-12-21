@@ -14,15 +14,19 @@ from nessus_report.db.models import Client, Host, Report, Request, Setting
 from nessus_report.engine.analytics import build_summary
 from nessus_report.engine.models import HostData
 from nessus_report.engine.remediation import os_family
-from nessus_report.engine.retest import compare
-from nessus_report.engine.rollup import build_rollup
-from nessus_report.engine.validate import reconcile
 from nessus_report.engine.render.assets import default_consultant_logo_uri, logo_data_uri
 from nessus_report.engine.render.context import (
-    CONSULTANT_DEFAULT, DEFAULT_BRAND, ReportContext, build_filename)
+    CONSULTANT_DEFAULT,
+    DEFAULT_BRAND,
+    ReportContext,
+    build_filename,
+)
 from nessus_report.engine.render.html import render_rollup_html
 from nessus_report.engine.render.pdf import PdfRenderer, rollup_outlines
 from nessus_report.engine.render.views_rollup import RollupContext
+from nessus_report.engine.retest import compare
+from nessus_report.engine.rollup import build_rollup
+from nessus_report.engine.validate import reconcile
 from nessus_report.services.clients import format_doc_number
 from nessus_report.services.inventory import _norm
 from nessus_report.services.storage import invalidate_disk_usage_cache

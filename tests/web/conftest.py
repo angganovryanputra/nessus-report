@@ -1,9 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
+from webhelpers import KEY, do_setup
 
 from nessus_report.config import Settings
 from nessus_report.web.app import create_app
-from webhelpers import KEY, do_setup
 
 
 @pytest.fixture

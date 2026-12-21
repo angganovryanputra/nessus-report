@@ -9,18 +9,29 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from nessus_report.db.models import Client, Request as Req, User
-from nessus_report.services.audit import record_event
-from nessus_report.services.clients import (
-    BRAND_COLOR, COVERS, ClientFormError, clean_language, clean_report_text, delete_impact, validate_client,
-)
+from nessus_report.db.models import Client, User
+from nessus_report.db.models import Request as Req
 from nessus_report.engine.render.context import CONSULTANT_DEFAULT
 from nessus_report.engine.render.html import render_cover_preview_html
+from nessus_report.services.audit import record_event
+from nessus_report.services.clients import (
+    BRAND_COLOR,
+    COVERS,
+    ClientFormError,
+    clean_language,
+    clean_report_text,
+    delete_impact,
+    validate_client,
+)
 from nessus_report.services.generate import _logo, _setting, sample_context
 from nessus_report.services.images import ImageError, asset_path, delete_image, save_image
 from nessus_report.services.storage import ClientHasRequestsError, RequestBusyError, delete_client
 from nessus_report.web.auth import (
-    flash, get_session, require_admin, require_operator, require_user,
+    flash,
+    get_session,
+    require_admin,
+    require_operator,
+    require_user,
 )
 from nessus_report.web.templating import read_upload, render
 

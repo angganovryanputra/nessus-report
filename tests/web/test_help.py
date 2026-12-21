@@ -70,7 +70,8 @@ def test_no_real_data(admin, lang):
 
 
 def test_same_anchors_in_both(admin):
-    ids = lambda t: re.findall(r'id="([a-z-]+)"', t)
+    def ids(t):
+        return re.findall(r'id="([a-z-]+)"', t)
     assert ids(admin.get("/help").text) == ids(admin.get("/help?lang=en").text)
     assert len(ids(admin.get("/help").text)) >= 9
 
@@ -90,6 +91,7 @@ def test_export_h_is_exported():
 
 def test_documented_cli_flags_exist():
     import inspect
+
     from nessus_report import cli
     src = inspect.getsource(cli.generate)
     flags = set(re.findall(r"--[a-z][a-z-]*", _snippet("cli_generate") + _snippet("cli_docker")))

@@ -1,10 +1,10 @@
 """Excel (.xlsx) and CSV Findings Remediation Tracker exports."""
 from __future__ import annotations
 
-from collections import Counter
 import csv
 import io
 import re
+from collections import Counter
 from datetime import date, timedelta
 
 from openpyxl import Workbook

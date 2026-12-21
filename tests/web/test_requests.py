@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import select
+from webhelpers import KEY, csrf
 
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Host, InventoryEntry, Report, Request
 from nessus_report.integrations.nessus import FolderInfo, RunInfo, ScanInfo
 from nessus_report.web.routes import requests as requests_module
 from nessus_report.worker.runner import WorkerPool
-from webhelpers import KEY, csrf
 
 
 @pytest.fixture
@@ -602,7 +602,9 @@ def test_cancelled_upload_marks_failed_and_cleans_part(app, admin, settings, mon
     import io
     import threading
     from types import SimpleNamespace
+
     from fastapi import BackgroundTasks
+
     from nessus_report.web.routes import requests as routes
 
     dest = settings.data_dir / "uploads" / "x.nessus"

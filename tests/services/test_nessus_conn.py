@@ -6,7 +6,12 @@ from nessus_report.config import Settings
 from nessus_report.db.models import Setting
 from nessus_report.db.session import SessionLocal, init_db, make_engine
 from nessus_report.services.nessus_conn import (
-    SETTING_KEY, clear_conn, conn_status, key_hint, resolve_conn, save_conn,
+    SETTING_KEY,
+    clear_conn,
+    conn_status,
+    key_hint,
+    resolve_conn,
+    save_conn,
 )
 
 KEY = "k" * 40
@@ -27,7 +32,8 @@ def session(tmp_path):
 
 
 def test_roundtrip_db(session, settings):
-    save_conn(session, settings, "https://n:8834/", "AK1234", "SK5678", True); session.commit()
+    save_conn(session, settings, "https://n:8834/", "AK1234", "SK5678", True)
+    session.commit()
     c = resolve_conn(session, settings)
     assert (c.url, c.access_key, c.secret_key, c.verify, c.source) == ("https://n:8834", "AK1234", "SK5678", True, "db")
     raw = session.get(Setting, SETTING_KEY).value
@@ -36,14 +42,16 @@ def test_roundtrip_db(session, settings):
 
 
 def test_env_wins_over_db(session, settings):
-    save_conn(session, settings, "https://db", "A", "S", False); session.commit()
+    save_conn(session, settings, "https://db", "A", "S", False)
+    session.commit()
     env = settings.model_copy(update={"nessus_url": "https://env", "nessus_access_key": "EA", "nessus_secret_key": "ES"})
     assert resolve_conn(session, env).source == "env" and resolve_conn(session, env).url == "https://env"
     assert conn_status(session, env) == "env"
 
 
 def test_decrypt_with_other_key_returns_none(session, settings):
-    save_conn(session, settings, "https://n", "A", "S", False); session.commit()
+    save_conn(session, settings, "https://n", "A", "S", False)
+    session.commit()
     other = settings.model_copy(update={"secret_key": "another-secret-key-0123456789abcdef"})
     assert resolve_conn(session, other) is None
     assert conn_status(session, other) == "unreadable"
@@ -55,5 +63,7 @@ def test_none_when_unset(session, settings):
 
 
 def test_clear(session, settings):
-    save_conn(session, settings, "https://n", "A", "S", False); clear_conn(session); session.commit()
+    save_conn(session, settings, "https://n", "A", "S", False)
+    clear_conn(session)
+    session.commit()
     assert resolve_conn(session, settings) is None

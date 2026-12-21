@@ -5,8 +5,11 @@ import pytest
 from nessus_report.db.models import Client, Host, InventoryEntry, Request
 from nessus_report.db.session import SessionLocal, init_db, make_engine
 from nessus_report.services.inventory import (
-    export_inventory_csv, import_inventory_csv, parse_bulk_names,
-    resolve_server_name, upsert_names,
+    export_inventory_csv,
+    import_inventory_csv,
+    parse_bulk_names,
+    resolve_server_name,
+    upsert_names,
 )
 
 

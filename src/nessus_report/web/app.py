@@ -18,7 +18,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import sessionmaker
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from nessus_report.config import Settings, get_settings
 from nessus_report.db.models import Request as Req
