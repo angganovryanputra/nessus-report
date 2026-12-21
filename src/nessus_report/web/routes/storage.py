@@ -8,7 +8,10 @@ from sqlalchemy.orm import Session
 from nessus_report.db.models import User
 from nessus_report.services.audit import record_event
 from nessus_report.services.storage import (
-    RequestBusyError, delete_request_files, disk_usage, request_file_sizes,
+    RequestBusyError,
+    delete_request_files,
+    disk_usage,
+    request_file_sizes,
 )
 from nessus_report.web.auth import flash, get_session, require_admin, require_user
 from nessus_report.web.routes.requests import BUSY_MESSAGE, KINDS, STATUS_LABELS

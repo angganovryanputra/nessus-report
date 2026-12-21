@@ -97,11 +97,15 @@ docker compose cp nessus-report:/data/output/cli ./cli-out</code></pre>{% endmac
 
 {% macro deploy_cmds() %}<pre><code># creates .env with a random SECRET_KEY; the argument is BIND_ADDR (tailscale ip -4)
 ./scripts/setup.sh &lt;TAILSCALE_IP&gt;
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 curl -fsS http://&lt;BIND_ADDR&gt;:8080/healthz
 
-# update
-git pull &amp;&amp; docker compose up -d --build
+# update (or in the app: Settings &gt; Updates)
+docker compose pull &amp;&amp; docker compose up -d
+
+# roll back: set IMAGE_TAG=sha-&lt;OLD_SHA7&gt; in .env, then
+docker compose up -d
 
 # online backup (or via UI: Settings &gt; Download backup ZIP)
 ./scripts/backup.sh ./backups</code></pre>{% endmacro %}

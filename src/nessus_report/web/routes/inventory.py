@@ -10,7 +10,11 @@ from sqlalchemy.orm import Session
 
 from nessus_report.db.models import Client, InventoryEntry, User
 from nessus_report.services.inventory import (
-    InventoryError, export_inventory_csv, import_inventory_csv, parse_bulk_names, set_client_names,
+    InventoryError,
+    export_inventory_csv,
+    import_inventory_csv,
+    parse_bulk_names,
+    set_client_names,
 )
 from nessus_report.web.auth import flash, form_max_fields, get_session, require_operator, require_user
 from nessus_report.web.templating import read_upload, render

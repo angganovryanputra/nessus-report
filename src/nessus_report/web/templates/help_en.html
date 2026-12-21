@@ -21,6 +21,7 @@
       <li><a href="#cli">This app's CLI</a></li>
       <li><a href="#troubleshooting">Troubleshooting</a></li>
       <li><a href="#deploy">Deploy and update</a></li>
+      <li><a href="#updates">Updates</a></li>
     </ol>
   </div>
 
@@ -164,6 +165,36 @@
     <h2>Deploy and update</h2>
     {{ deploy_cmds() }}
     <p>Updating keeps <code>./data</code>. Back up <code>./data</code> regularly; it holds everything.</p>
+  </section>
+
+  <section class="card" id="updates">
+    <h2>Updates</h2>
+    <p>The app runs from an image published on every green build of the main branch. Updating pulls the newer image and restarts the app. <code>./data</code> and <code>.env</code> are kept.</p>
+    <h3>In the app (admin)</h3>
+    <ol>
+      <li>Open <strong>Settings</strong>, then <strong>Updates</strong>. It shows the running version and commit, your channel and the newest image GHCR serves for that channel. <strong>Check again</strong> refreshes the answer (it is cached for 10 minutes).</li>
+      <li>Click <strong>Update now</strong>. If PDF jobs are pending or running the update is refused and the jobs are listed; tick <strong>update anyway</strong> to continue (interrupted jobs are requeued on the next start).</li>
+      <li>A backup is written to <code>data/backups/pre-update-&lt;UTC&gt;.zip</code> (the newest 5 are kept), then the updater restarts the app. The page reloads by itself when the new commit answers. If nothing changes after 3 minutes it shows a rollback hint and keeps checking for up to 15 minutes. If the updater finds no newer image, the page says so instead of restarting.</li>
+    </ol>
+    <p>Without a connection to <code>ghcr.io</code> the page says "cannot check right now"; the rest of the app is not affected.</p>
+    <h3>Channels</h3>
+    <ul>
+      <li><code>IMAGE_TAG=latest</code>: every green build of the main branch (default).</li>
+      <li><code>IMAGE_TAG=stable</code>: version tags (<code>vX.Y.Z</code>) only.</li>
+      <li>Anything else, such as <code>sha-&lt;SHA7&gt;</code> or <code>0.1.0</code>, pins that build. The button is disabled; change <code>.env</code> to update.</li>
+    </ul>
+    <h3>From a terminal and rollback</h3>
+    <pre><code>docker compose pull &amp;&amp; docker compose up -d
+
+# roll back: set IMAGE_TAG=sha-&lt;OLD_SHA7&gt; in .env, then
+docker compose up -d</code></pre>
+    <p>To restore data as well, stop the stack, delete <code>data/app.db-wal</code> and <code>data/app.db-shm</code> if they exist, unzip the newest <code>data/backups/pre-update-*.zip</code> into <code>./data</code> and start again.</p>
+    <h3>If it does not work</h3>
+    <ul>
+      <li><strong>Updater unreachable or 401:</strong> both containers must read the same <code>.env</code>. Run <code>docker compose up -d</code> to recreate them. <code>UPDATER_TOKEN</code> must not be empty; <code>./scripts/setup.sh</code> generates it.</li>
+      <li><strong>Private image:</strong> run <code>docker login ghcr.io</code> with a <code>read:packages</code> token and mount its <code>config.json</code> into the updater. For the update check set <code>GITHUB_TOKEN</code> to a <code>read:packages</code> token (the same one is fine). See <code>docs/UPDATING.md</code>.</li>
+      <li><strong>"No newer image was available":</strong> a build that was just pushed may still be publishing, or its CI run failed. Check the repository's Actions tab and try again in a few minutes.</li>
+    </ul>
   </section>
 </div>
 {% endblock %}

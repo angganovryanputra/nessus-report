@@ -15,10 +15,10 @@ from ..grouping import FindingGroup, package_key
 from ..models import Finding
 from ..remediation import remediation_command
 from ..versions import is_kernel_package, parse_should_be, pkg_name
-from .assets import default_consultant_logo_uri as _unused  # kept for callers
 from .context import DEFAULT_BRAND, ReportContext, host_display_name
-from .i18n import DASH, date_long as _i18n_date_long, date_short as _i18n_date_short
-from .i18n import maturity_name, norm_lang, risk_label, sev_label, tr
+from .i18n import DASH, maturity_name, norm_lang, risk_label, sev_label, tr
+from .i18n import date_long as _i18n_date_long
+from .i18n import date_short as _i18n_date_short
 
 SEV_LABEL = {4: "Critical", 3: "High", 2: "Medium", 1: "Low", 0: "Info"}
 OUTPUT_MAX_LINES = 60

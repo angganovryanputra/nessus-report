@@ -36,6 +36,17 @@ rand_secret() {
     fi
 }
 
+# Token the app uses to call the updater sidecar. Never overwrites a non-empty one.
+if ! grep -Eq '^UPDATER_TOKEN=.+' .env; then
+    token=$(rand_secret)
+    if grep -q '^UPDATER_TOKEN=' .env; then
+        sed -i.bak "s|^UPDATER_TOKEN=.*|UPDATER_TOKEN=$token|" .env && rm -f .env.bak
+    else
+        echo "UPDATER_TOKEN=$token" >> .env
+    fi
+    echo "Generated UPDATER_TOKEN"
+fi
+
 # Give each seed account that has a username but no password a random one.
 # The passwords are shown once here; change them after the first sign-in.
 for role in ADMIN OPERATOR; do
@@ -60,5 +71,5 @@ mkdir -p data
 bind_addr=$(grep '^BIND_ADDR=' .env | head -n 1 | cut -d= -f2- || true)
 [ -n "$bind_addr" ] || bind_addr="127.0.0.1"
 echo
-echo "Next: docker compose up -d --build"
+echo "Next: docker compose pull && docker compose up -d"
 echo "Open http://${bind_addr}:8080/login (sign in with the account printed above, or use /setup if no account is configured)."

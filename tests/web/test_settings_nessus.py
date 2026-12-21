@@ -1,11 +1,11 @@
 import httpx
+from webhelpers import KEY, csrf, login
 
 from nessus_report.config import Settings
 from nessus_report.integrations.nessus import NessusAuthError
 from nessus_report.services.nessus_conn import conn_status, open_client, resolve_conn
 from nessus_report.web import app as app_module
 from nessus_report.web.routes import settings as settings_routes
-from webhelpers import KEY, csrf, login
 
 PAGE = "/settings/nessus"
 URL = "https://nessus.local:8834"

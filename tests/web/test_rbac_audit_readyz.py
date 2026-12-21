@@ -4,12 +4,12 @@ from datetime import date
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from webhelpers import KEY, csrf, login
 
 from nessus_report.config import Settings
 from nessus_report.db.models import AuditEvent, Client, Host, Report, Request, User
 from nessus_report.services.users import ensure_seed_users
 from nessus_report.web.app import create_app
-from webhelpers import KEY, csrf, login
 
 
 def _make_user(admin_client: TestClient, username: str, password: str, role: str) -> int:

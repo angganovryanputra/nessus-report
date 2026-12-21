@@ -34,7 +34,7 @@ def test_synthetic_basics():
     assert s.indicators == {"total": 3, "exploit": 1, "epss_gt_10": 1, "kev": 1,
                             "malware": 0, "metasploit": 0}
     assert dict(s.age_buckets)["> 2 yr"] == 1 and dict(s.age_buckets)["0–7 d"] == 1
-    assert [l for l, _ in s.age_buckets][0] == "0–7 d" and len(s.age_buckets) == 7
+    assert [label for label, _ in s.age_buckets][0] == "0–7 d" and len(s.age_buckets) == 7
     assert s.older_than_year == 1
     assert s.median_patch_age_days == 5  # sorted [0, 5], index 1
     assert s.cvss_bins == {9: 1}

@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 from nessus_report.db.models import User
 from nessus_report.services.audit import record_event
 from nessus_report.services.users import (
-    UserError, authenticate, change_password, create_user, user_count,
+    UserError,
+    authenticate,
+    change_password,
+    create_user,
+    user_count,
 )
 from nessus_report.web.auth import current_user, flash, get_session, log_in, require_user
 from nessus_report.web.templating import render

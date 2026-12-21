@@ -145,6 +145,12 @@ code, pre {
   color: var(--brand-cyan);
   flex-shrink: 0;
 }
+.topbar .brand-logo {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
 .topbar nav {
   display: flex;
   align-items: center;
@@ -1347,3 +1353,5 @@ label:has(+ :is(input, select, textarea)[required])::after {
 .hero-3d-card .hud-stat { display: flex; flex-direction: column; line-height: 1.2; }
 .hero-3d-card .hud-value { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
 .hero-3d-card .hud-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }
+
+.site-footer { margin: 24px 0 16px; text-align: center; font-size: 0.72rem; color: var(--muted); opacity: 0.8; font-variant-numeric: tabular-nums; }

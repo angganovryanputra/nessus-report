@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -21,7 +24,16 @@ jobs:
           python -m playwright install chromium
       - name: Syntax check
         run: python -m compileall -q src tests scripts
-      - name: Lint with ruff (best-effort)
-        run: ruff check src tests scripts || true
+      - name: Lint with ruff
+        run: ruff check src tests scripts
       - name: Run pytest
         run: pytest -q --tb=short
+
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color

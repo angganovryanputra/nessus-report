@@ -2,9 +2,9 @@ import re
 from datetime import date
 
 from sqlalchemy import select
+from webhelpers import JPG, PNG, SVG, csrf
 
 from nessus_report.db.models import Client, InventoryEntry, Request
-from webhelpers import JPG, PNG, SVG, csrf
 
 
 def _db(app):

@@ -1,28 +1,26 @@
 from __future__ import annotations
 
 import asyncio
-import os
-import sqlite3
-import tempfile
-import threading
 import uuid
-import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
-from nessus_report.db.models import AuditEvent, Setting, User
+from nessus_report.db.models import AuditEvent, Host, Setting, User
+from nessus_report.db.models import Report as Rep
 from nessus_report.db.models import Request as Req
 from nessus_report.engine.render.assets import default_consultant_logo_uri
 from nessus_report.engine.render.context import CONSULTANT_DEFAULT
 from nessus_report.integrations.nessus import NessusAuthError, NessusError, generate_api_keys
+from nessus_report.services import updates
 from nessus_report.services.audit import export_audit_csv, record_event
+from nessus_report.services.backup import BackupError, write_backup
 from nessus_report.services.images import ImageError, delete_image, save_image
 from nessus_report.services.nessus_conn import (
     _stored,
@@ -39,7 +37,6 @@ from nessus_report.web.routes.requests import clear_scans_cache
 from nessus_report.web.templating import read_upload, render
 
 router = APIRouter(prefix="/settings")
-_BACKUP_LOCK = threading.Lock()
 
 # Looked up at call time so tests can replace them.
 KEYGEN = generate_api_keys
@@ -233,30 +230,10 @@ def download_backup(request: Request, me: User = Depends(require_admin),
     tmp_root = Path(settings.data_dir) / "tmp"
     tmp_root.mkdir(parents=True, exist_ok=True)
     zip_path = tmp_root / f"backup-{uuid.uuid4().hex}.zip"
-    with _BACKUP_LOCK:
-        try:
-            with tempfile.TemporaryDirectory(dir=tmp_root) as tmp_dir:
-                snap_path = Path(tmp_dir) / "app.db"
-                src = sqlite3.connect(str(db_path), timeout=30.0)
-                dst = sqlite3.connect(str(snap_path), timeout=30.0)
-                try:
-                    src.backup(dst, pages=500)
-                    row = dst.execute("PRAGMA quick_check").fetchone()
-                    if not row or row[0] != "ok":
-                        raise HTTPException(status_code=500, detail="Database snapshot failed integrity check.")
-                finally:
-                    dst.close()
-                    src.close()
-                with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                    zf.write(snap_path, arcname="app.db")
-                    assets_dir = Path(settings.data_dir) / "assets"
-                    if assets_dir.is_dir():
-                        for p in sorted(assets_dir.iterdir()):
-                            if p.is_file() and not p.is_symlink() and not p.name.endswith(".tmp"):
-                                zf.write(p, arcname=f"assets/{p.name}")
-        except BaseException:
-            _unlink_quietly(zip_path)
-            raise
+    try:
+        write_backup(Path(settings.data_dir), zip_path)
+    except BackupError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
     record_event(session, action="backup.download", actor=me, request=request)
     session.commit()
     ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
@@ -439,3 +416,125 @@ def remove_nessus(request: Request, me: User = Depends(require_admin),
     clear_scans_cache()
     flash(request, "Nessus keys removed.")
     return RedirectResponse("/settings/nessus", status_code=303)
+
+
+# --- Updates ----------------------------------------------------------------
+
+KEEP_PRE_UPDATE_BACKUPS = 5
+
+
+NO_NEWER_IMAGE = ("No newer image was available. If a build was just pushed, it may still be "
+                  "publishing — try again in a few minutes.")
+
+
+def _http_client(request: Request, *, trust_env: bool) -> httpx.Client:
+    return httpx.Client(timeout=5.0, trust_env=trust_env,
+                        transport=getattr(request.app.state, "update_transport", None))
+
+
+def _check_client(request: Request) -> httpx.Client:
+    """For the registry lookup: honours HTTP(S)_PROXY like any outbound call."""
+    return _http_client(request, trust_env=True)
+
+
+def _updater_client(request: Request) -> httpx.Client:
+    """For the updater sidecar: never via a proxy, so its Bearer token stays on the
+    compose network (and ``updater`` is not resolved by a proxy)."""
+    return _http_client(request, trust_env=False)
+
+
+def _updates_page(request: Request, status_code: int = 200, *, status=None, **ctx):
+    settings = request.app.state.settings
+    if status is None:
+        with _check_client(request) as client:
+            status = updates.check_latest(settings, client)
+    blocked = _apply_blocker(settings, status)
+    return render(request, "settings_updates.html", status_code, status=status,
+                  blocked=blocked, has_token=bool(settings.updater_token), **ctx)
+
+
+def _apply_blocker(settings, status) -> str | None:
+    """Why the Update button is disabled (the updater is never called in these cases)."""
+    if not settings.updater_token:
+        return "UPDATER_TOKEN is not set in .env, so the updater cannot be asked to update."
+    if status.state == "pinned":
+        return updates.pin_reason(settings)
+    if status.state == "dev":
+        return "This is a development build; there is nothing to update."
+    return None
+
+
+def _active_jobs(session: Session) -> list[tuple[str, int]]:
+    rows = session.execute(
+        select(Req.ticket_no, func.count(Rep.id))
+        .join(Host, Host.request_id == Req.id).join(Rep, Rep.host_id == Host.id)
+        .where(Rep.status.in_(("pending", "running")))
+        .group_by(Req.id, Req.ticket_no).order_by(Req.ticket_no)
+    ).all()
+    return [(t, n) for t, n in rows]
+
+
+def _prune_pre_update_backups(backups: Path) -> None:
+    files = sorted(backups.glob("pre-update-*.zip"), key=lambda p: p.name, reverse=True)
+    for old in files[KEEP_PRE_UPDATE_BACKUPS:]:
+        _unlink_quietly(old)
+
+
+@router.get("/updates")
+def updates_page(request: Request, _: User = Depends(require_admin)):
+    return _updates_page(request)
+
+
+@router.post("/updates/check")
+def updates_check(_: User = Depends(require_admin)):
+    updates.clear_cache()
+    return RedirectResponse("/settings/updates", status_code=303)
+
+
+@router.post("/updates/apply")
+def updates_apply(request: Request, force: str = Form(""),
+                  me: User = Depends(require_admin), session: Session = Depends(get_session)):
+    settings = request.app.state.settings
+    build = updates.get_build_info()
+    # Local facts and the cache only: applying must not wait on the registry.
+    probe = updates.peek_status(settings, build)
+    reason = _apply_blocker(settings, probe)
+    if reason:
+        return _updates_page(request, 409, status=probe, apply_error=reason)
+    active = _active_jobs(session)
+    if active and force != "1":
+        return _updates_page(request, 409, status=probe, active_jobs=active)
+    db_path = Path(settings.data_dir) / "app.db"
+    if not db_path.is_file():
+        return _updates_page(request, 500, status=probe, apply_error="Database file not found.")
+    backups = Path(settings.data_dir) / "backups"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    dest = backups / f"pre-update-{stamp}.zip"
+    try:
+        write_backup(Path(settings.data_dir), dest)
+    except BackupError as e:
+        return _updates_page(request, 500, status=probe, apply_error=str(e))
+    _prune_pre_update_backups(backups)
+    to_sha = updates.cached_latest_sha(settings)
+    record_event(
+        session, action="update.apply", actor=me, request=request,
+        detail=f"from={build.commit[:7]}, to={(to_sha or '?')[:7]}, channel={settings.image_tag}"
+               f"{', forced' if active else ''}, backup={dest.name}",
+    )
+    session.commit()
+    try:
+        with _updater_client(request) as client:
+            outcome = updates.trigger_update(settings, client)
+    except updates.UpdateError as e:
+        record_event(session, action="update.failed", actor=me, request=request,
+                     detail=f"error={e}, backup={dest.name}")
+        session.commit()
+        return _updates_page(request, 502, status=probe, apply_error=str(e), backup_name=dest.name)
+    if outcome == "no_change":
+        record_event(session, action="update.no_change", actor=me, request=request,
+                     detail=f"outcome=no_change, from={build.commit[:7]}, "
+                            f"channel={settings.image_tag}, backup={dest.name}")
+        session.commit()
+        return _updates_page(request, 200, status=probe, update_note=NO_NEWER_IMAGE,
+                             backup_name=dest.name)
+    return _updates_page(request, 202, status=probe, updating=True, backup_name=dest.name)

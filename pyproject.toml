@@ -31,7 +31,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio", "ruff", "mypy"]
+dev = ["pytest", "pytest-asyncio", "ruff", "mypy", "pyyaml"]
 
 [project.scripts]
 nessus-report = "nessus_report.cli:app"
@@ -57,6 +57,14 @@ src = ["src", "tests", "scripts"]
 [tool.ruff.lint]
 select = ["E", "F", "B", "W", "I"]
 ignore = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI / Typer declare parameters through call-expression defaults
+extend-immutable-calls = [
+  "fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query",
+  "fastapi.Path", "fastapi.Body", "fastapi.Header", "fastapi.Cookie",
+  "typer.Argument", "typer.Option",
+]
 
 [tool.mypy]
 python_version = "3.12"

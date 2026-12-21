@@ -10,7 +10,9 @@ from nessus_report.db.session import SessionLocal, init_db, make_engine
 from nessus_report.engine.models import HostData
 from nessus_report.services import storage
 from nessus_report.services.storage import (
-    ClientHasRequestsError, HasRetestsError, RequestBusyError,
+    ClientHasRequestsError,
+    HasRetestsError,
+    RequestBusyError,
 )
 
 

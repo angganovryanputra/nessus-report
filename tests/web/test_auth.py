@@ -1,17 +1,16 @@
 import time
 from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from webhelpers import KEY, PNG, SVG, csrf, do_setup, login
 
 from nessus_report.config import Settings
 from nessus_report.db.models import Client, Request, Setting, User
 from nessus_report.db.session import SessionLocal, init_db, make_engine
 from nessus_report.web import app as web_app
 from nessus_report.web.app import create_app
-import pytest
-
-from webhelpers import KEY, PNG, SVG, csrf, do_setup, login
 
 
 def _db(app):
@@ -23,7 +22,7 @@ def _db(app):
 def test_healthz_is_public(client):
     r = client.get("/healthz")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json()["status"] == "ok"
 
 
 def test_unauthenticated_clients_redirects_to_login(client):
