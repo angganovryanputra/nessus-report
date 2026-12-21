@@ -2,14 +2,11 @@
 {% from "_icons.html" import icon %}
 {% block title %}{{ _("Settings") }} — Nessus Report{% endblock %}
 {% block content %}
+{% include "_settings_tabs.html" %}
 <div class="page-header">
   <div>
     <h1>{{ _("System Settings") }}</h1>
     <p class="sub">{{ _("Configure consultant branding, Nessus API connection, and portal users.") }}</p>
-  </div>
-  <div class="row">
-    <a class="button secondary" href="/settings/audit">{{ _("Audit Log") }}</a>
-    <a class="button secondary" href="/settings/nessus">{{ _("Nessus Connection") }}</a>
   </div>
 </div>
 

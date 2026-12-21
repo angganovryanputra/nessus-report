@@ -3,11 +3,7 @@
 {% block title %}{{ _("Audit Log") }} — Nessus Report{% endblock %}
 {% block main_class %}main-wide{% endblock %}
 {% block content %}
-<div class="breadcrumb">
-  <a href="/settings">{{ _("Settings") }}</a>
-  <span class="sep">/</span>
-  <span>{{ _("Audit Log") }}</span>
-</div>
+{% include "_settings_tabs.html" %}
 
 <div class="page-header">
   <div>

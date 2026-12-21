@@ -1,11 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Updates") }} — Nessus Report{% endblock %}
 {% block content %}
-<div class="breadcrumb">
-  <a href="/settings">{{ _("Settings") }}</a>
-  <span class="sep">/</span>
-  <span>{{ _("Updates") }}</span>
-</div>
+{% include "_settings_tabs.html" %}
 
 <div class="page-header">
   <div>

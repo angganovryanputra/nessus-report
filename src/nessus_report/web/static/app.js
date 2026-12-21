@@ -165,4 +165,33 @@
     });
   });
   syncToggles();
+
+  // 6. Off-canvas sidebar on narrow screens: the menu button opens it, the scrim,
+  //    the close button and Escape shut it, and focus returns to the menu button.
+  var opener = document.querySelector("[data-nav-toggle]");
+  var sidebar = document.getElementById("sidebar");
+  var scrim = document.querySelector(".nav-scrim");
+  function setNav(open) {
+    if (!opener || !sidebar) return;
+    document.body.classList.toggle("nav-open", open);
+    opener.setAttribute("aria-expanded", open ? "true" : "false");
+    if (scrim) scrim.hidden = !open;
+    if (open) {
+      var first = sidebar.querySelector("nav a, .nav-close");
+      if (first) first.focus();
+    } else if (sidebar.contains(document.activeElement)) {
+      opener.focus();
+    }
+  }
+  if (opener && sidebar) {
+    opener.addEventListener("click", function () {
+      setNav(!document.body.classList.contains("nav-open"));
+    });
+    document.querySelectorAll("[data-nav-close]").forEach(function (el) {
+      el.addEventListener("click", function () { setNav(false); });
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && document.body.classList.contains("nav-open")) setNav(false);
+    });
+  }
 })();

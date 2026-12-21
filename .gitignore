@@ -22,3 +22,8 @@ build/
 
 # uv lock file (the project installs with `uv pip install` / pip, not `uv sync`)
 uv.lock
+
+# Superdesign scratch
+.superdesign/tmp/
+.superdesign/init/
+.playwright-mcp/

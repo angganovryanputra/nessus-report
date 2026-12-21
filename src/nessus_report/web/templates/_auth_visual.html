@@ -1,0 +1,22 @@
+{# Sign-in visual: a quiet grid of hosts with one Scan Cyan sweep that lights a few
+   findings in severity colours. Pure CSS (strict CSP); motion stops with reduced motion. #}
+{% set hot = {3: 's2', 14: 's4', 19: 's1', 28: 's3', 33: 's2', 41: 's1', 46: 's4', 52: 's2', 58: 's3', 63: 's1', 71: 's2', 77: 's3', 85: 's4', 90: 's1'} %}
+<div class="auth-visual">
+  <a class="brand" href="/">
+    <img class="brand-logo" src="/static/logo.png?v={{ asset_v }}" width="36" height="36" alt="">
+    <span>{{ _("Nessus Report") }}</span>
+  </a>
+  <div class="scan-field" aria-hidden="true">
+    <span class="scan-line"></span>
+    {% for i in range(96) %}<i class="c{{ i % 12 }}{% if i in hot %} hot {{ hot[i] }}{% endif %}"></i>{% endfor %}
+  </div>
+  <div class="auth-copy">
+    <h1>{{ _("From Nessus scan to client-ready report.") }}</h1>
+    <p>{{ _("Import a scan, review every host, then generate branded PDF reports and the executive summary for each client.") }}</p>
+    <ol class="auth-steps">
+      <li>{{ _("Import scan") }}</li>
+      <li>{{ _("Review hosts") }}</li>
+      <li>{{ _("Generate reports") }}</li>
+    </ol>
+  </div>
+</div>

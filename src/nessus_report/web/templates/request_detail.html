@@ -19,10 +19,14 @@
       <span class="badge">{{ tm(kinds.get(req.kind, req.kind)) }}</span>
       <span class="badge">{{ (req.report_language or req.client.report_language or 'en') | upper }}</span>
     </div>
-    <p class="sub">
-      {{ _("Client:") }} <strong>{{ req.client.name }}</strong> {{ _("&middot; Requester:") }} {{ req.requester }} {{ _("&middot; Assessor:") }} {{ req.assessor }} {{ _("&middot; Date:") }} {{ req.report_date }} {{ _("&middot; Classification:") }} {{ req.classification }}
-      {% if parent %} {{ _("&middot; Parent:") }} <a href="/requests/{{ parent.id }}">{{ parent.ticket_no }}</a>{% endif %}
-    </p>
+    <dl class="meta-list">
+      <div><dt>{{ _("Client") }}</dt><dd>{{ req.client.name }}</dd></div>
+      <div><dt>{{ _("Requester") }}</dt><dd>{{ req.requester }}</dd></div>
+      <div><dt>{{ _("Assessor") }}</dt><dd>{{ req.assessor }}</dd></div>
+      <div><dt>{{ _("Report date") }}</dt><dd>{{ req.report_date }}</dd></div>
+      <div><dt>{{ _("Classification") }}</dt><dd>{{ req.classification }}</dd></div>
+      {% if parent %}<div><dt>{{ _("Retest of") }}</dt><dd><a href="/requests/{{ parent.id }}">{{ parent.ticket_no }}</a></dd></div>{% endif %}
+    </dl>
   </div>
 
   <div class="row">
@@ -56,6 +60,31 @@
   </div>
 </div>
 
+
+{# Where this request is in the report workflow; the next action sits in the header. #}
+{% set st = req.status %}
+{% set imported = st not in ('draft', 'waiting_scan', 'importing') and hosts %}
+{% set reviewed = st in ('generating', 'generated', 'archived') %}
+{% set rendered = st in ('generated', 'archived') %}
+<ol class="rail" aria-label="{{ _('Report workflow') }}">
+  <li class="rail-step {% if imported %}is-done{% elif st == 'failed' %}is-failed{% else %}is-current{% endif %}{% if st == 'importing' %} is-live{% endif %}">
+    <strong>{{ _("Scan imported") }}</strong>
+    <span>{% if imported %}{{ _("{n} host(s)", n=hosts|length) }}{% else %}{{ tm(labels.get(st, st)) }}{% endif %}</span>
+  </li>
+  <li class="rail-step {% if reviewed %}is-done{% elif st == 'imported' %}is-current{% endif %}">
+    <strong>{{ _("Hosts reviewed") }}</strong>
+    <span>{% if unnamed %}{{ _("{n} unnamed", n=unnamed) }}{% elif hosts %}{{ _("{n} of {total} hosts selected", n=selected_count, total=hosts|length) }}{% else %}&nbsp;{% endif %}</span>
+  </li>
+  <li class="rail-step {% if rendered %}is-done{% elif st == 'generating' %}is-current is-live{% elif st == 'failed' and hosts %}is-failed{% endif %}">
+    <strong>{{ _("Reports generated") }}</strong>
+    <span>{% if counts.total %}{{ counts.done }} / {{ counts.total }} {{ _("reports done") }}{% else %}&nbsp;{% endif %}</span>
+  </li>
+  <li class="rail-step {% if st == 'archived' %}is-done{% elif st == 'generated' %}is-current{% endif %}">
+    <strong>{{ _("Delivered") }}</strong>
+    <span>{% if st == 'archived' %}{{ tm(labels.get(st, st)) }}{% elif st == 'generated' %}{{ _("Download the ZIP for the client") }}{% else %}&nbsp;{% endif %}</span>
+  </li>
+</ol>
+
 {% if req.error %}
 <div class="error" role="alert">{{ req.error }}</div>
 {% endif %}
@@ -66,7 +95,7 @@
 </div>
 {% endif %}
 
-<div class="progress-banner">
+<div class="progress-banner" {% if not polling and not counts.total %}hidden{% endif %}>
   <div class="progress-meta">
     <p id="progress" class="small" data-request-id="{{ req.id }}" data-poll="{{ '1' if polling else '0' }}" data-status="{{ req.status }}">
       <strong>{{ tm(labels.get(req.status, req.status)) }}</strong>
@@ -146,7 +175,7 @@
       <h2>{{ _("Hosts") }}</h2>
       <p class="muted small">
         {{ _("{n} of {total} hosts selected", n=selected_count, total=hosts|length) }}
-        {% if unnamed %} &middot; <span class="badge badge-warn">{{ _("{n} unnamed", n=unnamed) }}</span>{% endif %}
+        {% if unnamed %} <span class="badge badge-warn">{{ _("{n} unnamed", n=unnamed) }}</span>{% endif %}
       </p>
     </div>
     {% if hosts and (not user or user.can_edit) %}
@@ -214,7 +243,7 @@
     <p class="muted">{{ _("No hosts match these filters.") }}</p>
     {% else %}
     <div class="table-scroll">
-      <table>
+      <table class="hosts-table">
         <thead>
           <tr>
             <th><input type="checkbox" id="select-all" aria-label="{{ _('Select all visible hosts') }}"></th>

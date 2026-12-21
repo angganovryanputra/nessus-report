@@ -72,7 +72,7 @@ Designed for internal VA/PT teams and SOCs running on dedicated Mini PCs (such a
 - **Bilingual Reporting (`en` / `id`):** Per-client default language with per-request override (`English` or `Bahasa Indonesia`), localized covers, dates, TOC, risk grades, SLA policy, charts, narratives, and appendices.
 - **Excel (`.xlsx`) &amp; CSV Remediation Trackers:** Two-sheet styled Excel workbook (`Executive Summary` + `Findings Tracker` with computed SLA due dates, KEV flags, and `Owner` / `Remediation Status` / `Notes` columns), protected against spreadsheet formula injection (`=`, `+`, `-`, `@`).
 - **Mini PC Efficiency Architecture:** Single shared lazy Playwright Chromium instance (auto-closes when idle, auto-restarts on crash/render cap), event-driven `WorkerPool` wakeups (zero SQLite idle write polling), compact `ServiceItem` BLOB serialization, deferred `Host.data_gz` loading, and NVMe-safe incremental vacuum.
-- **Enterprise Operator Workbench &amp; Security:** Responsive strict-CSP web UI with dark slate navigation, bulk quick-select tools, stale-PDF detection banner after metadata edits, Retry Failed &amp; Cancel Queue actions, self-service password rotation (`/account/password`), admin user password resets, online SQLite + `assets/` ZIP backup (`/settings/backup`), and admin RBAC guardrails on destructive actions.
+- **Enterprise Operator Workbench &amp; Security:** Responsive strict-CSP web UI with a left sidebar (off-canvas drawer on tablets and phones), a report-workflow lane on the dashboard, a four-step progress rail on each request, self-hosted IBM Plex fonts, bulk quick-select tools, stale-PDF detection banner after metadata edits, Retry Failed &amp; Cancel Queue actions, self-service password rotation (`/account/password`), admin user password resets, online SQLite + `assets/` ZIP backup (`/settings/backup`), and admin RBAC guardrails on destructive actions.
 - **Validation &amp; Retest Integrity:** Streaming XML parser validates host counts before rendering (`reconcile()`). Retests match hosts by IP and categorize Fixed, Partially Fixed, Still Open, and New findings alongside scan authentication parity checks.
 
 ## Quick start
@@ -149,7 +149,7 @@ Open `/login`, sign in as `admin` with the password the seed script printed (or 
 4. **Host Workbench (`/requests/{id}`):** Filter hosts, paste server names (`IP<TAB>Name`), quick-select by valid/critical/unnamed/CIDR, save names, **Generate selected**, **Retry failed**, **Cancel pending**, or download **Executive Summary PDF**, **ZIP**, **Excel (.xlsx)**, and **CSV**.
 5. **Storage (`/storage`):** Inspect disk usage (`data/` vs volume) and archive old request artifacts (`admin` only for bulk cleanup) while preserving `Host.data_gz` in SQLite for future retests and exports.
 6. **Security Command Center (`/overview`):** Three.js 3D view of clients and hosts by severity, with a fallback table when WebGL is unavailable. It honours reduced motion, has a Pause/Resume toggle, and reads only scalar host columns. Three.js is vendored under `web/static/vendor` (no CDN), so the strict CSP is unchanged. The dashboard (`/`) shows a smaller live 3D card of the same data.
-7. **Theme:** The topbar toggle switches Light/Dark and the choice is kept in the browser.
+7. **Theme:** The toggle at the bottom of the sidebar (top right on the sign-in page) switches Light/Dark and the choice is kept in the browser.
 8. **Cover colour:** Per request in the form, or from the CLI with `--brand-color #RRGGBB`. Anything not matching `#RRGGBB` is rejected.
 
 ## What a report contains
@@ -338,7 +338,7 @@ No. Updating replaces the image only; `./data` and `.env` are mounted from the h
 Restarting a container on a new image needs Docker access, and the app should not have it: a bug in the web app would then mean control of the host. Only the `updater` sidecar mounts `/var/run/docker.sock`. It publishes no port, only answers `POST /v1/update` with the bearer token, and touches only containers labelled for it. To opt out of in-app updates, pin `IMAGE_TAG` (for example a version or `sha-<7>`), which disables the Update button. Removing the `updater` service also works, and drops the `UPDATER_TOKEN` requirement because only that service references it, but the button then stays enabled and fails with "updater unreachable" after writing the backup.
 
 **How do I change the report language?**
-Per client under *Clients* (default language), or per request in the new-request form. Both `en` and `id` are available; the CLI takes `--lang en|id`. The UI language is a separate toggle in the top bar.
+Per client under *Clients* (default language), or per request in the new-request form. Both `en` and `id` are available; the CLI takes `--lang en|id`. The UI language is a separate toggle at the bottom of the sidebar.
 
 **Which cover should I use?**
 Covers A to I differ in layout only; the findings are identical. Set a default per client and override it per request. The cover choice does not change the data.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import mimetypes
 import os
 import re
 import threading
@@ -37,6 +38,9 @@ from nessus_report.web.routes import settings as settings_routes
 from nessus_report.web.templating import render, set_display_tz
 from nessus_report.worker import queue
 from nessus_report.worker.runner import WorkerPool
+
+# Self-hosted UI fonts (static/fonts); some platforms lack this mapping.
+mimetypes.add_type("font/woff2", ".woff2")
 
 log = logging.getLogger(__name__)
 
@@ -275,6 +279,7 @@ def create_app(settings: Settings | None = None, start_background: bool = True) 
             request,
             "error.html",
             status_code=exc.status_code,
+            code=exc.status_code,
             title=title,
             detail=detail,
         )

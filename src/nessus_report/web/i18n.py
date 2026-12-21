@@ -684,6 +684,43 @@ ID.update({
     "Leave blank to use the client brand colour.": "Kosongkan untuk memakai warna merek klien.",
 })
 
+# UI revamp 2026-12: sidebar shell, sign-in page, workflow lane and request rail.
+ID.update({
+    "Work": "Pekerjaan",
+    "System": "Sistem",
+    "New": "Baru",
+    "Open menu": "Buka menu",
+    "Close menu": "Tutup menu",
+    "Report workflow": "Alur laporan",
+    "Settings sections": "Bagian pengaturan",
+    "General": "Umum",
+    "Error {code}": "Galat {code}",
+    "Import scan": "Impor scan",
+    "Review hosts": "Periksa host",
+    "Generate reports": "Buat laporan",
+    "Delivered": "Terkirim",
+    "Scan imported": "Scan diimpor",
+    "Hosts reviewed": "Host diperiksa",
+    "Reports generated": "Laporan dibuat",
+    "Reports generated or archived.": "Laporan sudah dibuat atau diarsipkan.",
+    "Nothing waiting for a scan.": "Tidak ada yang menunggu scan.",
+    "No imported scans to review.": "Tidak ada scan yang perlu diperiksa.",
+    "No reports rendering right now.": "Tidak ada laporan yang sedang dibuat.",
+    "{n} failed, open the request to retry.": "{n} gagal, buka request untuk mencoba lagi.",
+    "{n} request(s)": "{n} request",
+    "{n} host(s)": "{n} host",
+    "Total requests": "Total request",
+    "In queue": "Dalam antrean",
+    "Retest of": "Retest dari",
+    "Download the ZIP for the client": "Unduh ZIP untuk klien",
+    "From Nessus scan to client-ready report.": "Dari scan Nessus ke laporan siap kirim.",
+    "Import a scan, review every host, then generate branded PDF reports and the executive summary for each client.":
+        "Impor scan, periksa setiap host, lalu buat laporan PDF bermerek dan ringkasan eksekutif untuk setiap klien.",
+    "Use your Nessus Report account.": "Gunakan akun Nessus Report Anda.",
+    "Forgot your password? Ask an administrator to reset it in Settings.":
+        "Lupa password? Minta administrator mengaturnya ulang di Pengaturan.",
+})
+
 _CATALOGS = {"id": ID}
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
