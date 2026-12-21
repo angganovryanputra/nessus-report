@@ -1518,6 +1518,11 @@ form > .row:last-child { margin-top: 16px; }
 }
 .hosts-table { min-width: 900px; }
 .hosts-table input[type=text] { min-width: 160px; }
+/* Report cell: status and Generate on one line, aligned like the other cells */
+.hosts-table td.row { display: table-cell; white-space: nowrap; }
+.hosts-table td.row > * { vertical-align: middle; }
+.hosts-table td.row > * + * { margin-left: 8px; }
+.hosts-table td:nth-child(4) { min-width: 180px; }
 
 /* Toasts: flash messages that confirm an action, then get out of the way */
 .toast-region {
