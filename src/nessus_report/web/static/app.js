@@ -229,4 +229,79 @@
     if (close) close.addEventListener("click", function () { stop(); dismissToast(toast); });
     start();
   });
+  // 8a. Clickable table rows: a click on a row (not on a link, button or field inside
+  //     it, and not while selecting text) opens the row's data-href. Ctrl/meta/middle
+  //     click opens a new tab. The real <a> in the row stays as the keyboard path.
+  var rowSkip = "a, button, input, select, textarea, label, summary, details";
+  function rowTarget(ev) {
+    var el = ev.target;
+    if (!el || !el.closest) return null;
+    var row = el.closest("tr[data-href]");
+    if (!row || el.closest(rowSkip)) return null;
+    var sel = window.getSelection ? window.getSelection().toString() : "";
+    if (sel) return null;
+    return row;
+  }
+  document.addEventListener("click", function (ev) {
+    if (ev.button !== 0) return;
+    var row = rowTarget(ev);
+    if (!row) return;
+    var href = row.getAttribute("data-href");
+    if (ev.ctrlKey || ev.metaKey) window.open(href, "_blank", "noopener");
+    else window.location.href = href;
+  });
+  document.addEventListener("auxclick", function (ev) {
+    if (ev.button !== 1) return;
+    var row = rowTarget(ev);
+    if (row) window.open(row.getAttribute("data-href"), "_blank", "noopener");
+  });
+
+  // 8b. Copy buttons: [data-copy] copies its value. Uses the async clipboard API in a
+  //     secure context, otherwise a temporary off-screen textarea (plain-http LAN use).
+  var copyLive = null;
+  function announce(text) {
+    if (!copyLive) {
+      copyLive = document.createElement("div");
+      copyLive.className = "sr-only";
+      copyLive.setAttribute("role", "status");
+      copyLive.setAttribute("aria-live", "polite");
+      document.body.appendChild(copyLive);
+    }
+    copyLive.textContent = "";
+    window.setTimeout(function () { copyLive.textContent = text; }, 30);
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.left = "-1000px";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function copyDone(btn, ok) {
+    if (ok) {
+      btn.classList.add("is-copied");
+      window.setTimeout(function () { btn.classList.remove("is-copied"); }, 1500);
+    }
+    announce(window.uiT(ok ? "Copied" : "Copy failed"));
+  }
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest("[data-copy]") : null;
+    if (!btn) return;
+    var text = btn.getAttribute("data-copy");
+    if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () { copyDone(btn, true); },
+        function () { copyDone(btn, fallbackCopy(text)); }
+      );
+    } else {
+      copyDone(btn, fallbackCopy(text));
+    }
+  });
 })();

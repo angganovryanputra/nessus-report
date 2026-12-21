@@ -618,6 +618,7 @@ JS_KEYS = (
     "WebGL unavailable — showing table view", "Open 3D Command Center", "3D Overview",
     "Critical hosts", "Hosts with findings", "Loading telemetry...", "Could not load telemetry.",
     "Hosts", "Requests", "Clients", "Status", "Findings",
+    "Copied", "Copy failed",
 )
 ID.update({
     "Highest-risk hosts": "Host berisiko tertinggi",
@@ -804,6 +805,14 @@ def safe_next(path: str | None) -> str:
         return "/"
     return p
 
+
+ID.update({
+    "Copy {label}": "Salin {label}",
+    "Copied": "Disalin",
+    "Copy failed": "Gagal menyalin",
+    "ticket number": "nomor ticket",
+    "IP address": "alamat IP",
+})
 
 __all__ = ["COOKIE", "UI_LANGS", "escape", "gettext", "js_strings", "safe_next",
            "translate_message", "ui_lang", "ui_text"]

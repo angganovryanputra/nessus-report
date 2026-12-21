@@ -25,14 +25,14 @@
 {% set lane_review = requests | selectattr('status', 'equalto', 'imported') | list %}
 {% set lane_generate = requests | selectattr('status', 'equalto', 'generating') | list %}
 {% set lane_done = requests | selectattr('status', 'in', ['generated', 'archived']) | list %}
-{% macro lane_links(items) -%}
-  {% if items %}<ul class="flow-links">{% for r in items[:3] %}<li><a href="/requests/{{ r.id }}">{{ r.ticket_no }}</a></li>{% endfor %}</ul>{% endif %}
+{% macro lane_links(items, stretch=false) -%}
+  {% if items %}<ul class="flow-links">{% for r in items[:3] %}<li><a href="/requests/{{ r.id }}"{% if stretch and items|length == 1 %} class="flow-link-stretch"{% endif %}>{{ r.ticket_no }}</a></li>{% endfor %}</ul>{% endif %}
 {%- endmacro %}
 <ol class="flow-lane" aria-label="{{ _('Report workflow') }}">
   <li class="flow-step {% if lane_import %}has-work{% endif %}">
     <p class="flow-step-title"><span class="flow-num" aria-hidden="true">1</span>{{ _("Import scan") }}</p>
     <p class="flow-count">{{ _("{n} request(s)", n=lane_import|length) }}</p>
-    {% if lane_import %}{{ lane_links(lane_import) }}{% else %}<p class="flow-note">{{ _("Nothing waiting for a scan.") }}</p>{% endif %}
+    {% if lane_import %}{{ lane_links(lane_import, true) }}{% else %}<p class="flow-note">{{ _("Nothing waiting for a scan.") }}</p>{% endif %}
   </li>
   <li class="flow-step {% if lane_review %}has-work{% endif %}">
     <p class="flow-step-title"><span class="flow-num" aria-hidden="true">2</span>{{ _("Review hosts") }}</p>
@@ -45,7 +45,7 @@
   <li class="flow-step {% if lane_generate %}has-work is-live{% endif %}">
     <p class="flow-step-title"><span class="flow-num" aria-hidden="true">3</span>{{ _("Generate reports") }}</p>
     <p class="flow-count">{{ _("{n} request(s)", n=lane_generate|length) }}</p>
-    {% if lane_generate %}{{ lane_links(lane_generate) }}{% else %}<p class="flow-note">{{ _("No reports rendering right now.") }}</p>{% endif %}
+    {% if lane_generate %}{{ lane_links(lane_generate, true) }}{% else %}<p class="flow-note">{{ _("No reports rendering right now.") }}</p>{% endif %}
     {% if failed_count %}<p class="flow-note is-bad">{{ _("{n} failed, open the request to retry.", n=failed_count) }}</p>{% endif %}
   </li>
   <li class="flow-step">
@@ -134,7 +134,7 @@
         {% for r in requests %}
         {% set st = r.status %}
         {% set badge_cls = 'badge-ok' if st == 'generated' else ('badge-bad' if st == 'failed' else ('badge-muted' if st == 'archived' else ('badge-warn' if st in ('waiting_scan', 'draft') else 'badge-info'))) %}
-        <tr data-status="{{ st }}"
+        <tr data-status="{{ st }}" data-href="/requests/{{ r.id }}"
             data-search="{{ r.ticket_no }} {{ r.client.name }} {{ r.requester }} {{ r.assessor }} {{ tm(kinds.get(r.kind, r.kind)) }} {{ tm(labels.get(st, st)) }}">
           <td>
             <a href="/requests/{{ r.id }}"><strong>{{ r.ticket_no }}</strong></a>

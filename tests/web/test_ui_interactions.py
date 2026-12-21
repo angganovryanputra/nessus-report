@@ -1,6 +1,6 @@
 """UI interaction markup: styled file pickers and disclosure panels."""
 import pytest
-from test_requests import _create, _hosts, _make_client, _rid
+from test_requests import _create, _db, _hosts, _make_client, _rid
 from webhelpers import csrf
 
 
@@ -52,3 +52,46 @@ def test_default_password_banner_stays_inline(tmp_path):
         body = c.get("/").text
     assert "still uses the default password" in body
     assert '<div class="error" role="alert">' in body
+
+
+def test_dashboard_rows_are_clickable(admin, request_id):
+    body = admin.get("/").text
+    assert f'data-href="/requests/{request_id}"' in body
+    assert "style=" not in body
+
+
+def test_client_rows_are_clickable(admin, request_id):
+    body = admin.get("/clients").text
+    assert 'data-href="/clients/' in body
+    assert "/edit\"" in body
+
+
+def test_lane_card_single_action_is_stretched(admin, app, request_id):
+    from nessus_report.db.models import Request
+
+    with _db(app) as s:
+        s.get(Request, request_id).status = "waiting_scan"
+        s.commit()
+    body = admin.get("/").text
+    assert 'class="flow-link-stretch"' in body
+
+
+def test_lane_card_with_button_is_not_stretched(admin, request_id):
+    body = admin.get("/").text
+    assert "flow-link-stretch" not in body.split("</ol>")[0].split("Review hosts", 1)[1]
+
+
+def test_copy_buttons_on_request_page(admin, request_id):
+    body = admin.get(f"/requests/{request_id}").text
+    assert 'class="copy-btn"' in body
+    assert 'data-copy="10.0.0.1"' in body
+    import re
+    assert re.search(r'data-copy="[^"]+"[^>]*aria-label="Copy ticket number"', body)
+    assert "style=" not in body
+
+
+def test_copy_strings_translated():
+    from nessus_report.web.i18n import JS_KEYS, gettext
+    assert "Copied" in JS_KEYS and "Copy failed" in JS_KEYS
+    assert gettext("Copy {label}", "id") == "Salin {label}"
+    assert gettext("Copied", "id") == "Disalin"

@@ -1554,3 +1554,30 @@ form > .row:last-child { margin-top: 16px; }
   .toast.is-leaving { transform: translateY(-6px); }
   @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 }
+
+/* Clickable rows and lane cards */
+tr[data-href] { cursor: pointer; }
+tr[data-href]:hover > td:first-child { box-shadow: inset 2px 0 0 var(--brand-primary); }
+.flow-step { transition: border-color 160ms var(--ease-ui), background-color 160ms var(--ease-ui); }
+.flow-step.has-work:hover { background: var(--row-hover); }
+.flow-link-stretch::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.flow-step:has(.flow-link-stretch) { cursor: pointer; }
+.flow-link-stretch:focus-visible { outline: none; }
+.flow-step:has(.flow-link-stretch:focus-visible) { outline: 2px solid var(--brand-primary); outline-offset: -2px; }
+
+/* Copy buttons */
+.copy-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 24px; height: 24px; min-height: 0; padding: 0; margin-left: 6px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: var(--muted); cursor: pointer; vertical-align: middle;
+  transition: background-color 120ms var(--ease-ui), color 120ms var(--ease-ui);
+}
+.copy-btn:hover { background: var(--surface-2); color: var(--ink); border-color: var(--line); }
+.copy-btn:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
+.copy-btn .copy-svg { width: 14px; height: 14px; }
+.copy-btn .copy-done { display: none; }
+.copy-btn.is-copied { color: var(--ok-fg); }
+.copy-btn.is-copied .copy-icon { display: none; }
+.copy-btn.is-copied .copy-done { display: inline-flex; }
+.ip-cell { white-space: nowrap; }

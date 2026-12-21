@@ -56,6 +56,8 @@
 <svg class="{{ cls }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
 {% elif name == 'x' %}
 <svg class="{{ cls }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+{% elif name == 'copy' %}
+<svg class="{{ cls }}" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
 {% elif name == 'check' %}
 <svg class="{{ cls }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
 {% elif name == 'scan-line' %}
@@ -71,4 +73,7 @@
 {% elif name == 'chevron-down' %}
 <svg class="{{ cls }}" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 {% endif %}
+{%- endmacro %}
+{% macro copy_button(value, label) -%}
+<button type="button" class="copy-btn" data-copy="{{ value }}" aria-label="{{ _('Copy {label}', label=label) }}" title="{{ _('Copy {label}', label=label) }}"><span class="copy-icon">{{ icon('copy', 'copy-svg') }}</span><span class="copy-done">{{ icon('check', 'copy-svg') }}</span></button>
 {%- endmacro %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% from "_icons.html" import icon, copy_button %}
 {% block title %}{{ req.ticket_no }} {{ _("— Nessus Report") }}{% endblock %}
 {% block main_class %}main-wide{% endblock %}
 {% block content %}
@@ -13,6 +13,7 @@
   <div>
     <div class="row">
       <h1>{{ req.ticket_no }}</h1>
+      {{ copy_button(req.ticket_no, _("ticket number")) }}
       {% set st = req.status %}
       {% set badge_cls = 'badge-ok' if st == 'generated' else ('badge-bad' if st == 'failed' else ('badge-muted' if st == 'archived' else ('badge-warn' if st in ('waiting_scan', 'draft') else 'badge-info'))) %}
       <span class="badge {{ badge_cls }}">{{ tm(labels.get(st, st)) }}</span>
@@ -273,7 +274,7 @@
               <input type="checkbox" class="host-check" name="selected" value="{{ h.id }}"
                      aria-label="{{ _('Select {name}', name=h.ip) }}" {% if h.selected %}checked{% endif %}>
             </td>
-            <td><code>{{ h.ip }}</code></td>
+            <td class="ip-cell"><code>{{ h.ip }}</code>{{ copy_button(h.ip, _("IP address")) }}</td>
             <td>
               <input type="text" class="inline-input" name="server_name" aria-label="{{ _('Server name for {ip}', ip=h.ip) }}"
                      value="{{ h.server_name or '' }}" placeholder="{{ h.fqdn or h.name or '' }}">
