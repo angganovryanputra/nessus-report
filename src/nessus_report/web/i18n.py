@@ -694,6 +694,7 @@ ID.update({
     "Report workflow": "Alur laporan",
     "Settings sections": "Bagian pengaturan",
     "General": "Umum",
+    "Dismiss": "Tutup",
     "Choose a file": "Pilih file",
     "or drag it here": "atau seret ke sini",
     "Error {code}": "Galat {code}",

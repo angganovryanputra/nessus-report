@@ -195,4 +195,38 @@
       if (e.key === "Escape" && document.body.classList.contains("nav-open")) setNav(false);
     });
   }
+
+  // 7. Toasts: flash messages auto-dismiss after 6s (paused while hovered or focused),
+  //    the close button removes one at once. Both fade out before leaving the DOM.
+  function dismissToast(toast) {
+    if (toast.classList.contains("is-leaving")) return;
+    toast.classList.add("is-leaving");
+    var gone = false;
+    function remove() {
+      if (gone) return;
+      gone = true;
+      var region = toast.parentNode;
+      if (region) region.removeChild(toast);
+      if (region && region.classList.contains("toast-region") && !region.querySelector("[data-toast]")) {
+        if (region.parentNode) region.parentNode.removeChild(region);
+      }
+    }
+    toast.addEventListener("transitionend", remove);
+    window.setTimeout(remove, 200);
+  }
+  document.querySelectorAll("[data-toast]").forEach(function (toast) {
+    var timer = null;
+    function start() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(function () { dismissToast(toast); }, 6000);
+    }
+    function stop() { window.clearTimeout(timer); }
+    toast.addEventListener("mouseenter", stop);
+    toast.addEventListener("mouseleave", start);
+    toast.addEventListener("focusin", stop);
+    toast.addEventListener("focusout", start);
+    var close = toast.querySelector("[data-toast-close]");
+    if (close) close.addEventListener("click", function () { stop(); dismissToast(toast); });
+    start();
+  });
 })();
