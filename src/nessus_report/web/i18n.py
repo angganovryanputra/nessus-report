@@ -378,6 +378,52 @@ ID: dict[str, str] = {
     "). Raw scan uploads, temporary PDFs, and": "). File scan mentah, PDF sementara, dan",
     "secrets are excluded.": "rahasia tidak ikut disertakan.",
     "Download backup (ZIP)": "Unduh backup (ZIP)",
+    # ---- Settings > Updates ---------------------------------------------------------
+    "Updates": "Pembaruan",
+    "The backup was kept:": "Backup tetap disimpan:",
+    "Reports are still being generated. Updating now restarts the app and requeues them.":
+        "Laporan masih dibuat. Memperbarui sekarang akan memulai ulang aplikasi dan mengantrekan ulang laporan itu.",
+    "Updating…": "Memperbarui…",
+    "The app is restarting with the new version. This page reloads when it is back.":
+        "Aplikasi dimulai ulang dengan versi baru. Halaman ini dimuat ulang saat aplikasi sudah kembali.",
+    "A backup was saved:": "Backup disimpan:",
+    "The new version did not come back in 3 minutes. To roll back, set":
+        "Versi baru tidak kembali dalam 3 menit. Untuk rollback, set",
+    "in .env and run": "di .env lalu jalankan",
+    "Current version": "Versi saat ini",
+    "Version": "Versi",
+    "Commit": "Commit",
+    "Channel (IMAGE_TAG)": "Kanal (IMAGE_TAG)",
+    "Latest version": "Versi terbaru",
+    "Update checks are turned off": "Pengecekan pembaruan dimatikan",
+    "Pinned": "Dikunci",
+    "Development build": "Build pengembangan",
+    "Cannot check right now": "Tidak bisa mengecek sekarang",
+    "Update available": "Pembaruan tersedia",
+    "Up to date": "Sudah terbaru",
+    "Release": "Rilis",
+    "Date": "Tanggal",
+    "Apply update": "Terapkan pembaruan",
+    "A backup ZIP is saved to data/backups/ first. The app restarts for a short while.":
+        "Backup ZIP disimpan ke data/backups/ lebih dulu. Aplikasi akan restart sebentar.",
+    "Update anyway, even if reports are being generated":
+        "Tetap perbarui, walau laporan sedang dibuat",
+    "Update now": "Perbarui sekarang",
+    "Check again": "Cek lagi",
+    "Cannot check for updates right now.": "Tidak bisa mengecek pembaruan sekarang.",
+    "Update checks are turned off (UPDATE_CHECK=false).":
+        "Pengecekan pembaruan dimatikan (UPDATE_CHECK=false).",
+    "Development build.": "Build pengembangan.",
+    "Pinned to IMAGE_TAG={tag}; change .env to update.":
+        "Dikunci ke IMAGE_TAG={tag}; ubah .env untuk memperbarui.",
+    "UPDATER_TOKEN is not set in .env, so the updater cannot be asked to update.":
+        "UPDATER_TOKEN belum diisi di .env, jadi updater tidak bisa diminta memperbarui.",
+    "This is a development build; there is nothing to update.":
+        "Ini build pengembangan; tidak ada yang perlu diperbarui.",
+    "The updater is unreachable.": "Updater tidak bisa dihubungi.",
+    "The updater rejected the token.": "Updater menolak token.",
+    "The updater request failed.": "Permintaan ke updater gagal.",
+    "The updater answered with HTTP {code}.": "Updater menjawab dengan HTTP {code}.",
     "Security Audit Log": "Log Audit Keamanan",
     "Authentication, role changes, configuration updates, backups, and destructive actions.":
         "Login, perubahan peran, perubahan konfigurasi, backup, dan tindakan yang menghapus data.",

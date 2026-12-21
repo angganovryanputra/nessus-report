@@ -8,15 +8,17 @@ from pathlib import Path
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
-from nessus_report.db.models import AuditEvent, Setting, User
+from nessus_report.db.models import AuditEvent, Host, Setting, User
+from nessus_report.db.models import Report as Rep
 from nessus_report.db.models import Request as Req
 from nessus_report.engine.render.assets import default_consultant_logo_uri
 from nessus_report.engine.render.context import CONSULTANT_DEFAULT
 from nessus_report.integrations.nessus import NessusAuthError, NessusError, generate_api_keys
+from nessus_report.services import updates
 from nessus_report.services.audit import export_audit_csv, record_event
 from nessus_report.services.backup import BackupError, write_backup
 from nessus_report.services.images import ImageError, delete_image, save_image
@@ -414,3 +416,103 @@ def remove_nessus(request: Request, me: User = Depends(require_admin),
     clear_scans_cache()
     flash(request, "Nessus keys removed.")
     return RedirectResponse("/settings/nessus", status_code=303)
+
+
+# --- Updates ----------------------------------------------------------------
+
+KEEP_PRE_UPDATE_BACKUPS = 5
+
+
+def _http_client(request: Request) -> httpx.Client:
+    return httpx.Client(timeout=5.0, transport=getattr(request.app.state, "update_transport", None))
+
+
+def _updates_page(request: Request, status_code: int = 200, *, status=None, **ctx):
+    settings = request.app.state.settings
+    if status is None:
+        with _http_client(request) as client:
+            status = updates.check_latest(settings, client)
+    blocked = _apply_blocker(settings, status)
+    return render(request, "settings_updates.html", status_code, status=status,
+                  blocked=blocked, has_token=bool(settings.updater_token), **ctx)
+
+
+def _apply_blocker(settings, status) -> str | None:
+    """Why the Update button is disabled (the updater is never called in these cases)."""
+    if not settings.updater_token:
+        return "UPDATER_TOKEN is not set in .env, so the updater cannot be asked to update."
+    if status.state == "pinned":
+        return updates.pin_reason(settings)
+    if status.state == "dev":
+        return "This is a development build; there is nothing to update."
+    return None
+
+
+def _active_jobs(session: Session) -> list[tuple[str, int]]:
+    rows = session.execute(
+        select(Req.ticket_no, func.count(Rep.id))
+        .join(Host, Host.request_id == Req.id).join(Rep, Rep.host_id == Host.id)
+        .where(Rep.status.in_(("pending", "running")))
+        .group_by(Req.id, Req.ticket_no).order_by(Req.ticket_no)
+    ).all()
+    return [(t, n) for t, n in rows]
+
+
+def _prune_pre_update_backups(backups: Path) -> None:
+    files = sorted(backups.glob("pre-update-*.zip"), key=lambda p: p.name, reverse=True)
+    for old in files[KEEP_PRE_UPDATE_BACKUPS:]:
+        _unlink_quietly(old)
+
+
+@router.get("/updates")
+def updates_page(request: Request, _: User = Depends(require_admin)):
+    return _updates_page(request)
+
+
+@router.post("/updates/check")
+def updates_check(_: User = Depends(require_admin)):
+    updates.clear_cache()
+    return RedirectResponse("/settings/updates", status_code=303)
+
+
+@router.post("/updates/apply")
+def updates_apply(request: Request, force: str = Form(""),
+                  me: User = Depends(require_admin), session: Session = Depends(get_session)):
+    settings = request.app.state.settings
+    build = updates.get_build_info()
+    state = ("pinned" if updates.channel_kind(settings.image_tag) == "pinned"
+             else "dev" if build.commit == "dev" else "ok")
+    # Local facts only: applying must not wait on GitHub.
+    probe = updates.UpdateStatus(current=build.commit, latest_sha=None, latest_date=None,
+                                 behind=None, error=None, state=state,
+                                 channel=settings.image_tag, version=build.version)
+    reason = _apply_blocker(settings, probe)
+    if reason:
+        return _updates_page(request, 409, status=probe, apply_error=reason)
+    active = _active_jobs(session)
+    if active and force != "1":
+        return _updates_page(request, 409, status=probe, active_jobs=active)
+    db_path = Path(settings.data_dir) / "app.db"
+    if not db_path.is_file():
+        return _updates_page(request, 500, status=probe, apply_error="Database file not found.")
+    backups = Path(settings.data_dir) / "backups"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    dest = backups / f"pre-update-{stamp}.zip"
+    try:
+        write_backup(Path(settings.data_dir), dest)
+    except BackupError as e:
+        return _updates_page(request, 500, status=probe, apply_error=str(e))
+    _prune_pre_update_backups(backups)
+    to_sha = updates.cached_latest_sha(settings)
+    record_event(
+        session, action="update.apply", actor=me, request=request,
+        detail=f"from={build.commit[:7]}, to={(to_sha or '?')[:7]}, channel={settings.image_tag}"
+               f"{', forced' if active else ''}, backup={dest.name}",
+    )
+    session.commit()
+    try:
+        with _http_client(request) as client:
+            updates.trigger_update(settings, client)
+    except updates.UpdateError as e:
+        return _updates_page(request, 502, status=probe, apply_error=str(e), backup_name=dest.name)
+    return _updates_page(request, 202, status=probe, updating=True, backup_name=dest.name)

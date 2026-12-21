@@ -36,6 +36,14 @@ class Settings(BaseSettings):
     default_operator_password: str = ""
     default_viewer_user: str = ""
     default_viewer_password: str = ""
+    # In-app updates (Settings > Updates). IMAGE_TAG is read by docker compose too; here it
+    # only tells the app which channel it follows: latest (main), stable (releases) or a pin.
+    image_tag: str = "latest"
+    update_check: bool = True
+    update_repo: str = "angganovryanputra/nessus-report"
+    updater_url: str = "http://updater:8080"
+    updater_token: str = ""
+    github_token: str = ""
 
 
 @lru_cache
