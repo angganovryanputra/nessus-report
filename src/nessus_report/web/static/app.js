@@ -18,6 +18,18 @@
     return text;
   };
 
+  //    One polite live region for the whole page: toasts (section 7) and copy
+  //    buttons (section 8b) announce through it.
+  var liveNode = document.createElement("div");
+  liveNode.className = "sr-only";
+  liveNode.setAttribute("role", "status");
+  liveNode.setAttribute("aria-live", "polite");
+  document.body.appendChild(liveNode);
+  function announce(text) {
+    liveNode.textContent = "";
+    window.setTimeout(function () { liveNode.textContent = text; }, 30);
+  }
+
   // 1. Declarative confirmation dialogs (CSP-safe: replaces inline onsubmit).
   document.addEventListener("submit", function (e) {
     var form = e.target;
@@ -93,6 +105,7 @@
       }
     }
     input.addEventListener("change", updateName);
+    updateName();
     zone.addEventListener("dragover", function (e) {
       e.preventDefault();
       zone.classList.add("drag-over");
@@ -172,15 +185,24 @@
   var opener = document.querySelector("[data-nav-toggle]");
   var sidebar = document.getElementById("sidebar");
   var scrim = document.querySelector(".nav-scrim");
-  function setNav(open) {
+  var navMain = document.querySelector("main");
+  var navBar = document.querySelector(".mobile-bar");
+  function setInert(el, on) {
+    if (!el) return;
+    if (on) el.setAttribute("inert", "");
+    else el.removeAttribute("inert");
+  }
+  function setNav(open, keepFocus) {
     if (!opener || !sidebar) return;
     document.body.classList.toggle("nav-open", open);
     opener.setAttribute("aria-expanded", open ? "true" : "false");
     if (scrim) scrim.hidden = !open;
+    setInert(navMain, open);
+    setInert(navBar, open);
     if (open) {
       var first = sidebar.querySelector("nav a, .nav-close");
       if (first) first.focus();
-    } else if (sidebar.contains(document.activeElement)) {
+    } else if (!keepFocus && sidebar.contains(document.activeElement)) {
       opener.focus();
     }
   }
@@ -194,13 +216,29 @@
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && document.body.classList.contains("nav-open")) setNav(false);
     });
+    if (window.matchMedia) {
+      var wide = window.matchMedia("(min-width: 1025px)");
+      var onWide = function () {
+        if (wide.matches && document.body.classList.contains("nav-open")) setNav(false, true);
+      };
+      if (wide.addEventListener) wide.addEventListener("change", onWide);
+      else if (wide.addListener) wide.addListener(onWide);
+    }
   }
 
   // 7. Toasts: flash messages auto-dismiss after 6s (paused while hovered or focused),
   //    the close button removes one at once. Both fade out before leaving the DOM.
+  //    Their text is announced once through the shared live region; if a dismissed
+  //    toast held focus, focus moves to <main> so it is not lost.
   function dismissToast(toast) {
     if (toast.classList.contains("is-leaving")) return;
     toast.classList.add("is-leaving");
+    if (toast.contains(document.activeElement)) {
+      var mainEl = document.getElementById("main");
+      if (mainEl) {
+        try { mainEl.focus({ preventScroll: true }); } catch (err) { mainEl.focus(); }
+      }
+    }
     var gone = false;
     function remove() {
       if (gone) return;
@@ -214,6 +252,12 @@
     toast.addEventListener("transitionend", remove);
     window.setTimeout(remove, 200);
   }
+  var toastTexts = [];
+  document.querySelectorAll("[data-toast] .toast-text").forEach(function (el) {
+    toastTexts.push((el.textContent || "").replace(/\s+/g, " ").trim());
+  });
+  // Wait a moment so screen readers have registered the new live region first.
+  if (toastTexts.length) window.setTimeout(function () { announce(toastTexts.join(" ")); }, 250);
   document.querySelectorAll("[data-toast]").forEach(function (toast) {
     var timer = null;
     function start() {
@@ -258,15 +302,6 @@
 
   // 8b. Copy buttons: [data-copy] copies its value. Uses the async clipboard API in a
   //     secure context, otherwise a temporary off-screen textarea (plain-http LAN use).
-  var copyLive = document.createElement("div");
-  copyLive.className = "sr-only";
-  copyLive.setAttribute("role", "status");
-  copyLive.setAttribute("aria-live", "polite");
-  document.body.appendChild(copyLive);
-  function announce(text) {
-    copyLive.textContent = "";
-    window.setTimeout(function () { copyLive.textContent = text; }, 30);
-  }
   function fallbackCopy(text) {
     var prev = document.activeElement;
     var ta = document.createElement("textarea");
@@ -310,7 +345,8 @@
   });
 
   // 9. Keyboard shortcuts: / search, n new request, g d / g c go to, ? help. Ignored while
-  //    typing, with modifier keys, or while another dialog is open. Esc is native to <dialog>.
+  //    typing or composing, with modifier keys, or while another dialog is open. While the
+  //    shortcuts dialog is open only ? (close) and the native Esc work.
   var shortcutsDlg = document.getElementById("shortcuts-dialog");
   function openShortcuts() {
     if (!shortcutsDlg || shortcutsDlg.open) return;
@@ -330,7 +366,10 @@
   });
   if (shortcutsDlg) {
     shortcutsDlg.addEventListener("click", function (e) {
-      if (e.target === shortcutsDlg) closeShortcuts();
+      if (e.target !== shortcutsDlg) return;
+      var r = shortcutsDlg.getBoundingClientRect();
+      var inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (!inside) closeShortcuts();
     });
   }
   function visibleSearch() {
@@ -342,6 +381,7 @@
   }
   var gPending = 0;
   document.addEventListener("keydown", function (e) {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target;
     if (t && t.closest && t.closest("input, textarea, select, [contenteditable]")) return;
@@ -350,6 +390,10 @@
       if (openDlgs[i] !== shortcutsDlg) return;
     }
     var key = e.key;
+    if (shortcutsDlg && shortcutsDlg.open) {
+      if (key === "?") { e.preventDefault(); closeShortcuts(); }
+      return;
+    }
     if (gPending && key !== "g") {
       var fresh = Date.now() - gPending < 1000;
       gPending = 0;

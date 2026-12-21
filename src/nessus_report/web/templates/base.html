@@ -37,7 +37,7 @@
     <span>{{ _("Nessus Report") }}</span>
   </a>
   {% if user.can_edit %}
-  <a class="button sm" href="/requests/new">{{ icon("plus") }} {{ _("New") }}</a>
+  <a class="button sm mobile-cta" href="/requests/new" title="{{ _('New request') }}">{{ icon("plus") }} <span class="mobile-cta-text">{{ _("New request") }}</span></a>
   {% endif %}
 </div>
 <div class="nav-scrim" data-nav-close hidden></div>
@@ -100,7 +100,7 @@
     <div class="sidebar-tools">
       {{ theme_toggle() }}
       {{ lang_switch() }}
-      <button type="button" class="theme-toggle shortcuts-btn" data-shortcuts-open aria-haspopup="dialog"
+      <button type="button" class="icon-tool shortcuts-btn" data-shortcuts-open aria-haspopup="dialog"
               title="{{ _('Keyboard shortcuts') }}" aria-label="{{ _('Keyboard shortcuts') }}">{{ icon("keyboard", "nav-icon") }}</button>
       <span class="build-tag">v{{ bi.version }} ({{ bi.commit[:7] }})</span>
     </div>
@@ -119,7 +119,7 @@
   {{ lang_switch() }}
 </header>
 {% endif %}
-<main class="{% block main_class %}{% endblock %}">
+<main id="main" tabindex="-1" class="{% block main_class %}{% endblock %}">
   {% if not inline_messages %}{% include "_messages.html" %}{% endif %}
   {% block content %}{% endblock %}
 </main>

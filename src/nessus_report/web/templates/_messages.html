@@ -7,9 +7,9 @@
   </div>
 {% endif %}
 {% if flashes %}
-  <div class="toast-region" aria-live="polite">
+  <div class="toast-region">
   {% for msg in flashes %}
-    <div class="toast toast-ok" role="status" data-toast>
+    <div class="toast toast-ok" data-toast>
       {{ icon("check") }}
       <div class="toast-text">{{ tm(msg) }}</div>
       <button type="button" class="toast-close" data-toast-close aria-label="{{ _('Dismiss') }}">{{ icon("x") }}</button>
