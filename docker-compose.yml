@@ -1,7 +1,8 @@
 services:
   nessus-report:
-    build: .
-    image: nessus-report:latest
+    image: ghcr.io/angganovryanputra/nessus-report:${IMAGE_TAG:-latest}
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
     platform: linux/amd64
     init: true
     stop_grace_period: 30s
@@ -30,3 +31,32 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
+
+  # Pulls a newer app image and restarts the app when the app calls
+  # POST http://updater:8080/v1/update with the bearer token. It only acts on
+  # that call (no polling) and only touches containers labelled
+  # com.centurylinklabs.watchtower.enable=true. It is the only service that
+  # holds the Docker socket and it publishes no host port. It refuses
+  # requests without a valid token, so UPDATER_TOKEN must be set (setup.sh does).
+  updater:
+    image: ghcr.io/nicholas-fedor/watchtower:1.25.1
+    restart: unless-stopped
+    environment:
+      WATCHTOWER_HTTP_API_ENDPOINTS: update
+      WATCHTOWER_HTTP_API_TOKEN: ${UPDATER_TOKEN}
+      WATCHTOWER_HTTP_API_PERIODIC_POLLS: "false"
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_TIMEOUT: 30s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Private image: after `docker login ghcr.io`, uncomment so the updater can pull.
+      # - ${HOME}/.docker/config.json:/config.json:ro
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

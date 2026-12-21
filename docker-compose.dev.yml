@@ -1,0 +1,6 @@
+# Local development: build the image from source instead of pulling from GHCR.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+services:
+  nessus-report:
+    build: .
+    image: nessus-report:dev
