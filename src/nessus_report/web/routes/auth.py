@@ -16,6 +16,7 @@ from nessus_report.services.users import (
     authenticate,
     change_password,
     create_user,
+    is_static_default_password,
     user_count,
 )
 from nessus_report.web.auth import current_user, flash, get_session, log_in, require_user
@@ -177,6 +178,9 @@ def login(request: Request, username: str = Form(""), password: str = Form(""),
     record_event(session, action="auth.login.success", actor=user, request=request)
     session.commit()
     log_in(request, user)
+    if is_static_default_password(password):
+        # Cleared by the next log_in (password change re-logs in); shown on every page.
+        request.session["default_password"] = True
     return _redirect("/")
 
 

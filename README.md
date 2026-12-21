@@ -88,7 +88,7 @@ docker compose up -d
 
 On Windows run `setup.sh` in Git Bash or WSL (it is a POSIX shell script); the `docker compose` commands work in any shell.
 
-`scripts/setup.sh` copies `.env.example` to `.env`, generates a strong random `SECRET_KEY` and `UPDATER_TOKEN`, writes random passwords for the admin and operator seed accounts (printed once), sets `BIND_ADDR`, and creates `./data`. It never overwrites an existing `.env`, `SECRET_KEY` or `UPDATER_TOKEN`. Compose refuses to start while `UPDATER_TOKEN` is empty, the same way the app refuses an empty `SECRET_KEY`.
+`scripts/setup.sh` copies `.env.example` to `.env`, generates a strong random `SECRET_KEY` and `UPDATER_TOKEN`, sets `BIND_ADDR`, and creates `./data`. It never overwrites an existing `.env`, `SECRET_KEY` or `UPDATER_TOKEN`. Sign in with the [static default accounts](#default-credentials--demo-data) and change their passwords. Compose refuses to start while `UPDATER_TOKEN` is empty, the same way the app refuses an empty `SECRET_KEY`.
 
 Check service health:
 
@@ -112,16 +112,22 @@ Older installs that were built locally with `--build` need a one-time migration.
 
 ## Default credentials &amp; demo data
 
-When `DEFAULT_ADMIN_*` / `DEFAULT_OPERATOR_*` / `DEFAULT_VIEWER_*` are set in `.env`, the app creates those accounts on first boot while no user exists, and never overwrites a password later. The repository ships no fixed passwords: `scripts/setup.sh` writes random ones into `.env` and prints them once. With every password left empty, the first visit opens the one-time `/setup` wizard.
+Under Docker Compose, a fresh install (empty `./data`) creates two accounts with **static default passwords**, so you can sign in straight after `docker compose up -d`:
 
-| Role | Username | Capabilities |
-| --- | --- | --- |
-| **Admin** | `admin` | Full access: Settings, Users, Backup ZIP, Delete Client, Bulk Storage Cleanup |
-| **Operator** | `operator` | Clients, Host Inventory, Requests, PDF/Excel/CSV generation &amp; exports |
-| **Viewer** | *(optional)* | Read-only access; set `DEFAULT_VIEWER_USER` / `DEFAULT_VIEWER_PASSWORD` or create one under Settings › Users |
+| Role | Username | Default password | Capabilities |
+| --- | --- | --- | --- |
+| **Admin** | `admin` | `NessusAdmin#2026` | Full access: Settings, Users, Backup ZIP, Delete Client, Bulk Storage Cleanup |
+| **Operator** | `operator` | `NessusOperator#2026` | Clients, Host Inventory, Requests, PDF/Excel/CSV generation &amp; exports |
+| **Viewer** | *(optional)* | *(none)* | Read-only access; set `DEFAULT_VIEWER_USER` / `DEFAULT_VIEWER_PASSWORD` or create one under Settings › Users |
 
-> [!IMPORTANT]
-> Change the generated passwords after the first sign-in by clicking your username in the top-right bar (`/account/password`). Older versions of this README published fixed default passwords; if an install still uses them, change them now.
+How it works:
+
+- `docker-compose.yml` passes these defaults to the app whenever `DEFAULT_ADMIN_PASSWORD` / `DEFAULT_OPERATOR_PASSWORD` are empty in `.env`. Put your own values in `.env` to use them instead.
+- Accounts are only created while no user exists. They never overwrite a password later, so an install that already has users keeps them.
+- Outside Docker (plain `uvicorn`), nothing is seeded unless `.env` sets the passwords; the first visit then opens the one-time `/setup` wizard.
+
+> [!WARNING]
+> Everyone who has read this README knows these passwords. Change both after the first sign-in by clicking your username in the top-right bar (`/account/password`). Until you do, every page shows a red "still uses the default password" banner. Never expose an install that still uses them beyond `127.0.0.1` or your tailnet.
 
 ### Seed users &amp; synthetic demo scan locally
 
@@ -133,7 +139,7 @@ python scripts/seed_demo.py --with-demo
 python scripts/make_demo_scan.py demo.nessus
 ```
 
-Open `/login`, sign in as `admin` with the password the seed script printed (or the one in `.env`), open request `VA-2026-DEMO-01`, and test generating per-host PDFs, **Executive Summary PDF**, or **Export Excel (.xlsx)**.
+Open `/login`, sign in as `admin` with the password the seed script printed (or the one in `.env`; under Docker the default is `NessusAdmin#2026`), open request `VA-2026-DEMO-01`, and test generating per-host PDFs, **Executive Summary PDF**, or **Export Excel (.xlsx)**.
 
 ## Using the app
 
@@ -184,8 +190,8 @@ All settings live in `.env` (see [`.env.example`](.env.example)). "Default" is w
 | `LOG_LEVEL` | `INFO` | Python log level. |
 | `LOG_FORMAT` | `text` | `text` or `json` (one JSON object per line, for log collectors). |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxy addresses uvicorn trusts for `X-Forwarded-*` headers. Add your reverse proxy's IP if it is not on localhost. |
-| `DEFAULT_ADMIN_USER`, `DEFAULT_ADMIN_PASSWORD` | empty (`.env.example`: `admin` and empty; `setup.sh` generates the password) | Admin account created on first boot while no user exists. |
-| `DEFAULT_OPERATOR_USER`, `DEFAULT_OPERATOR_PASSWORD` | empty (`.env.example`: `operator` and empty; `setup.sh` generates the password) | Operator account, same rules. |
+| `DEFAULT_ADMIN_USER`, `DEFAULT_ADMIN_PASSWORD` | empty (`.env.example`: `admin` and empty; Docker Compose falls back to `admin` / `NessusAdmin#2026`) | Admin account created on first boot while no user exists. |
+| `DEFAULT_OPERATOR_USER`, `DEFAULT_OPERATOR_PASSWORD` | empty (`.env.example`: `operator` and empty; Docker Compose falls back to `operator` / `NessusOperator#2026`) | Operator account, same rules. |
 | `DEFAULT_VIEWER_USER`, `DEFAULT_VIEWER_PASSWORD` | empty | Optional read-only account, same rules; `setup.sh` does not generate its password. |
 | `NESSUS_URL`, `NESSUS_ACCESS_KEY`, `NESSUS_SECRET_KEY` | empty | Optional Nessus API connection. Values here take precedence over Settings › Nessus connection. |
 | `NESSUS_VERIFY_TLS` | `false` | Verify the Nessus TLS certificate. |

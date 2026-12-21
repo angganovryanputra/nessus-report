@@ -106,7 +106,7 @@
     <h2>Workflow in this app</h2>
     <h3>First run</h3>
     <ol>
-      <li>Open <code>/login</code> (when static seed users are set via <code>.env</code> / <code>scripts/seed_demo.py</code>) or <code>/setup</code> to create the first admin account, then update your password via your username link (<code>/account/password</code>).</li>
+      <li>Open <code>/login</code>. Under Docker a fresh install has the static accounts <code>admin</code> / <code>NessusAdmin#2026</code> and <code>operator</code> / <code>NessusOperator#2026</code> unless <code>.env</code> sets other passwords; otherwise use <code>/setup</code> to create the first admin account, then update your password via your username link (<code>/account/password</code>).</li>
       <li>In <strong>Settings</strong>, optionally upload a consultant logo (the built-in PGNCOM logo is used by default), manage users, and download online ZIP backups.</li>
       <li>In <strong>Clients</strong>, add each client with its logo, default report language (<code>EN</code> / <code>ID</code>), and default cover. There are seven: A Editorial, B Sidebar, C Image header, D Executive dark, E Formal, F Diagonal and G Split panel. All of them take their colours from the client's brand colour; C and G also use the client's cover image when one is uploaded.</li>
     </ol>

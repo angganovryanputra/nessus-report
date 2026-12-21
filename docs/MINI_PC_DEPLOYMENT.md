@@ -19,7 +19,7 @@ Target hardware reference: **GMKtec NucBox EVO-X1** (AMD Ryzen AI 9 HX 370 12C/2
    - On 8–16 GB / 4-core Mini PCs, lower `WORKERS=2` and `MEM_LIMIT=4g`.
 
 2. Seed accounts in `.env`:
-   - `scripts/setup.sh` writes a random `DEFAULT_ADMIN_PASSWORD` and `DEFAULT_OPERATOR_PASSWORD` and prints them once.
+   - Leave `DEFAULT_ADMIN_PASSWORD` and `DEFAULT_OPERATOR_PASSWORD` empty to get the static defaults (`admin` / `NessusAdmin#2026`, `operator` / `NessusOperator#2026`), or set your own.
    - Accounts are created on first container boot while no user exists. Change both passwords after the first sign-in at `/account/password`.
 
 ## 2. Pull & Start Container

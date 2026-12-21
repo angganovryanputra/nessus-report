@@ -47,16 +47,8 @@ if ! grep -Eq '^UPDATER_TOKEN=.+' .env; then
     echo "Generated UPDATER_TOKEN"
 fi
 
-# Give each seed account that has a username but no password a random one.
-# The passwords are shown once here; change them after the first sign-in.
-for role in ADMIN OPERATOR; do
-    user=$(grep "^DEFAULT_${role}_USER=" .env | head -n 1 | cut -d= -f2- || true)
-    if [ -n "$user" ] && grep -Eq "^DEFAULT_${role}_PASSWORD=$" .env; then
-        pw=$(rand_secret)
-        sed -i.bak "s|^DEFAULT_${role}_PASSWORD=$|DEFAULT_${role}_PASSWORD=$pw|" .env && rm -f .env.bak
-        echo "Generated password for '$user': $pw"
-    fi
-done
+# Seed accounts: docker-compose.yml falls back to static default passwords when
+# DEFAULT_*_PASSWORD is empty in .env, so they are not generated here.
 
 if [ "${1:-}" != "" ]; then
     if grep -q '^BIND_ADDR=' .env; then
@@ -72,4 +64,8 @@ bind_addr=$(grep '^BIND_ADDR=' .env | head -n 1 | cut -d= -f2- || true)
 [ -n "$bind_addr" ] || bind_addr="127.0.0.1"
 echo
 echo "Next: docker compose pull && docker compose up -d"
-echo "Open http://${bind_addr}:8080/login (sign in with the account printed above, or use /setup if no account is configured)."
+echo "Open http://${bind_addr}:8080/login"
+echo "Default sign-in on a fresh install (unless DEFAULT_*_PASSWORD is set in .env):"
+echo "  admin    / NessusAdmin#2026"
+echo "  operator / NessusOperator#2026"
+echo "Change both at /account/password after the first sign-in."
