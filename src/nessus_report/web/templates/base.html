@@ -69,6 +69,13 @@
   </a>
 </header>
 <main class="{% block main_class %}{% endblock %}">
+  {% if user and default_password %}
+    <div class="error" role="alert">
+      {{ icon("alert-circle") }}
+      <div>{{ _("Your account still uses the default password. Anyone who knows it can sign in.") }}
+        <a href="/account/password">{{ _("Change it now") }}</a></div>
+    </div>
+  {% endif %}
   {% for msg in flashes %}
     <div class="notice" role="status">
       {{ icon("info") }}

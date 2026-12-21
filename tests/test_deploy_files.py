@@ -25,6 +25,18 @@ def _mounts(service: dict) -> list[str]:
     return [str(v) for v in service.get("volumes", [])]
 
 
+def test_app_seeds_static_default_accounts():
+    from nessus_report.services.users import STATIC_DEFAULT_PASSWORDS
+
+    env = APP["environment"]
+    assert env["DEFAULT_ADMIN_USER"] == "${DEFAULT_ADMIN_USER:-admin}"
+    assert env["DEFAULT_OPERATOR_USER"] == "${DEFAULT_OPERATOR_USER:-operator}"
+    # An empty value in .env falls back to the static default (":-" treats empty as unset).
+    assert env["DEFAULT_ADMIN_PASSWORD"] == "${DEFAULT_ADMIN_PASSWORD:-%s}" % STATIC_DEFAULT_PASSWORDS["admin"]
+    assert env["DEFAULT_OPERATOR_PASSWORD"] == (
+        "${DEFAULT_OPERATOR_PASSWORD:-%s}" % STATIC_DEFAULT_PASSWORDS["operator"])
+
+
 def test_app_pulls_from_ghcr():
     assert APP["image"].startswith("ghcr.io/angganovryanputra/nessus-report:")
 

@@ -530,6 +530,9 @@ ID: dict[str, str] = {
         "Tidak ada host untuk dibuatkan laporan. Pilih minimal satu host yang lolos validasi.",
     "Only admins can do this.": "Hanya admin yang bisa melakukan ini.",
     "Password updated.": "Password diperbarui.",
+    "Your account still uses the default password. Anyone who knows it can sign in.":
+        "Akun Anda masih memakai password default. Siapa pun yang mengetahuinya bisa masuk.",
+    "Change it now": "Ganti sekarang",
     "Reports are already being generated. Wait until they finish, or regenerate single hosts.":
         "Laporan sedang dibuat. Tunggu sampai selesai, atau buat ulang laporan host secara terpisah.",
     "Request created. A finished scan is imported now; a running scan is imported when Nessus marks it completed.":

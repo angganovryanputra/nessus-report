@@ -15,6 +15,14 @@ from nessus_report.db.models import User
 MIN_PASSWORD = 10
 MAX_PASSWORD = 128
 VALID_ROLES = ("admin", "operator", "viewer")
+# Seed passwords docker-compose.yml falls back to when .env leaves them empty, so a fresh
+# container can be signed into straight away. Anyone signing in with one is reminded to
+# change it (see web/routes/auth.py); seeding still only happens while no user exists.
+STATIC_DEFAULT_PASSWORDS = {"admin": "NessusAdmin#2026", "operator": "NessusOperator#2026"}
+
+
+def is_static_default_password(password: str) -> bool:
+    return password in STATIC_DEFAULT_PASSWORDS.values()
 _hasher = PasswordHasher()
 # Static precomputed Argon2id hash so module import allocates zero Argon2 memory.
 _DUMMY_HASH = (

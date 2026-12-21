@@ -105,6 +105,7 @@ def render(request: Request, name: str, status_code: int = 200, **context):
     context.setdefault("user", getattr(request.state, "user", None))
     context["csrf_token"] = csrf_token(request)
     context["flashes"] = request.session.pop("flash", [])
+    context["default_password"] = bool(request.session.get("default_password"))
     lang = ui_lang(request)
     context["ui_lang"] = lang
     context.setdefault("page_lang", lang)

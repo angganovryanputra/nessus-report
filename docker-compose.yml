@@ -14,6 +14,13 @@ services:
     environment:
       DATA_DIR: /data
       TMPDIR: /data/tmp
+      # Static sign-in accounts, created on first boot while no user exists. An empty
+      # value in .env falls back to these defaults; set your own there to override.
+      # The app shows a "change your password" banner while a default is in use.
+      DEFAULT_ADMIN_USER: ${DEFAULT_ADMIN_USER:-admin}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-NessusAdmin#2026}
+      DEFAULT_OPERATOR_USER: ${DEFAULT_OPERATOR_USER:-operator}
+      DEFAULT_OPERATOR_PASSWORD: ${DEFAULT_OPERATOR_PASSWORD:-NessusOperator#2026}
     mem_limit: "${MEM_LIMIT:-6g}"
     cpus: "${CPU_LIMIT:-6.0}"
     shm_size: 512m
