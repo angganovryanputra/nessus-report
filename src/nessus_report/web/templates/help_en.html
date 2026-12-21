@@ -188,7 +188,7 @@
 
 # roll back: set IMAGE_TAG=sha-&lt;OLD_SHA7&gt; in .env, then
 docker compose up -d</code></pre>
-    <p>To restore data as well, stop the stack, unzip the newest <code>data/backups/pre-update-*.zip</code> into <code>./data</code> and start again.</p>
+    <p>To restore data as well, stop the stack, delete <code>data/app.db-wal</code> and <code>data/app.db-shm</code> if they exist, unzip the newest <code>data/backups/pre-update-*.zip</code> into <code>./data</code> and start again.</p>
     <h3>If it does not work</h3>
     <ul>
       <li><strong>Updater unreachable or 401:</strong> both containers must read the same <code>.env</code>. Run <code>docker compose up -d</code> to recreate them. <code>UPDATER_TOKEN</code> must not be empty; <code>./scripts/setup.sh</code> generates it.</li>

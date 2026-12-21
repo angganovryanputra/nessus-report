@@ -222,7 +222,7 @@ Keep `.env` alongside your backups — `SECRET_KEY` is required to decrypt saved
 [![CI](https://github.com/angganovryanputra/nessus-report/actions/workflows/ci.yml/badge.svg)](https://github.com/angganovryanputra/nessus-report/actions/workflows/ci.yml)
 [![Release](https://github.com/angganovryanputra/nessus-report/actions/workflows/release.yml/badge.svg)](https://github.com/angganovryanputra/nessus-report/actions/workflows/release.yml)
 
-- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request: `ruff check`, `pytest`, and `actionlint` on the workflow files.
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` or `master` and on every pull request: `ruff check`, `pytest`, and `actionlint` on the workflow files.
 - **Release** (`.github/workflows/release.yml`) runs after CI succeeds on a push to `main`. It builds the image, smoke-tests `/healthz`, then pushes `:latest` and `:sha-<7>`. Pushing a tag `vX.Y.Z` publishes `:X.Y.Z`, `:X.Y` and `:stable` instead; tags never move `latest`.
 - Only tag commits that already passed CI on `main`: a tag push is smoke-tested but does not wait for CI.
 
@@ -315,7 +315,7 @@ Reports, imports and the web UI need no internet. Two things do: pulling a new i
 Yes. Run `docker login ghcr.io` with a token that has `read:packages`, mount its `config.json` into the updater, and set `GITHUB_TOKEN` for the update check. Steps are in [`docs/UPDATING.md`](docs/UPDATING.md).
 
 **An update went wrong. How do I go back?**
-Set `IMAGE_TAG=sha-<old7>` in `.env` (the commit is in the footer before the update, and in the audit log entry `update.apply`), then `docker compose up -d`. If the data needs restoring, stop the stack, unzip the newest `data/backups/pre-update-*.zip` into `./data`, and start again.
+Set `IMAGE_TAG=sha-<old7>` in `.env` (the commit is in the footer before the update, and in the audit log entry `update.apply`), then `docker compose up -d`. If the data needs restoring, run `docker compose down`, delete `data/app.db-wal` and `data/app.db-shm` if they exist, unzip the newest `data/backups/pre-update-*.zip` into `./data`, and start again.
 
 **Where is my data?**
 In `./data` next to `docker-compose.yml`: `app.db` (SQLite), `assets/` (logos), generated output, and `backups/`. Secrets live in `.env`. Back up both together, because `SECRET_KEY` decrypts the stored Nessus API keys.
@@ -324,7 +324,7 @@ In `./data` next to `docker-compose.yml`: `app.db` (SQLite), `assets/` (logos), 
 No. Updating replaces the image only; `./data` and `.env` are mounted from the host. Each in-app update still writes a fresh ZIP backup first, and refuses to run if it cannot.
 
 **Why does the updater hold the Docker socket?**
-Restarting a container on a new image needs Docker access, and the app should not have it: a bug in the web app would then mean control of the host. Only the `updater` sidecar mounts `/var/run/docker.sock`. It publishes no port, only answers `POST /v1/update` with the bearer token, and touches only containers labelled for it. If you do not want that, delete the `updater` service and update from a terminal; the Update button then stays disabled.
+Restarting a container on a new image needs Docker access, and the app should not have it: a bug in the web app would then mean control of the host. Only the `updater` sidecar mounts `/var/run/docker.sock`. It publishes no port, only answers `POST /v1/update` with the bearer token, and touches only containers labelled for it. To opt out of in-app updates, pin `IMAGE_TAG` (for example a version or `sha-<7>`), which disables the Update button. Removing the `updater` service also works, and drops the `UPDATER_TOKEN` requirement because only that service references it, but the button then stays enabled and fails with "updater unreachable" after writing the backup.
 
 **How do I change the report language?**
 Per client under *Clients* (default language), or per request in the new-request form. Both `en` and `id` are available; the CLI takes `--lang en|id`. The UI language is a separate toggle in the top bar.

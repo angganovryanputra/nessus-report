@@ -56,6 +56,7 @@ The data is normally compatible: schema changes are additive columns. If the dat
 
 ```sh
 docker compose down
+rm -f data/app.db-wal data/app.db-shm                # stale SQLite WAL files, if present
 unzip data/backups/pre-update-<UTC>.zip -d data      # overwrites app.db and assets/
 docker compose up -d
 ```
@@ -86,8 +87,8 @@ If the GHCR package is private:
 
 1. Create a personal access token with the `read:packages` scope and run `docker login ghcr.io` on the Mini PC.
 2. In `docker-compose.yml`, uncomment the `config.json` mount under the `updater` service so it can pull with your login:
-   - Linux or macOS: `${HOME}/.docker/config.json:/config.json:ro`
-   - Windows Docker Desktop: `${HOME}` is not set there, so use the profile path instead, i.e. `%USERPROFILE%\.docker\config.json` (written out in the compose file as `C:/Users/<USER>/.docker/config.json:/config.json:ro`).
+   - Linux or macOS: just uncomment the `${HOME}/.docker/config.json:/config.json:ro` line.
+   - Windows Docker Desktop: `${HOME}` is not set and compose does not expand `%USERPROFILE%`. Replace the commented `${HOME}/.docker/config.json:/config.json:ro` line with an absolute path using forward slashes, `C:/Users/<YourName>/.docker/config.json:/config.json:ro`, and uncomment it.
 3. For the update check against a private repository, set `GITHUB_TOKEN` in `.env` to a fine-grained, read-only token for that repository (Contents: read). Without it the Updates page cannot see the newest build.
 4. Also set `UPDATE_REPO` if the repository is not `angganovryanputra/nessus-report`.
 5. `docker compose up -d` to apply.

@@ -188,7 +188,7 @@
 
 # rollback: isi IMAGE_TAG=sha-&lt;OLD_SHA7&gt; di .env, lalu
 docker compose up -d</code></pre>
-    <p>Untuk memulihkan data juga, hentikan layanan, ekstrak berkas <code>data/backups/pre-update-*.zip</code> terbaru ke <code>./data</code>, lalu jalankan kembali.</p>
+    <p>Untuk memulihkan data juga, hentikan layanan, hapus <code>data/app.db-wal</code> dan <code>data/app.db-shm</code> jika ada, ekstrak berkas <code>data/backups/pre-update-*.zip</code> terbaru ke <code>./data</code>, lalu jalankan kembali.</p>
     <h3>Jika gagal</h3>
     <ul>
       <li><strong>Updater tidak terjangkau atau 401:</strong> kedua <em>container</em> harus membaca <code>.env</code> yang sama. Jalankan <code>docker compose up -d</code> untuk membuatnya ulang. <code>UPDATER_TOKEN</code> tidak boleh kosong; <code>./scripts/setup.sh</code> membuatkannya.</li>
