@@ -124,7 +124,6 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
-          context: git
           flavor: |
             latest=false
           # Prerelease tags (v1.2.0-rc.1) get only their own X.Y.Z-rc tag: never X.Y or stable.
