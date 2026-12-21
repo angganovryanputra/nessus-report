@@ -128,10 +128,12 @@
     </div>
 
     <div id="upload-panel">
-      <div class="dropzone" data-file-drop>
+      <label class="dropzone" data-file-drop>
         <input type="file" name="nessus_file" accept=".nessus,.xml">
+        {{ icon("upload", "dropzone-icon") }}
+        <span class="dropzone-cta"><strong>{{ _("Choose a file") }}</strong> {{ _("or drag it here") }}</span>
         <div class="dropzone-name" data-empty="{{ _('Drop a .nessus or .xml file here, or click to browse.') }}">{{ _("Drop a .nessus or .xml file here, or click to browse.") }}</div>
-      </div>
+      </label>
     </div>
 
     <div id="scan-panel" hidden>

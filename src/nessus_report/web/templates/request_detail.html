@@ -158,10 +158,12 @@
   <h2>{{ _("Upload Nessus Scan") }}</h2>
   <form method="post" action="/requests/{{ req.id }}/upload" enctype="multipart/form-data" data-loading-text="{{ _('Uploading...') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="dropzone" data-file-drop>
+    <label class="dropzone" data-file-drop>
       <input type="file" name="nessus_file" accept=".nessus,.xml" required>
+      {{ icon("upload", "dropzone-icon") }}
+      <span class="dropzone-cta"><strong>{{ _("Choose a file") }}</strong> {{ _("or drag it here") }}</span>
       <div class="dropzone-name" data-empty="{{ _('Drop a .nessus or .xml file here, or click to browse.') }}">{{ _("Drop a .nessus or .xml file here, or click to browse.") }}</div>
-    </div>
+    </label>
     <div class="row">
       <button type="submit">{{ _("Upload &amp; import") }}</button>
     </div>
@@ -216,16 +218,16 @@
 
   {% if not user or user.can_edit %}
   <div class="grid">
-    <details class="card">
-      <summary><strong>{{ _("Paste server names") }}</strong></summary>
+    <details class="card disclosure">
+      <summary><strong>{{ _("Paste server names") }}</strong>{{ icon("chevron-down", "disclosure-chevron") }}</summary>
       <form id="paste-names-form" method="post" action="/requests/{{ req.id }}/names">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <textarea name="bulk" aria-label="{{ _('Server names, one IP and name per line') }}" class="mono" placeholder="10.0.0.1&#9;WEB-01&#10;10.0.0.2, DB-01"></textarea>
         <button type="submit" class="button secondary sm">{{ _("Apply names") }}</button>
       </form>
     </details>
-    <details class="card">
-      <summary><strong>{{ _("Select by IP / CIDR") }}</strong></summary>
+    <details class="card disclosure">
+      <summary><strong>{{ _("Select by IP / CIDR") }}</strong>{{ icon("chevron-down", "disclosure-chevron") }}</summary>
       <form method="post" action="/requests/{{ req.id }}/hosts/select-ips">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <textarea name="ips" aria-label="{{ _('IP addresses, CIDR blocks or ranges') }}" class="mono" placeholder="10.0.0.1&#10;10.0.1.0/24&#10;10.0.2.1-10.0.2.20"></textarea>

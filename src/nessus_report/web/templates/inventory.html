@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}{{ _("Host inventory") }} — {{ client.name }} — Nessus Report{% endblock %}
 {% block content %}
 <div class="breadcrumb">
@@ -41,10 +42,12 @@
     <p class="muted small">{{ _("UTF-8 CSV with") }} <code>ip,server_name</code> {{ _("columns (max 5 MB).") }}</p>
     <form method="post" action="/clients/{{ client.id }}/inventory/import" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="dropzone" data-file-drop>
+      <label class="dropzone" data-file-drop>
         <input type="file" name="file" accept=".csv,text/csv" required>
+        {{ icon("upload", "dropzone-icon") }}
+        <span class="dropzone-cta"><strong>{{ _("Choose a file") }}</strong> {{ _("or drag it here") }}</span>
         <div class="dropzone-name" data-empty="{{ _('Drop a .csv file here, or click to browse.') }}">{{ _("Drop a .csv file here, or click to browse.") }}</div>
-      </div>
+      </label>
       <div class="row">
         <button type="submit" class="button secondary sm">{{ _("Import CSV") }}</button>
       </div>

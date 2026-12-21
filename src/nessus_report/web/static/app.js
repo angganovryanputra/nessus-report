@@ -82,6 +82,7 @@
     if (!input || !readout) return;
     function updateName() {
       var files = input.files;
+      zone.classList.toggle("has-file", !!(files && files.length));
       if (!files || !files.length) {
         readout.textContent = readout.dataset.empty || window.uiT("No file chosen.");
       } else if (files.length === 1) {
