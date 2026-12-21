@@ -480,12 +480,8 @@ def updates_apply(request: Request, force: str = Form(""),
                   me: User = Depends(require_admin), session: Session = Depends(get_session)):
     settings = request.app.state.settings
     build = updates.get_build_info()
-    state = ("pinned" if updates.channel_kind(settings.image_tag) == "pinned"
-             else "dev" if build.commit == "dev" else "ok")
-    # Local facts only: applying must not wait on GitHub.
-    probe = updates.UpdateStatus(current=build.commit, latest_sha=None, latest_date=None,
-                                 behind=None, error=None, state=state,
-                                 channel=settings.image_tag, version=build.version)
+    # Local facts and the cache only: applying must not wait on GitHub.
+    probe = updates.peek_status(settings, build)
     reason = _apply_blocker(settings, probe)
     if reason:
         return _updates_page(request, 409, status=probe, apply_error=reason)

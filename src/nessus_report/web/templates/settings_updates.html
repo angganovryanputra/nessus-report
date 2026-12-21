@@ -62,7 +62,8 @@
     <p class="muted small">{{ tm(status.error) }}</p>
   {% else %}
     <p>
-      {% if status.behind %}<span class="badge badge-warn">{{ _("Update available") }}</span>
+      {% if status.behind is none %}<span class="badge badge-muted">{{ _("Not checked") }}</span>
+      {% elif status.behind %}<span class="badge badge-warn">{{ _("Update available") }}</span>
       {% else %}<span class="badge badge-ok">{{ _("Up to date") }}</span>{% endif %}
     </p>
     <table>

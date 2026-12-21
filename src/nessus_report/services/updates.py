@@ -123,7 +123,10 @@ def check_latest(settings: Settings, client: httpx.Client,
         return UpdateStatus(**base, **none, state="pinned", note=pin_reason(settings))
     if build.commit == "dev":
         return UpdateStatus(**base, **none, state="dev", note="Development build.")
-    remote = _remote(settings, client, kind)
+    return _from_remote(settings, kind, build, base, none, _remote(settings, client, kind))
+
+
+def _from_remote(settings, kind, build, base, none, remote: _Remote) -> UpdateStatus:
     if remote.error:
         return UpdateStatus(**base, **{**none, "error": remote.error}, state="ok")
     if kind == "latest":
@@ -132,6 +135,27 @@ def check_latest(settings: Settings, client: httpx.Client,
         behind = (remote.label or "").lstrip("v") != build.version.lstrip("v")
     return UpdateStatus(**base, latest_sha=remote.sha, latest_date=remote.date, behind=behind,
                         error=None, state="ok", latest_label=remote.label)
+
+
+def peek_status(settings: Settings, build: BuildInfo | None = None) -> UpdateStatus:
+    """Like ``check_latest`` but never touches the network: a cached result is used when
+    there is one, otherwise ``behind`` stays None (unknown)."""
+    build = build or get_build_info()
+    kind = channel_kind(settings.image_tag)
+    base = {"current": build.commit, "version": build.version, "channel": settings.image_tag}
+    none = {"latest_sha": None, "latest_date": None, "behind": None, "error": None}
+    if not settings.update_check:
+        return UpdateStatus(**base, **none, state="disabled",
+                            note="Update checks are turned off (UPDATE_CHECK=false).")
+    if kind == "pinned":
+        return UpdateStatus(**base, **none, state="pinned", note=pin_reason(settings))
+    if build.commit == "dev":
+        return UpdateStatus(**base, **none, state="dev", note="Development build.")
+    with _cache_lock:
+        hit = _cache.get((settings.update_repo, settings.image_tag))
+    if hit is None or hit[1].error:
+        return UpdateStatus(**base, **none, state="ok")
+    return _from_remote(settings, kind, build, base, none, hit[1])
 
 
 def trigger_update(settings: Settings, client: httpx.Client) -> None:

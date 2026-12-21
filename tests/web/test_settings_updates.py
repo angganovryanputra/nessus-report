@@ -66,8 +66,8 @@ def app(settings, net):
     return a
 
 
-def _post(c, path, **data):
-    return c.post(path, data={"csrf_token": csrf(c, PAGE), **data})
+def _post(c, path, _from=PAGE, **data):
+    return c.post(path, data={"csrf_token": csrf(c, _from), **data})
 
 
 def _add_job(app, status="running", ticket="T-1"):
@@ -282,3 +282,27 @@ def test_updates_js_is_served_without_inline_script(admin, net):
     assert "/healthz" in js.text and "no-store" in js.text
     page = _post(admin, PAGE + "/apply").text
     assert "<script>" not in page
+
+
+def test_blocked_pages_without_cache_never_claim_up_to_date(admin, app, net):
+    _add_job(app, "running")
+    r = _post(admin, PAGE + "/apply", _from="/settings")
+    assert r.status_code == 409
+    assert "Up to date" not in r.text
+    assert "Not checked" in r.text
+    assert net.github == []
+
+    def down(request):
+        raise httpx.ConnectError("no route")
+    net.updater_reply = down
+    r = _post(admin, PAGE + "/apply", _from="/settings", force="1")
+    assert r.status_code == 502 and "Up to date" not in r.text
+    assert net.github == []
+
+
+def test_blocked_page_uses_cached_check(admin, app, net):
+    admin.get(PAGE)
+    _add_job(app, "running")
+    r = _post(admin, PAGE + "/apply")
+    assert r.status_code == 409 and "Update available" in r.text and SHA_NEW in r.text
+    assert len(net.github) == 1

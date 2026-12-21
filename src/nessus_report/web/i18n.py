@@ -401,6 +401,7 @@ ID: dict[str, str] = {
     "Cannot check right now": "Tidak bisa mengecek sekarang",
     "Update available": "Pembaruan tersedia",
     "Up to date": "Sudah terbaru",
+    "Not checked": "Belum dicek",
     "Release": "Rilis",
     "Date": "Tanggal",
     "Apply update": "Terapkan pembaruan",
