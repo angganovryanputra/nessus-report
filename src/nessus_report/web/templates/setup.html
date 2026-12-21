@@ -1,30 +1,28 @@
+{% set inline_messages = true %}
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block title %}{{ _("Initial Setup — Nessus Report") }}{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block public_brand %}{% endblock %}
 {% block content %}
-<div class="auth-wrap">
-  <div class="auth-brand">
-    <span class="auth-brand-badge" aria-hidden="true">{{ icon("shield-check") }}</span>
-    <div>
-      <h1 class="small">{{ _("First-Time Setup") }}</h1>
-      <div class="muted small">{{ _("Create the initial administrator account") }}</div>
-    </div>
-  </div>
-  <div class="card">
-    <h2>{{ _("Administrator Account") }}</h2>
-    <p class="muted small">{{ _("No users exist yet. Create the first administrator account (minimum 10 characters password).") }}</p>
-    <form method="post" action="/setup" data-loading-text="{{ _('Creating account...') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label for="username">{{ _("Username") }}</label>
-      <input id="username" name="username" type="text" value="{{ username or '' }}" autocomplete="username" required autofocus>
-      <label for="password">{{ _("Password") }}</label>
-      <input id="password" name="password" type="password" autocomplete="new-password" required>
-      <label for="confirm">{{ _("Confirm password") }}</label>
-      <input id="confirm" name="confirm" type="password" autocomplete="new-password" required>
-      <div class="row mt-sm">
+<div class="auth-split">
+  {% include "_auth_visual.html" %}
+  <div class="auth-panel">
+    <div class="auth-form">
+      <h2>{{ _("First-Time Setup") }}</h2>
+      <p class="lead">{{ _("No users exist yet. Create the first administrator account (minimum 10 characters password).") }}</p>
+      {% include "_messages.html" %}
+      <form method="post" action="/setup" data-loading-text="{{ _('Creating account...') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="username">{{ _("Username") }}</label>
+        <input id="username" name="username" type="text" value="{{ username or '' }}" autocomplete="username" required autofocus>
+        <label for="password">{{ _("Password") }}</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" required>
+        <label for="confirm">{{ _("Confirm password") }}</label>
+        <input id="confirm" name="confirm" type="password" autocomplete="new-password" required>
         <button type="submit">{{ _("Create admin account") }}</button>
-      </div>
-    </form>
+      </form>
+    </div>
   </div>
 </div>
 {% endblock %}

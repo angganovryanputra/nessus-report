@@ -1,0 +1,25 @@
+{% from "_icons.html" import icon %}
+{% if user and default_password %}
+  <div class="error" role="alert">
+    {{ icon("alert-circle") }}
+    <div>{{ _("Your account still uses the default password. Anyone who knows it can sign in.") }}
+      <a href="/account/password">{{ _("Change it now") }}</a></div>
+  </div>
+{% endif %}
+{% if flashes %}
+  <div class="toast-region">
+  {% for msg in flashes %}
+    <div class="toast toast-ok" data-toast>
+      {{ icon("check") }}
+      <div class="toast-text">{{ tm(msg) }}</div>
+      <button type="button" class="toast-close" data-toast-close aria-label="{{ _('Dismiss') }}">{{ icon("x") }}</button>
+    </div>
+  {% endfor %}
+  </div>
+{% endif %}
+{% if error %}
+  <div class="error" role="alert">
+    {{ icon("alert-circle") }}
+    <div>{{ tm(error) }}</div>
+  </div>
+{% endif %}

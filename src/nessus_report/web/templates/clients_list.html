@@ -41,7 +41,7 @@
       </thead>
       <tbody>
         {% for c in clients %}
-        <tr data-search="{{ c.name }} {{ c.brand_color }} {{ c.default_cover }} {{ c.report_language or 'en' }}">
+        <tr data-href="/clients/{{ c.id }}/{{ 'edit' if (not user or user.can_edit) else 'inventory' }}" data-search="{{ c.name }} {{ c.brand_color }} {{ c.default_cover }} {{ c.report_language or 'en' }}">
           <td><strong>{{ c.name }}</strong></td>
           <td>
             <input type="color" class="swatch-input swatch-readonly" value="{{ c.brand_color }}" disabled aria-hidden="true">

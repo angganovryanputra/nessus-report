@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% from "_icons.html" import icon, copy_button with context %}
 {% block title %}{{ req.ticket_no }} {{ _("— Nessus Report") }}{% endblock %}
 {% block main_class %}main-wide{% endblock %}
 {% block content %}
@@ -13,16 +13,21 @@
   <div>
     <div class="row">
       <h1>{{ req.ticket_no }}</h1>
+      {{ copy_button(req.ticket_no, _("ticket number")) }}
       {% set st = req.status %}
       {% set badge_cls = 'badge-ok' if st == 'generated' else ('badge-bad' if st == 'failed' else ('badge-muted' if st == 'archived' else ('badge-warn' if st in ('waiting_scan', 'draft') else 'badge-info'))) %}
       <span class="badge {{ badge_cls }}">{{ tm(labels.get(st, st)) }}</span>
       <span class="badge">{{ tm(kinds.get(req.kind, req.kind)) }}</span>
       <span class="badge">{{ (req.report_language or req.client.report_language or 'en') | upper }}</span>
     </div>
-    <p class="sub">
-      {{ _("Client:") }} <strong>{{ req.client.name }}</strong> {{ _("&middot; Requester:") }} {{ req.requester }} {{ _("&middot; Assessor:") }} {{ req.assessor }} {{ _("&middot; Date:") }} {{ req.report_date }} {{ _("&middot; Classification:") }} {{ req.classification }}
-      {% if parent %} {{ _("&middot; Parent:") }} <a href="/requests/{{ parent.id }}">{{ parent.ticket_no }}</a>{% endif %}
-    </p>
+    <dl class="meta-list">
+      <div><dt>{{ _("Client") }}</dt><dd>{{ req.client.name }}</dd></div>
+      <div><dt>{{ _("Requester") }}</dt><dd>{{ req.requester }}</dd></div>
+      <div><dt>{{ _("Assessor") }}</dt><dd>{{ req.assessor }}</dd></div>
+      <div><dt>{{ _("Report date") }}</dt><dd>{{ req.report_date }}</dd></div>
+      <div><dt>{{ _("Classification") }}</dt><dd>{{ req.classification }}</dd></div>
+      {% if parent %}<div><dt>{{ _("Retest of") }}</dt><dd><a href="/requests/{{ parent.id }}">{{ parent.ticket_no }}</a></dd></div>{% endif %}
+    </dl>
   </div>
 
   <div class="row">
@@ -56,6 +61,84 @@
   </div>
 </div>
 
+
+{# Where this request is in the report workflow; the card below names the next action. #}
+{% set st = req.status %}
+{% set can_edit = not user or user.can_edit %}
+{% set gen_failed = st == 'generated' and counts.failed %}
+{% set imported = st in ('imported', 'generating', 'generated', 'archived') and hosts %}
+{% set s1 = 'is-failed' if st == 'failed' else ('is-done' if imported else 'is-current') %}
+{% set s2 = 'is-done' if st in ('generating', 'generated', 'archived') else ('is-current' if imported else '') %}
+{% set s3 = 'is-failed' if gen_failed else ('is-done' if st in ('generated', 'archived') else ('is-current' if st == 'generating' else '')) %}
+{% set s4 = 'is-done' if st == 'archived' else ('is-current' if st == 'generated' and not gen_failed else '') %}
+{% macro rail_state(state) -%}
+  {% if state == 'is-done' %}<span class="sr-only">{{ _("Completed") }}</span>
+  {%- elif state == 'is-current' %}<span class="sr-only">{{ _("Current step") }}</span>
+  {%- elif state == 'is-failed' %}<span class="sr-only">{{ _("Failed") }}</span>{% endif %}
+{%- endmacro %}
+<ol class="rail" aria-label="{{ _('Report workflow') }}">
+  <li class="rail-step {{ s1 }}{% if st == 'importing' %} is-live{% endif %}"{% if s1 in ('is-current', 'is-failed') %} aria-current="step"{% endif %}>
+    <strong>{{ _("Scan imported") }}</strong>{{ rail_state(s1) }}
+    <span>{% if imported %}{{ _("{n} host(s)", n=hosts|length) }}{% else %}{{ tm(labels.get(st, st)) }}{% endif %}</span>
+  </li>
+  <li class="rail-step {{ s2 }}"{% if s2 == 'is-current' %} aria-current="step"{% endif %}>
+    <strong>{{ _("Hosts reviewed") }}</strong>{{ rail_state(s2) }}
+    <span>{% if unnamed %}{{ _("{n} unnamed", n=unnamed) }}{% elif hosts %}{{ _("{n} of {total} hosts selected", n=selected_count, total=hosts|length) }}{% endif %}</span>
+  </li>
+  <li class="rail-step {{ s3 }}{% if st == 'generating' %} is-live{% endif %}"{% if s3 in ('is-current', 'is-failed') %} aria-current="step"{% endif %}>
+    <strong>{{ _("Reports generated") }}</strong>{{ rail_state(s3) }}
+    <span>{% if counts.total %}{{ counts.done }} / {{ counts.total }} {{ _("reports done") }}{% endif %}</span>
+  </li>
+  <li class="rail-step {{ s4 }}"{% if s4 == 'is-current' %} aria-current="step"{% endif %}>
+    <strong>{{ _("Delivered") }}</strong>{{ rail_state(s4) }}
+    <span>{% if st == 'archived' %}{{ tm(labels.get(st, st)) }}{% elif st == 'generated' %}{{ _("Download the ZIP for the client") }}{% endif %}</span>
+  </li>
+</ol>
+
+{# One card: what happens next. Viewers get the same status with a neutral sentence and no action. #}
+{% set upload_here = can_upload and can_edit %}
+{% if st == 'draft' %}
+  {% set ns_kind, ns_icon, ns_title = 'info', 'scan-line', _("Next: attach the scan") %}
+  {% set ns_text = _("Upload the .nessus export below.") if can_edit else _("Waiting for an editor to attach the scan.") %}
+  {% if upload_here %}{% set ns_action, ns_href = _("Upload Nessus Scan"), "#upload" %}{% endif %}
+{% elif st == 'waiting_scan' %}
+  {% set ns_kind, ns_icon, ns_title = 'info', 'scan-line', _("Next: attach the scan") %}
+  {% set ns_text = _("Upload the .nessus export or wait for the linked Nessus scan to finish. The page updates by itself.") if can_edit else _("Waiting for the linked Nessus scan to finish. The page updates by itself.") %}
+  {% if upload_here %}{% set ns_action, ns_href = _("Upload Nessus Scan"), "#upload" %}{% endif %}
+{% elif st == 'importing' %}
+  {% set ns_kind, ns_icon, ns_title = 'live', 'scan-line', _("Importing the scan") %}
+  {% set ns_text = _("Hosts appear here when the import finishes. The page updates by itself.") %}
+{% elif st == 'failed' %}
+  {% set ns_kind, ns_icon, ns_title = 'bad', 'alert-circle', _("Import failed") %}
+  {% set ns_text = _("The scan could not be imported. Upload the .nessus export again below.") if can_edit else _("Waiting for an editor to upload the scan again.") %}
+  {% if upload_here %}{% set ns_action, ns_href = _("Upload Nessus Scan"), "#upload" %}{% endif %}
+{% elif st == 'imported' and unnamed %}
+  {% set ns_kind, ns_icon, ns_title = 'info', 'list-checks', _("Next: name the hosts") %}
+  {% set ns_text = _("Hosts without a server name: {n}. Fill them in below, then generate the reports.", n=unnamed) if can_edit else _("Waiting for an editor to name the hosts.") %}
+  {% if can_edit %}{% set ns_action, ns_href = _("Review hosts"), "#hosts" %}{% endif %}
+{% elif st == 'imported' %}
+  {% set ns_kind, ns_icon, ns_title = 'info', 'list-checks', _("Next: generate the reports") %}
+  {% set ns_text = _("Check the hosts you want, then press Generate selected.") if can_edit else _("Waiting for an editor to generate the reports.") %}
+  {% if can_edit %}{% set ns_action, ns_href = _("Go to hosts"), "#hosts" %}{% endif %}
+{% elif st == 'generating' %}
+  {% set ns_kind, ns_icon, ns_title = 'live', 'refresh-cw', _("Generating reports") %}
+  {% set ns_text = _("You can leave this page; generation continues in the background.") %}
+{% elif gen_failed %}
+  {% set ns_kind, ns_icon, ns_title = 'bad', 'alert-circle', _("Some reports failed") %}
+  {% set ns_text = _("Check the failed hosts in the table below, then press {button}.", button=_("Retry {n} failed", n=failed_count)) if can_edit else _("Waiting for an editor to retry the failed reports.") %}
+{% elif st == 'generated' %}
+  {% set ns_kind, ns_icon, ns_title = 'ok', 'package-check', _("Next: deliver the reports") %}
+  {% set ns_text = _("Download the ZIP for the client. Edit details and regenerate if anything changes.") %}
+  {% if counts.done %}{% set ns_action, ns_href = _("Download all PDFs (ZIP)"), "/requests/" ~ req.id ~ "/zip" %}{% endif %}
+{% endif %}
+{% if ns_title %}
+<div class="next-step next-step-{{ ns_kind }}" role="note">
+  {{ icon(ns_icon, "next-step-icon") }}
+  <div class="next-step-text"><strong>{{ ns_title }}</strong><span>{{ ns_text }}</span></div>
+  {% if ns_action %}<a class="button sm" href="{{ ns_href }}">{{ ns_action }}</a>{% endif %}
+</div>
+{% endif %}
+
 {% if req.error %}
 <div class="error" role="alert">{{ req.error }}</div>
 {% endif %}
@@ -66,7 +149,7 @@
 </div>
 {% endif %}
 
-<div class="progress-banner">
+<div class="progress-banner" {% if not polling and not counts.total %}hidden{% endif %}>
   <div class="progress-meta">
     <p id="progress" class="small" data-request-id="{{ req.id }}" data-poll="{{ '1' if polling else '0' }}" data-status="{{ req.status }}">
       <strong>{{ tm(labels.get(req.status, req.status)) }}</strong>
@@ -125,14 +208,16 @@
 {% endif %}
 
 {% if can_upload and (not user or user.can_edit) %}
-<div class="card">
+<div class="card" id="upload">
   <h2>{{ _("Upload Nessus Scan") }}</h2>
   <form method="post" action="/requests/{{ req.id }}/upload" enctype="multipart/form-data" data-loading-text="{{ _('Uploading...') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="dropzone" data-file-drop>
+    <label class="dropzone" data-file-drop>
       <input type="file" name="nessus_file" accept=".nessus,.xml" required>
-      <div class="dropzone-name" data-empty="{{ _('Drop a .nessus or .xml file here, or click to browse.') }}">{{ _("Drop a .nessus or .xml file here, or click to browse.") }}</div>
-    </div>
+      {{ icon("upload", "dropzone-icon") }}
+      <span class="dropzone-cta"><strong>{{ _("Choose a file") }}</strong> {{ _("or drag it here") }}</span>
+      <span class="dropzone-name" data-empty="{{ _('Drop a .nessus or .xml file here, or click to browse.') }}">{{ _("Drop a .nessus or .xml file here, or click to browse.") }}</span>
+    </label>
     <div class="row">
       <button type="submit">{{ _("Upload &amp; import") }}</button>
     </div>
@@ -140,13 +225,13 @@
 </div>
 {% endif %}
 
-<div class="card">
+<div class="card" id="hosts">
   <div class="card-head">
     <div>
       <h2>{{ _("Hosts") }}</h2>
       <p class="muted small">
         {{ _("{n} of {total} hosts selected", n=selected_count, total=hosts|length) }}
-        {% if unnamed %} &middot; <span class="badge badge-warn">{{ _("{n} unnamed", n=unnamed) }}</span>{% endif %}
+        {% if unnamed %} <span class="badge badge-warn">{{ _("{n} unnamed", n=unnamed) }}</span>{% endif %}
       </p>
     </div>
     {% if hosts and (not user or user.can_edit) %}
@@ -187,16 +272,16 @@
 
   {% if not user or user.can_edit %}
   <div class="grid">
-    <details class="card">
-      <summary><strong>{{ _("Paste server names") }}</strong></summary>
+    <details class="card disclosure">
+      <summary><strong>{{ _("Paste server names") }}</strong>{{ icon("chevron-down", "disclosure-chevron") }}</summary>
       <form id="paste-names-form" method="post" action="/requests/{{ req.id }}/names">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <textarea name="bulk" aria-label="{{ _('Server names, one IP and name per line') }}" class="mono" placeholder="10.0.0.1&#9;WEB-01&#10;10.0.0.2, DB-01"></textarea>
         <button type="submit" class="button secondary sm">{{ _("Apply names") }}</button>
       </form>
     </details>
-    <details class="card">
-      <summary><strong>{{ _("Select by IP / CIDR") }}</strong></summary>
+    <details class="card disclosure">
+      <summary><strong>{{ _("Select by IP / CIDR") }}</strong>{{ icon("chevron-down", "disclosure-chevron") }}</summary>
       <form method="post" action="/requests/{{ req.id }}/hosts/select-ips">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <textarea name="ips" aria-label="{{ _('IP addresses, CIDR blocks or ranges') }}" class="mono" placeholder="10.0.0.1&#10;10.0.1.0/24&#10;10.0.2.1-10.0.2.20"></textarea>
@@ -214,7 +299,7 @@
     <p class="muted">{{ _("No hosts match these filters.") }}</p>
     {% else %}
     <div class="table-scroll">
-      <table>
+      <table class="hosts-table">
         <thead>
           <tr>
             <th><input type="checkbox" id="select-all" aria-label="{{ _('Select all visible hosts') }}"></th>
@@ -242,7 +327,7 @@
               <input type="checkbox" class="host-check" name="selected" value="{{ h.id }}"
                      aria-label="{{ _('Select {name}', name=h.ip) }}" {% if h.selected %}checked{% endif %}>
             </td>
-            <td><code>{{ h.ip }}</code></td>
+            <td class="ip-cell"><code>{{ h.ip }}</code>{{ copy_button(h.ip, _("IP address")) }}</td>
             <td>
               <input type="text" class="inline-input" name="server_name" aria-label="{{ _('Server name for {ip}', ip=h.ip) }}"
                      value="{{ h.server_name or '' }}" placeholder="{{ h.fqdn or h.name or '' }}">

@@ -1,0 +1,7 @@
+{% set sp = request.url.path %}
+<nav class="tabs" aria-label="{{ _('Settings sections') }}">
+  <a href="/settings" {% if sp == '/settings' %}aria-current="page"{% endif %}>{{ _("General") }}</a>
+  <a href="/settings/nessus" {% if sp.startswith('/settings/nessus') %}aria-current="page"{% endif %}>{{ _("Nessus Connection") }}</a>
+  <a href="/settings/audit" {% if sp.startswith('/settings/audit') %}aria-current="page"{% endif %}>{{ _("Audit Log") }}</a>
+  <a href="/settings/updates" {% if sp.startswith('/settings/updates') %}aria-current="page"{% endif %}>{{ _("Updates") }}</a>
+</nav>

@@ -18,42 +18,57 @@
 {% set ready_count = requests | selectattr('status', 'in', ['generated', 'archived']) | list | length %}
 {% set failed_count = requests | selectattr('status', 'equalto', 'failed') | list | length %}
 
-{% set ok = overview_seed.kpis %}
-<section class="hero-3d-card" aria-label="{{ _('3D Security Command Center') }}">
-  <div class="row">
-    <div>
-      <h2>{{ _("3D Security Command Center") }}</h2>
-      <p>{{ _("Live 3D risk map of every client and host.") }}</p>
-    </div>
-  </div>
-  <div class="hero-stats telemetry-hud-stats">
-    <div class="hud-stat"><span class="hud-value" data-kpi="critical">{{ ok.critical }}</span><span class="hud-label">{{ _("Critical") }}</span></div>
-    <div class="hud-stat"><span class="hud-value" data-kpi="high">{{ ok.high }}</span><span class="hud-label">{{ _("High") }}</span></div>
-    <div class="hud-stat"><span class="hud-value" data-kpi="medium">{{ ok.medium }}</span><span class="hud-label">{{ _("Medium") }}</span></div>
-    <div class="hud-stat"><span class="hud-value" data-kpi="risk_index">{{ ok.risk_index }}</span><span class="hud-label">{{ _("Risk Index") }}</span></div>
-  </div>
-  <div id="dashboard-3d-canvas" class="telemetry-canvas" role="img" aria-label="{{ _('Interactive 3D risk map') }}"></div>
-  <div id="dashboard-3d-empty" class="telemetry-empty" {% if overview_seed.nodes %}hidden{% endif %}>
-    <p>{{ _("No hosts to visualize yet") }}</p>
-  </div>
-  <p class="muted small" data-webgl-fallback hidden>{{ _("WebGL unavailable — showing table view") }}</p>
-  <div class="hero-actions">
-    <a class="button" href="/overview">{{ icon("orbit") }} {{ _("Open 3D Command Center") }}</a>
-    <button type="button" id="dashboard-motion-toggle" class="motion-toggle" aria-pressed="false">
-      <span class="icon-pause">{{ icon("pause") }}</span><span class="icon-play" hidden>{{ icon("play") }}</span>
-      <span data-motion-label>{{ _("Pause motion") }}</span>
-    </button>
-  </div>
-</section>
+
+
+{% if requests %}
+{% set lane_import = requests | selectattr('status', 'in', ['draft', 'waiting_scan', 'importing']) | list %}
+{% set lane_failed = requests | selectattr('status', 'equalto', 'failed') | list %}
+{% set lane_review = requests | selectattr('status', 'equalto', 'imported') | list %}
+{% set lane_generate = requests | selectattr('status', 'equalto', 'generating') | list %}
+{% set lane_done = requests | selectattr('status', 'equalto', 'generated') | list %}
+{% macro lane_links(items, stretch=false) -%}
+  {% if items %}<ul class="flow-links">{% for r in items[:3] %}<li><a href="/requests/{{ r.id }}"{% if stretch and items|length == 1 %} class="flow-link-stretch"{% endif %}>{{ r.ticket_no }}</a></li>{% endfor %}</ul>{% endif %}
+{%- endmacro %}
+<ol class="flow-lane" aria-label="{{ _('Report workflow') }}">
+  <li class="flow-step {% if lane_import or lane_failed %}has-work{% endif %}">
+    <p class="flow-step-title"><span class="flow-num" aria-hidden="true">1</span>{{ _("Import scan") }}</p>
+    <p class="flow-count">{{ _("{n} request(s)", n=lane_import|length) }}</p>
+    {% if lane_import %}{{ lane_links(lane_import, not lane_failed) }}{% elif not lane_failed %}<p class="flow-note">{{ _("Nothing waiting for a scan.") }}</p>{% endif %}
+    {% if lane_failed %}
+      <p class="flow-note is-bad">{{ _("Import failed: {n}. Open the request to upload the scan again.", n=lane_failed|length) }}</p>
+      {{ lane_links(lane_failed) }}
+    {% endif %}
+  </li>
+  <li class="flow-step {% if lane_review %}has-work{% endif %}">
+    <p class="flow-step-title"><span class="flow-num" aria-hidden="true">2</span>{{ _("Review hosts") }}</p>
+    <p class="flow-count">{{ _("{n} request(s)", n=lane_review|length) }}</p>
+    {% if lane_review %}
+      {{ lane_links(lane_review) }}
+      <a class="button sm" href="/requests/{{ lane_review[0].id }}">{{ _("Review hosts") }}</a>
+    {% else %}<p class="flow-note">{{ _("No imported scans to review.") }}</p>{% endif %}
+  </li>
+  <li class="flow-step {% if lane_generate %}has-work is-live{% endif %}">
+    <p class="flow-step-title"><span class="flow-num" aria-hidden="true">3</span>{{ _("Generate reports") }}</p>
+    <p class="flow-count">{{ _("{n} request(s)", n=lane_generate|length) }}</p>
+    {% if lane_generate %}{{ lane_links(lane_generate, true) }}{% else %}<p class="flow-note">{{ _("No reports rendering right now.") }}</p>{% endif %}
+  </li>
+  <li class="flow-step {% if lane_done %}has-work{% endif %}">
+    <p class="flow-step-title"><span class="flow-num" aria-hidden="true">4</span>{{ _("Ready to deliver") }}</p>
+    <p class="flow-count">{{ _("{n} request(s)", n=lane_done|length) }}</p>
+    {% if lane_done %}{{ lane_links(lane_done, true) }}<p class="flow-note">{{ _("Download the ZIP for the client") }}</p>
+    {% else %}<p class="flow-note">{{ _("No reports waiting to be delivered.") }}</p>{% endif %}
+  </li>
+</ol>
+{% endif %}
 
 <div class="kpi-grid">
   <div class="kpi-card kpi-dark">
-    <div class="kpi-label">{{ _("Total Requests") }}</div>
+    <div class="kpi-label">{{ _("Total requests") }}</div>
     <div class="kpi-value">{{ requests|length }}</div>
     <div class="kpi-sub">{{ _("All assessment runs") }}</div>
   </div>
   <div class="kpi-card kpi-cyan">
-    <div class="kpi-label">{{ _("Active Queue") }}</div>
+    <div class="kpi-label">{{ _("In queue") }}</div>
     <div class="kpi-value">{{ in_progress }}</div>
     <div class="kpi-sub">{{ _("Waiting, importing, or rendering") }}</div>
   </div>
@@ -64,7 +79,7 @@
   </div>
   {% set disk_pct = (disk.used * 100 / disk.total) if disk.total else 0 %}
   <div class="kpi-card {% if disk_pct >= 85 %}kpi-warn{% endif %}">
-    <div class="kpi-label">{{ _("Data Volume") }}</div>
+    <div class="kpi-label">{{ _("Storage") }}</div>
     <div class="kpi-value">{{ disk.free | filesize }} {{ _("free") }}</div>
     <div class="kpi-sub">{{ _("{pct}% of {total} used", pct="%.0f"|format(disk_pct), total=disk.total | filesize) }}</div>
     <meter value="{{ disk.used }}" min="0" max="{{ disk.total or 1 }}"></meter>
@@ -73,12 +88,29 @@
 
 <div class="card">
   {% if not requests %}
-  <div class="empty-state">
-    <h3>{{ _("No requests yet") }}</h3>
-    <p>{{ _("Create a new assessment request by uploading a") }} <code>.nessus</code> {{ _("export or linking a Nessus scan.") }}</p>
-    {% if not user or user.can_edit %}
-    <a class="button" href="/requests/new">{{ _("+ New request") }}</a>
-    {% endif %}
+  <div class="setup">
+    <h3>{{ _("Set up in three steps") }}</h3>
+    <p class="muted">{{ _("No requests yet. Work through these once and the first report is ready.") }}</p>
+    {% if user and not user.can_edit %}<p class="setup-viewer">{{ _("Ask an editor or administrator to complete these steps.") }}</p>{% endif %}
+    <ol class="setup-checklist">
+      <li class="{% if client_count %}setup-done{% endif %}">
+        <span class="flow-num">{% if client_count %}{{ icon("check", "setup-check") }}{% else %}1{% endif %}</span>
+        <div class="setup-text"><strong>{{ _("Add a client") }}</strong><span>{{ _("Reports are grouped by client, so create the client first.") }}</span></div>
+        {% if client_count %}<span class="setup-state">{{ _("Done") }}</span>
+        {% elif not user or user.can_edit %}<a class="button secondary sm" href="/clients/new">{{ _("Add client") }}</a>{% endif %}
+      </li>
+      <li class="{% if nessus_configured %}setup-done{% endif %}">
+        <span class="flow-num">{% if nessus_configured %}{{ icon("check", "setup-check") }}{% else %}2{% endif %}</span>
+        <div class="setup-text"><strong>{{ _("Connect Nessus or prepare a .nessus export") }}</strong><span>{{ _("Link Nessus to pick scans directly, or export a .nessus file to upload.") }}</span></div>
+        {% if nessus_configured %}<span class="setup-state">{{ _("Done") }}</span>
+        {% elif user and user.is_admin %}<a class="button secondary sm" href="/settings/nessus">{{ _("Connect Nessus") }}</a>{% endif %}
+      </li>
+      <li>
+        <span class="flow-num">3</span>
+        <div class="setup-text"><strong>{{ _("Create your first request") }}</strong><span>{{ _("Upload the .nessus export or link a Nessus scan.") }}</span></div>
+        {% if not user or user.can_edit %}<a class="button sm" href="/requests/new">{{ icon("plus") }} {{ _("New request") }}</a>{% endif %}
+      </li>
+    </ol>
   </div>
   {% else %}
   <div class="toolbar">
@@ -124,13 +156,13 @@
         {% for r in requests %}
         {% set st = r.status %}
         {% set badge_cls = 'badge-ok' if st == 'generated' else ('badge-bad' if st == 'failed' else ('badge-muted' if st == 'archived' else ('badge-warn' if st in ('waiting_scan', 'draft') else 'badge-info'))) %}
-        <tr data-status="{{ st }}"
+        <tr data-status="{{ st }}" data-href="/requests/{{ r.id }}"
             data-search="{{ r.ticket_no }} {{ r.client.name }} {{ r.requester }} {{ r.assessor }} {{ tm(kinds.get(r.kind, r.kind)) }} {{ tm(labels.get(st, st)) }}">
           <td>
             <a href="/requests/{{ r.id }}"><strong>{{ r.ticket_no }}</strong></a>
           </td>
           <td>{{ r.client.name }}</td>
-          <td><span class="badge">{{ tm(kinds.get(r.kind, r.kind)) }}</span></td>
+          <td>{{ tm(kinds.get(r.kind, r.kind)) }}</td>
           <td>{{ r.requester }}</td>
           <td class="num" data-sort-val="{{ host_counts.get(r.id, 0) }}">{{ host_counts.get(r.id, 0) }}</td>
           <td><span class="badge {{ badge_cls }}">{{ tm(labels.get(st, st)) }}</span></td>
@@ -142,6 +174,34 @@
   </div>
   {% endif %}
 </div>
+
+{% set ok = overview_seed.kpis %}
+<section class="hero-3d-card dash-risk" aria-label="{{ _('3D Security Command Center') }}">
+  <div class="row">
+    <div>
+      <h2>{{ _("3D Security Command Center") }}</h2>
+      <p>{{ _("Live 3D risk map of every client and host.") }}</p>
+    </div>
+  </div>
+  <div class="hero-stats telemetry-hud-stats">
+    <div class="hud-stat"><span class="hud-value" data-kpi="critical">{{ ok.critical }}</span><span class="hud-label">{{ _("Critical") }}</span></div>
+    <div class="hud-stat"><span class="hud-value" data-kpi="high">{{ ok.high }}</span><span class="hud-label">{{ _("High") }}</span></div>
+    <div class="hud-stat"><span class="hud-value" data-kpi="medium">{{ ok.medium }}</span><span class="hud-label">{{ _("Medium") }}</span></div>
+    <div class="hud-stat"><span class="hud-value" data-kpi="risk_index">{{ ok.risk_index }}</span><span class="hud-label">{{ _("Risk Index") }}</span></div>
+  </div>
+  <div id="dashboard-3d-canvas" class="telemetry-canvas" role="img" aria-label="{{ _('Interactive 3D risk map') }}"></div>
+  <div id="dashboard-3d-empty" class="telemetry-empty" {% if overview_seed.nodes %}hidden{% endif %}>
+    <p>{{ _("No hosts to visualize yet") }}</p>
+  </div>
+  <p class="muted small" data-webgl-fallback hidden>{{ _("WebGL unavailable — showing table view") }}</p>
+  <div class="hero-actions">
+    <a class="button" href="/overview">{{ icon("orbit") }} {{ _("Open 3D Command Center") }}</a>
+    <button type="button" id="dashboard-motion-toggle" class="motion-toggle" aria-pressed="false">
+      <span class="icon-pause">{{ icon("pause") }}</span><span class="icon-play" hidden>{{ icon("play") }}</span>
+      <span data-motion-label>{{ _("Pause motion") }}</span>
+    </button>
+  </div>
+</section>
 {% endblock %}
 {% block scripts %}
 <script type="application/json" id="overview-seed">{{ overview_seed | tojson }}</script>

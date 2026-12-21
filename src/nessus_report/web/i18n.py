@@ -101,7 +101,6 @@ ID: dict[str, str] = {
     "Track Vulnerability Assessment &amp; Penetration Testing report generation.":
         "Pantau pembuatan laporan Vulnerability Assessment &amp; Penetration Testing.",
     "New request": "Request baru",
-    "+ New request": "+ Request baru",
     "Total Requests": "Total Request",
     "All assessment runs": "Semua asesmen",
     "Active Queue": "Antrean Aktif",
@@ -618,6 +617,7 @@ JS_KEYS = (
     "WebGL unavailable — showing table view", "Open 3D Command Center", "3D Overview",
     "Critical hosts", "Hosts with findings", "Loading telemetry...", "Could not load telemetry.",
     "Hosts", "Requests", "Clients", "Status", "Findings",
+    "Copied", "Copy failed",
 )
 ID.update({
     "Highest-risk hosts": "Host berisiko tertinggi",
@@ -682,6 +682,42 @@ ID.update({
     "Host details": "Detail host",
     "Cover colour override": "Warna cover khusus",
     "Leave blank to use the client brand colour.": "Kosongkan untuk memakai warna merek klien.",
+})
+
+# UI revamp 2026-12: sidebar shell, sign-in page, workflow lane and request rail.
+ID.update({
+    "Work": "Pekerjaan",
+    "System": "Sistem",
+    "Open menu": "Buka menu",
+    "Close menu": "Tutup menu",
+    "Report workflow": "Alur laporan",
+    "Settings sections": "Bagian pengaturan",
+    "General": "Umum",
+    "Dismiss": "Tutup",
+    "Choose a file": "Pilih file",
+    "or drag it here": "atau seret ke sini",
+    "Error {code}": "Galat {code}",
+    "Import scan": "Impor scan",
+    "Generate reports": "Buat laporan",
+    "Delivered": "Terkirim",
+    "Scan imported": "Scan diimpor",
+    "Hosts reviewed": "Host ditinjau",
+    "Reports generated": "Laporan dibuat",
+    "Nothing waiting for a scan.": "Tidak ada yang menunggu scan.",
+    "No imported scans to review.": "Tidak ada scan yang perlu diperiksa.",
+    "No reports rendering right now.": "Tidak ada laporan yang sedang dibuat.",
+    "{n} request(s)": "{n} request",
+    "{n} host(s)": "{n} host",
+    "Total requests": "Total request",
+    "In queue": "Dalam antrean",
+    "Retest of": "Retest dari",
+    "Download the ZIP for the client": "Unduh ZIP untuk klien",
+    "From Nessus scan to client-ready report.": "Dari scan Nessus ke laporan siap kirim.",
+    "Import a scan, review every host, then generate branded PDF reports and the executive summary for each client.":
+        "Impor scan, periksa setiap host, lalu buat laporan PDF bermerek dan ringkasan eksekutif untuk setiap klien.",
+    "Use your Nessus Report account.": "Gunakan akun Nessus Report Anda.",
+    "Forgot your password? Ask an administrator to reset it in Settings.":
+        "Lupa password? Minta administrator mengaturnya ulang di Pengaturan.",
 })
 
 _CATALOGS = {"id": ID}
@@ -764,6 +800,72 @@ def safe_next(path: str | None) -> str:
         return "/"
     return p
 
+
+ID.update({
+    "Copy {label}": "Salin {label}",
+    "Copied": "Disalin",
+    "Copy failed": "Gagal menyalin",
+    "ticket number": "nomor ticket",
+    "IP address": "alamat IP",
+    "Keyboard shortcuts": "Pintasan keyboard",
+    "Search this page": "Cari di halaman ini",
+    "Go to dashboard": "Buka dasbor",
+    "Go to clients": "Buka klien",
+    "Show keyboard shortcuts": "Tampilkan pintasan keyboard",
+    "then": "lalu",
+})
+ID.update({
+    "Next: attach the scan": "Berikutnya: lampirkan scan",
+    "Upload the .nessus export or wait for the linked Nessus scan to finish. The page updates by itself.": "Unggah ekspor .nessus atau tunggu scan Nessus yang ditautkan selesai. Halaman diperbarui otomatis.",
+    "Importing the scan": "Mengimpor scan",
+    "Hosts appear here when the import finishes. The page updates by itself.": "Host muncul di sini setelah impor selesai. Halaman diperbarui otomatis.",
+    "Next: name the hosts": "Berikutnya: beri nama host",
+    "Review hosts": "Tinjau host",
+    "Next: generate the reports": "Berikutnya: buat laporan",
+    "Check the hosts you want, then press Generate selected.": "Centang host yang diinginkan, lalu tekan Buat laporan terpilih.",
+    "Go to hosts": "Ke daftar host",
+    "Generating reports": "Membuat laporan",
+    "You can leave this page; generation continues in the background.": "Anda boleh meninggalkan halaman ini; proses berjalan di latar belakang.",
+    "Next: deliver the reports": "Berikutnya: serahkan laporan",
+    "Download the ZIP for the client. Edit details and regenerate if anything changes.": "Unduh ZIP untuk klien. Ubah detail dan buat ulang jika ada perubahan.",
+    "Set up in three steps": "Siapkan dalam tiga langkah",
+    "No requests yet. Work through these once and the first report is ready.": "Belum ada request. Selesaikan langkah ini sekali dan laporan pertama siap.",
+    "Add a client": "Tambah klien",
+    "Reports are grouped by client, so create the client first.": "Laporan dikelompokkan menurut klien, jadi buat klien dulu.",
+    "Connect Nessus or prepare a .nessus export": "Hubungkan Nessus atau siapkan ekspor .nessus",
+    "Link Nessus to pick scans directly, or export a .nessus file to upload.": "Hubungkan Nessus untuk memilih scan langsung, atau ekspor file .nessus untuk diunggah.",
+    "Connect Nessus": "Hubungkan Nessus",
+    "Create your first request": "Buat request pertama Anda",
+    "Upload the .nessus export or link a Nessus scan.": "Unggah ekspor .nessus atau tautkan scan Nessus.",
+    "Done": "Selesai",
+})
+
+# Final fix wave: workflow states, viewer variants, rail state text.
+ID.update({
+    "Import failed": "Impor gagal",
+    "The scan could not be imported. Upload the .nessus export again below.":
+        "Scan tidak dapat diimpor. Unggah ulang ekspor .nessus di bawah.",
+    "Some reports failed": "Sebagian laporan gagal",
+    "Check the failed hosts in the table below, then press {button}.":
+        "Periksa host yang gagal di tabel di bawah, lalu tekan {button}.",
+    "Hosts without a server name: {n}. Fill them in below, then generate the reports.":
+        "Host tanpa nama server: {n}. Isi di bawah, lalu buat laporan.",
+    "Upload the .nessus export below.": "Unggah ekspor .nessus di bawah.",
+    "Waiting for an editor to attach the scan.": "Menunggu editor melampirkan scan.",
+    "Waiting for the linked Nessus scan to finish. The page updates by itself.":
+        "Menunggu scan Nessus yang ditautkan selesai. Halaman diperbarui otomatis.",
+    "Waiting for an editor to upload the scan again.": "Menunggu editor mengunggah ulang scan.",
+    "Waiting for an editor to name the hosts.": "Menunggu editor memberi nama host.",
+    "Waiting for an editor to generate the reports.": "Menunggu editor membuat laporan.",
+    "Waiting for an editor to retry the failed reports.": "Menunggu editor mengulang laporan yang gagal.",
+    "Ask an editor or administrator to complete these steps.":
+        "Minta editor atau administrator menyelesaikan langkah ini.",
+    "Import failed: {n}. Open the request to upload the scan again.":
+        "Impor gagal: {n}. Buka request untuk mengunggah ulang scan.",
+    "Ready to deliver": "Siap dikirim",
+    "No reports waiting to be delivered.": "Tidak ada laporan yang menunggu dikirim.",
+    "Current step": "Langkah saat ini",
+})
 
 __all__ = ["COOKIE", "UI_LANGS", "escape", "gettext", "js_strings", "safe_next",
            "translate_message", "ui_lang", "ui_text"]

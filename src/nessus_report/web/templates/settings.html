@@ -2,14 +2,11 @@
 {% from "_icons.html" import icon %}
 {% block title %}{{ _("Settings") }} — Nessus Report{% endblock %}
 {% block content %}
+{% include "_settings_tabs.html" %}
 <div class="page-header">
   <div>
     <h1>{{ _("System Settings") }}</h1>
     <p class="sub">{{ _("Configure consultant branding, Nessus API connection, and portal users.") }}</p>
-  </div>
-  <div class="row">
-    <a class="button secondary" href="/settings/audit">{{ _("Audit Log") }}</a>
-    <a class="button secondary" href="/settings/nessus">{{ _("Nessus Connection") }}</a>
   </div>
 </div>
 
@@ -38,10 +35,12 @@
     {% else %}
     <p class="muted small">{{ _("No logo yet: reports show the company name only.") }}</p>
     {% endif %}
-    <div class="dropzone" data-file-drop>
+    <label class="dropzone" data-file-drop>
       <input type="file" name="consultant_logo" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff">
-      <div class="dropzone-name" data-empty="{{ _('Drop your company logo or browse. Empty margins are trimmed automatically.') }}">{{ _("Drop your company logo or browse. Empty margins are trimmed automatically.") }}</div>
-    </div>
+      {{ icon("upload", "dropzone-icon") }}
+      <span class="dropzone-cta"><strong>{{ _("Choose a file") }}</strong> {{ _("or drag it here") }}</span>
+      <span class="dropzone-name" data-empty="{{ _('Drop your company logo or browse. Empty margins are trimmed automatically.') }}">{{ _("Drop your company logo or browse. Empty margins are trimmed automatically.") }}</span>
+    </label>
 
     <div class="row mt-sm">
       <button type="submit">{{ _("Save branding") }}</button>
