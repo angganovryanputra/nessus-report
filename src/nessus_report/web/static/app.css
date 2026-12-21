@@ -145,6 +145,12 @@ code, pre {
   color: var(--brand-cyan);
   flex-shrink: 0;
 }
+.topbar .brand-logo {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
 .topbar nav {
   display: flex;
   align-items: center;

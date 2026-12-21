@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/logo.png" alt="Nessus Report Generator logo" width="128">
+</p>
+
 <h1 align="center">Nessus Report Generator</h1>
 
 <p align="center">

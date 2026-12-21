@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 
+- App logo: the shield-and-report mark is shown in the topbar, as the browser favicon and touch icon, and at the top of the README.
 - CI enforces `ruff check` (the `|| true` is gone) and lints the workflow files with `actionlint`.
 - Release workflow: after CI succeeds on `main`, the image is built, smoke-tested on `/healthz` and pushed to `ghcr.io/angganovryanputra/nessus-report` as `sha-<7>`, and as `latest` while that commit is still the tip of `main` (main builds run one at a time, so `latest` never goes backwards). A tag `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `stable`; prerelease tags (`vX.Y.Z-rc.N`) publish only their own tag.
 - Version and commit are baked into the image, returned by `/healthz` and shown in the footer as `v<version> (<sha7>)`.
