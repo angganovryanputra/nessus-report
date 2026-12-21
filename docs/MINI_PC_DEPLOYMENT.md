@@ -67,4 +67,4 @@ Updating is a pull of a newer image, so `./data` and `.env` stay as they are:
 - **Terminal:** `docker compose pull && docker compose up -d`.
 - **Pin or roll back:** set `IMAGE_TAG=sha-<old7>` (or `stable`, `X.Y.Z`) in `.env` and run `docker compose up -d`.
 
-The `updater` service holds the Docker socket and publishes no port. The Mini PC only needs outbound access to `ghcr.io` (images) and `api.github.com` (the update check; set `UPDATE_CHECK=false` to skip it). Full guide, rollback and migration from `--build` installs: [UPDATING.md](UPDATING.md).
+The `updater` service holds the Docker socket and publishes no port. The Mini PC only needs outbound access to `ghcr.io`, both for images and for the update check (set `UPDATE_CHECK=false` to skip the check). Full guide, rollback and migration from `--build` installs: [UPDATING.md](UPDATING.md).

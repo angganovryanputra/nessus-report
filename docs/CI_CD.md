@@ -16,13 +16,13 @@ push to main / pull request
   Release / publish   checkout the tested commit
                       build image (linux/amd64) with version, commit and date baked in
                       smoke test: run it, GET /healthz, commit must match
-                      push :latest and :sha-<7>
+                      push :sha-<7>, and :latest only if the commit is still the tip of main
 
 push of a tag vX.Y.Z
         |
         v
   Release / publish   same build and smoke test
-                      push :X.Y.Z, :X.Y and :stable
+                      push :X.Y.Z, :X.Y and :stable (prereleases vX.Y.Z-rc.N: :X.Y.Z-rc.N only)
 ```
 
 The Release workflow starts from the `workflow_run` event of CI, so it only publishes a commit after CI succeeded on it. Runs for pull requests, other branches and forks never publish.
@@ -33,10 +33,13 @@ Image: `ghcr.io/angganovryanputra/nessus-report`. Platform `linux/amd64` only.
 
 | Trigger | Tags pushed |
 | --- | --- |
-| Green push to `main` | `latest`, `sha-<7>` |
+| Green push to `main` | `sha-<7>`, and `latest` if main has not moved on |
 | Tag `vX.Y.Z` | `X.Y.Z`, `X.Y`, `stable` |
+| Tag `vX.Y.Z-<pre>` (for example `v1.2.0-rc.1`) | `X.Y.Z-<pre>` only |
 
-Tags never move `latest`: `latest` always means the newest green `main`. Users on `IMAGE_TAG=stable` get releases only; see [UPDATING.md](UPDATING.md).
+Tags never move `latest`: `latest` always means the newest green `main`. Main builds run one at a time (a single concurrency group), and a run whose commit is no longer the tip of `main` pushes only `sha-<7>`, so `latest` never goes backwards. Users on `IMAGE_TAG=stable` get version tags only; see [UPDATING.md](UPDATING.md).
+
+The app's update check reads these tags straight from GHCR (the `org.opencontainers.image.revision` label of the image), so no GitHub Release object is needed: pushing the tag is enough.
 
 ## Cut a release
 
@@ -50,14 +53,25 @@ Tags never move `latest`: `latest` always means the newest green `main`. Users o
    git push origin v0.2.0
    ```
 
+Tag releases in increasing version order. `stable` follows whichever tag was pushed last, so pushing an older maintenance tag (say `v0.1.5` after `v0.2.0`) moves `stable` backwards.
+
 Tag only commits that already passed CI on `main`. A tag push publishes after the smoke test but does not wait for CI on that commit. The version shown in the app comes from the tag (`0.2.0`); on `main` builds it comes from `pyproject.toml`.
 
 ## Repository settings
 
 - **Workflow permissions:** the Release workflow asks for `packages: write` and `contents: read` itself, so the repository default (read-only) is fine. No personal access token is needed; it logs in to GHCR with `GITHUB_TOKEN`.
 - **After the first publish:** open the package under the repository's *Packages*, check that it is linked to the repository, and set its visibility. A public package needs no login on the Mini PC. For a private one follow the private section of [UPDATING.md](UPDATING.md).
-- **Private repository:** the package is private by default. The Mini PC needs `docker login ghcr.io` with a `read:packages` token, and the update check needs `GITHUB_TOKEN`.
+- **Private repository:** the package is private by default. The Mini PC needs `docker login ghcr.io` with a `read:packages` token, and the update check needs `GITHUB_TOKEN` set to a `read:packages` token too (the same PAT is fine).
 - Optional: protect `main` and require the `test` and `actionlint` checks, so only green commits reach the release job.
+
+## First deploy
+
+Existing installs that still build locally must not switch to the pull-based compose file before an image exists. In order:
+
+1. Merge to `main`.
+2. Wait for CI and then the first Release run to finish (`latest` and `sha-<7>` appear under the repository's *Packages*).
+3. Make the GHCR package public, or set up private access (`docker login ghcr.io`, the updater's `config.json` mount and `GITHUB_TOKEN`, see [UPDATING.md](UPDATING.md#private-repository-or-image)).
+4. Then migrate each install as described in [UPDATING.md](UPDATING.md#migrating-from-an-older---build-install).
 
 ## Verify locally
 
@@ -82,4 +96,5 @@ A dev build reports the version `dev` / commit `dev` unless you pass the build a
 - The updater sidecar is the only service with the Docker socket, publishes no port and requires `UPDATER_TOKEN`. The app container has no socket.
 - Tag pushes skip the CI gate (smoke test only). Restrict who can push tags, and tag only commits that are green on `main`.
 - `/healthz` and the footer show the version and commit without a login.
-- Actions are pinned by major version (`@v4`, `@v5`, `@v6`); the updater image is pinned to an exact version in `docker-compose.yml`.
+- CI runs with a read-only `GITHUB_TOKEN` (`permissions: contents: read`).
+- Actions are pinned by major version (`@v4`, `@v5`, `@v6`); the actionlint image and the updater image are pinned to exact versions.

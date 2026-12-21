@@ -99,9 +99,9 @@ Two containers run: `nessus-report` (the app) and `updater` (a small sidecar tha
 
 Every green build of `main` is published as `ghcr.io/angganovryanputra/nessus-report:latest`. Pick whichever way suits you; your data and `.env` are kept in all of them.
 
-- **In the app (admin):** open *Settings › Updates* (`/settings/updates`). It shows the running version and commit, the channel you follow and the newest build on GitHub. **Update now** writes a backup (`data/backups/pre-update-<UTC>.zip`, newest 5 kept), then asks the updater to pull the new image and restart. The page reloads when the new commit answers `/healthz`. It refuses while PDF jobs are pending or running unless you tick *update anyway*.
+- **In the app (admin):** open *Settings › Updates* (`/settings/updates`). It shows the running version and commit, the channel you follow and the newest image GHCR serves for that tag (read from the image's labels, so it only offers an update once the image is published). **Update now** writes a backup (`data/backups/pre-update-<UTC>.zip`, newest 5 kept), then asks the updater to pull the new image and restart. The page reloads when the new commit answers `/healthz`. If the updater finds nothing newer it says so instead. It refuses while PDF jobs are pending or running unless you tick *update anyway*.
 - **From a terminal:** `docker compose pull && docker compose up -d`
-- **Channels:** `IMAGE_TAG=latest` follows every green build of `main`; `IMAGE_TAG=stable` follows tagged releases only; anything else (`sha-<7>`, `0.1.0`) pins that build and the Update button is disabled.
+- **Channels:** `IMAGE_TAG=latest` follows every green build of `main`; `IMAGE_TAG=stable` follows version tags (`vX.Y.Z`) only; anything else (`sha-<7>`, `0.1.0`) pins that build and the Update button is disabled.
 - **Rollback:** set `IMAGE_TAG=sha-<old7>` in `.env` and run `docker compose up -d`. Restore the pre-update backup only if the data needs it.
 
 Older installs that were built locally with `--build` need a one-time migration. The full procedure, private repository setup and troubleshooting are in [`docs/UPDATING.md`](docs/UPDATING.md).
@@ -190,7 +190,7 @@ All settings live in `.env` (see [`.env.example`](.env.example)). "Default" is w
 | `UPDATE_REPO` | `angganovryanputra/nessus-report` | GitHub repository the check reads. |
 | `UPDATER_URL` | `http://updater:8080` | Where the app reaches the updater sidecar on the compose network. |
 | `UPDATER_TOKEN` | *(required by compose)* | Bearer token shared by the app and the updater. `setup.sh` generates it; compose refuses to start if it is empty. |
-| `GITHUB_TOKEN` | empty | Only for a private repository: a fine-grained, read-only token for the update check. |
+| `GITHUB_TOKEN` | empty | Only for a private image: a token with `read:packages` so the update check can read the image on GHCR (the PAT you use for `docker login ghcr.io` works). |
 
 Settings you should change on purpose:
 
@@ -303,16 +303,17 @@ Setup details, the branch and PR flow, and the code conventions are in [`CONTRIB
 | `UPDATER_TOKEN is empty - run scripts/setup.sh` from `docker compose` | Run `./scripts/setup.sh`; it adds a token to the existing `.env` and keeps everything else. |
 | Settings › Updates says the updater is unreachable or returns 401 | Both containers must read the same `.env`. Run `docker compose up -d` to recreate them; see [`docs/UPDATING.md`](docs/UPDATING.md). |
 | Update button disabled, "Pinned to IMAGE_TAG=..." | You follow a fixed build. Set `IMAGE_TAG=latest` or `stable` in `.env` and run `docker compose up -d`. |
-| "Cannot check right now" in Settings › Updates | The machine cannot reach `api.github.com`. Nothing else is affected; update from a terminal later. |
+| "Cannot check right now" in Settings › Updates | The machine cannot reach `ghcr.io`, or the image is private and `GITHUB_TOKEN` is missing or lacks `read:packages`. Nothing else is affected; update from a terminal later. |
+| "No newer image was available" after **Update now** | The updater found nothing newer to pull. A build that was just pushed may still be publishing, or its CI/Release run failed: check the repository's Actions tab, then try again. |
 | Validation failed on a host | Finding counts do not match raw XML totals; host PDF is blocked to prevent inaccurate reports. Re-export `.nessus` from Nessus. |
 
 ## FAQ
 
 **Does it work offline?**
-Reports, imports and the web UI need no internet. Two things do: pulling a new image (registry access) and the update check (`api.github.com`). Set `UPDATE_CHECK=false` to stop the check; Settings › Updates then says so instead of failing. Pulling Nessus scans needs a route to your Nessus server, not the internet.
+Reports, imports and the web UI need no internet. Two things do: pulling a new image (registry access) and the update check (`ghcr.io`). Set `UPDATE_CHECK=false` to stop the check; Settings › Updates then says so instead of failing. Pulling Nessus scans needs a route to your Nessus server, not the internet.
 
 **Can I run it from a private repository or image?**
-Yes. Run `docker login ghcr.io` with a token that has `read:packages`, mount its `config.json` into the updater, and set `GITHUB_TOKEN` for the update check. Steps are in [`docs/UPDATING.md`](docs/UPDATING.md).
+Yes. Run `docker login ghcr.io` with a token that has `read:packages`, mount its `config.json` into the updater, and set `GITHUB_TOKEN` to a `read:packages` token (the same PAT is fine) for the update check. Steps are in [`docs/UPDATING.md`](docs/UPDATING.md).
 
 **An update went wrong. How do I go back?**
 Set `IMAGE_TAG=sha-<old7>` in `.env` (the commit is in the footer before the update, and in the audit log entry `update.apply`), then `docker compose up -d`. If the data needs restoring, run `docker compose down`, delete `data/app.db-wal` and `data/app.db-shm` if they exist, unzip the newest `data/backups/pre-update-*.zip` into `./data`, and start again.

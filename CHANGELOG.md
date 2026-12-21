@@ -7,10 +7,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Added
 
 - CI enforces `ruff check` (the `|| true` is gone) and lints the workflow files with `actionlint`.
-- Release workflow: after CI succeeds on `main`, the image is built, smoke-tested on `/healthz` and pushed to `ghcr.io/angganovryanputra/nessus-report` as `latest` and `sha-<7>`. A tag `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `stable`.
+- Release workflow: after CI succeeds on `main`, the image is built, smoke-tested on `/healthz` and pushed to `ghcr.io/angganovryanputra/nessus-report` as `sha-<7>`, and as `latest` while that commit is still the tip of `main` (main builds run one at a time, so `latest` never goes backwards). A tag `vX.Y.Z` publishes `X.Y.Z`, `X.Y` and `stable`; prerelease tags (`vX.Y.Z-rc.N`) publish only their own tag.
 - Version and commit are baked into the image, returned by `/healthz` and shown in the footer as `v<version> (<sha7>)`.
 - `docker-compose.yml` pulls the image (`IMAGE_TAG`, default `latest`) and adds an `updater` sidecar (Watchtower, token-protected HTTP API, label-scoped, no published port). `docker-compose.dev.yml` builds locally.
-- Settings › Updates: shows the running build, channel and newest build on GitHub, and applies an update after writing `data/backups/pre-update-<UTC>.zip`. It refuses while PDF jobs run unless forced, records an `update.apply` audit event, and works offline ("cannot check right now").
+- Settings › Updates: shows the running build, channel and the image GHCR serves for that channel (read from its OCI labels; `GITHUB_TOKEN` is a `read:packages` token for a private image), and applies an update after writing `data/backups/pre-update-<UTC>.zip`. It refuses while PDF jobs run unless forced, records `update.apply` / `update.no_change` / `update.failed` audit events, says "No newer image was available" when the updater pulled nothing, calls the updater without any proxy, and works offline ("cannot check right now").
 - New settings: `IMAGE_TAG`, `UPDATE_CHECK`, `UPDATE_REPO`, `UPDATER_URL`, `UPDATER_TOKEN`, `GITHUB_TOKEN`. `scripts/setup.sh` generates `UPDATER_TOKEN`.
 - Documentation: rewritten README (quick start, updating, CI/CD, configuration, FAQ), `docs/UPDATING.md`, `docs/CI_CD.md`, `CONTRIBUTING.md`, `docs/REVIEW-2026-12.md`, and an Updates section in both help pages.
 - `tests/test_docs_config.py` checks that every setting is documented and README links resolve.

@@ -172,15 +172,15 @@
     <p>Aplikasi berjalan dari <em>image</em> yang dipublikasikan pada setiap build hijau di cabang utama. Pembaruan menarik <em>image</em> yang lebih baru lalu memulai ulang aplikasi. Direktori <code>./data</code> dan berkas <code>.env</code> tidak berubah.</p>
     <h3>Dari dalam aplikasi (admin)</h3>
     <ol>
-      <li>Buka <strong>Settings</strong>, lalu <strong>Updates</strong>. Halaman ini menampilkan versi dan <em>commit</em> yang sedang berjalan, saluran (<em>channel</em>) yang Anda ikuti, dan build terbaru di GitHub. Tombol <strong>Check again</strong> memeriksa ulang (hasil disimpan sementara selama 10 menit).</li>
+      <li>Buka <strong>Settings</strong>, lalu <strong>Updates</strong>. Halaman ini menampilkan versi dan <em>commit</em> yang sedang berjalan, saluran (<em>channel</em>) yang Anda ikuti, dan <em>image</em> terbaru yang tersedia di GHCR untuk saluran tersebut. Tombol <strong>Check again</strong> memeriksa ulang (hasil disimpan sementara selama 10 menit).</li>
       <li>Klik <strong>Update now</strong>. Jika masih ada pekerjaan PDF yang menunggu atau berjalan, pembaruan ditolak dan daftar pekerjaannya ditampilkan; centang <strong>update anyway</strong> untuk tetap melanjutkan (pekerjaan yang terputus diantrekan kembali saat aplikasi menyala).</li>
-      <li>Aplikasi menulis cadangan ke <code>data/backups/pre-update-&lt;UTC&gt;.zip</code> (5 terbaru disimpan), lalu <em>updater</em> memulai ulang aplikasi. Halaman dimuat ulang otomatis begitu <em>commit</em> baru merespons. Jika tidak ada perubahan setelah 3 menit, halaman menampilkan petunjuk <em>rollback</em>.</li>
+      <li>Aplikasi menulis cadangan ke <code>data/backups/pre-update-&lt;UTC&gt;.zip</code> (5 terbaru disimpan), lalu <em>updater</em> memulai ulang aplikasi. Halaman dimuat ulang otomatis begitu <em>commit</em> baru merespons. Jika tidak ada perubahan setelah 3 menit, halaman menampilkan petunjuk <em>rollback</em> dan terus mengecek hingga 15 menit. Jika <em>updater</em> tidak menemukan <em>image</em> yang lebih baru, halaman memberi tahu hal itu dan aplikasi tidak dimulai ulang.</li>
     </ol>
-    <p>Jika GitHub tidak dapat dijangkau, halaman menampilkan "cannot check right now"; bagian aplikasi yang lain tidak terpengaruh.</p>
+    <p>Jika <code>ghcr.io</code> tidak dapat dijangkau, halaman menampilkan "cannot check right now"; bagian aplikasi yang lain tidak terpengaruh.</p>
     <h3>Saluran (channel)</h3>
     <ul>
       <li><code>IMAGE_TAG=latest</code>: setiap build hijau di cabang utama (bawaan).</li>
-      <li><code>IMAGE_TAG=stable</code>: hanya rilis yang diberi tag.</li>
+      <li><code>IMAGE_TAG=stable</code>: hanya tag versi (<code>vX.Y.Z</code>).</li>
       <li>Nilai lain, misalnya <code>sha-&lt;SHA7&gt;</code> atau <code>0.1.0</code>, mengunci (<em>pin</em>) build tersebut. Tombol dinonaktifkan; ubah <code>.env</code> untuk memperbarui.</li>
     </ul>
     <h3>Dari terminal dan rollback</h3>
@@ -192,7 +192,8 @@ docker compose up -d</code></pre>
     <h3>Jika gagal</h3>
     <ul>
       <li><strong>Updater tidak terjangkau atau 401:</strong> kedua <em>container</em> harus membaca <code>.env</code> yang sama. Jalankan <code>docker compose up -d</code> untuk membuatnya ulang. <code>UPDATER_TOKEN</code> tidak boleh kosong; <code>./scripts/setup.sh</code> membuatkannya.</li>
-      <li><strong>Image privat:</strong> jalankan <code>docker login ghcr.io</code> dengan token <code>read:packages</code> dan pasang <code>config.json</code>-nya ke <em>updater</em> (lihat <code>docs/UPDATING.md</code>).</li>
+      <li><strong>Image privat:</strong> jalankan <code>docker login ghcr.io</code> dengan token <code>read:packages</code> dan pasang <code>config.json</code>-nya ke <em>updater</em>. Untuk pengecekan pembaruan, isi <code>GITHUB_TOKEN</code> dengan token <code>read:packages</code> (token yang sama boleh). Lihat <code>docs/UPDATING.md</code>.</li>
+      <li><strong>"Tidak ada image yang lebih baru":</strong> build yang baru di-push mungkin masih dipublikasikan, atau CI-nya gagal. Periksa tab Actions di repositori lalu coba lagi beberapa menit kemudian.</li>
     </ul>
   </section>
 </div>
