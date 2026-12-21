@@ -1,11 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import sqlite3
-import tempfile
-import threading
 import uuid
-import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,6 +18,7 @@ from nessus_report.engine.render.assets import default_consultant_logo_uri
 from nessus_report.engine.render.context import CONSULTANT_DEFAULT
 from nessus_report.integrations.nessus import NessusAuthError, NessusError, generate_api_keys
 from nessus_report.services.audit import export_audit_csv, record_event
+from nessus_report.services.backup import BackupError, write_backup
 from nessus_report.services.images import ImageError, delete_image, save_image
 from nessus_report.services.nessus_conn import (
     _stored,
@@ -38,7 +35,6 @@ from nessus_report.web.routes.requests import clear_scans_cache
 from nessus_report.web.templating import read_upload, render
 
 router = APIRouter(prefix="/settings")
-_BACKUP_LOCK = threading.Lock()
 
 # Looked up at call time so tests can replace them.
 KEYGEN = generate_api_keys
@@ -232,30 +228,10 @@ def download_backup(request: Request, me: User = Depends(require_admin),
     tmp_root = Path(settings.data_dir) / "tmp"
     tmp_root.mkdir(parents=True, exist_ok=True)
     zip_path = tmp_root / f"backup-{uuid.uuid4().hex}.zip"
-    with _BACKUP_LOCK:
-        try:
-            with tempfile.TemporaryDirectory(dir=tmp_root) as tmp_dir:
-                snap_path = Path(tmp_dir) / "app.db"
-                src = sqlite3.connect(str(db_path), timeout=30.0)
-                dst = sqlite3.connect(str(snap_path), timeout=30.0)
-                try:
-                    src.backup(dst, pages=500)
-                    row = dst.execute("PRAGMA quick_check").fetchone()
-                    if not row or row[0] != "ok":
-                        raise HTTPException(status_code=500, detail="Database snapshot failed integrity check.")
-                finally:
-                    dst.close()
-                    src.close()
-                with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                    zf.write(snap_path, arcname="app.db")
-                    assets_dir = Path(settings.data_dir) / "assets"
-                    if assets_dir.is_dir():
-                        for p in sorted(assets_dir.iterdir()):
-                            if p.is_file() and not p.is_symlink() and not p.name.endswith(".tmp"):
-                                zf.write(p, arcname=f"assets/{p.name}")
-        except BaseException:
-            _unlink_quietly(zip_path)
-            raise
+    try:
+        write_backup(Path(settings.data_dir), zip_path)
+    except BackupError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
     record_event(session, action="backup.download", actor=me, request=request)
     session.commit()
     ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
