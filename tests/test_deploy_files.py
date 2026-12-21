@@ -69,3 +69,10 @@ def test_dev_overlay_builds_locally():
     app = dev["services"]["nessus-report"]
     assert app["build"] == "."
     assert app["image"] == "nessus-report:dev"
+
+
+def test_updater_requires_token_and_is_label_scoped():
+    env = UPDATER["environment"]
+    assert str(env["WATCHTOWER_HTTP_API_TOKEN"]).startswith("${UPDATER_TOKEN:?")
+    assert env["WATCHTOWER_HTTP_API_ENDPOINTS"] == "update"
+    assert str(env["WATCHTOWER_LABEL_ENABLE"]).lower() == "true"
