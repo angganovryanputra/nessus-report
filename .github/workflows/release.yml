@@ -12,8 +12,10 @@ permissions:
   contents: read
   packages: write
 
+# One queue for every main build, so an older run can never finish after a newer one and
+# move :latest backwards. Tag pushes get their own group.
 concurrency:
-  group: release-${{ github.event.workflow_run.head_sha || github.ref }}
+  group: release-${{ github.event_name == 'push' && github.ref || 'main' }}
   cancel-in-progress: false
 
 env:
@@ -60,21 +62,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Image tags and labels
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.IMAGE }}
-          context: git
-          flavor: |
-            latest=false
-          tags: |
-            type=raw,value=latest,enable=${{ github.ref_type != 'tag' }}
-            type=raw,value=sha-${{ steps.meta_vars.outputs.short }},enable=${{ github.ref_type != 'tag' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=stable,enable=${{ github.ref_type == 'tag' }}
-
       - name: Build image for smoke test
         uses: docker/build-push-action@v6
         with:
@@ -117,6 +104,36 @@ jobs:
       - name: Dump container logs on failure
         if: failure()
         run: docker logs smoke || true
+
+      - name: Is this commit still the tip of main?
+        id: tip
+        if: github.ref_type != 'tag'
+        env:
+          HEAD_SHA: ${{ steps.meta_vars.outputs.sha }}
+        run: |
+          tip="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ -n "$tip" ] && [ "$tip" = "$HEAD_SHA" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main is now at ${tip:0:7}, not ${HEAD_SHA:0:7}: pushing sha-${HEAD_SHA:0:7} only and leaving :latest to the newer run."
+          fi
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          context: git
+          flavor: |
+            latest=false
+          # Prerelease tags (v1.2.0-rc.1) get only their own X.Y.Z-rc tag: never X.Y or stable.
+          tags: |
+            type=raw,value=latest,enable=${{ steps.tip.outputs.latest == 'true' }}
+            type=raw,value=sha-${{ steps.meta_vars.outputs.short }},enable=${{ github.ref_type != 'tag' }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=stable,enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
 
       - name: Push image
         uses: docker/build-push-action@v6
