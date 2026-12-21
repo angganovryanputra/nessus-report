@@ -86,6 +86,39 @@
   </li>
 </ol>
 
+{% if st in ('draft', 'waiting_scan') %}
+  {% set ns_kind, ns_icon, ns_title = 'info', 'scan-line', _("Next: attach the scan") %}
+  {% set ns_text = _("Upload the .nessus export or wait for the linked Nessus scan to finish. The page updates by itself.") %}
+{% elif st == 'importing' %}
+  {% set ns_kind, ns_icon, ns_title = 'live', 'scan-line', _("Importing the scan") %}
+  {% set ns_text = _("Hosts appear here when the import finishes. The page updates by itself.") %}
+{% elif st == 'imported' and unnamed %}
+  {% set ns_kind, ns_icon, ns_title = 'info', 'list-checks', _("Next: name the hosts") %}
+  {% set ns_text = _("{n} host(s) still have no server name. Fill them in below, then generate the reports.", n=unnamed) %}
+  {% set ns_action, ns_href = _("Review hosts"), "#hosts" %}
+{% elif st == 'imported' %}
+  {% set ns_kind, ns_icon, ns_title = 'info', 'list-checks', _("Next: generate the reports") %}
+  {% set ns_text = _("Check the hosts you want, then press Generate selected.") %}
+  {% set ns_action, ns_href = _("Go to hosts"), "#hosts" %}
+{% elif st == 'generating' %}
+  {% set ns_kind, ns_icon, ns_title = 'live', 'refresh-cw', _("Generating reports") %}
+  {% set ns_text = _("You can leave this page; generation continues in the background.") %}
+{% elif st == 'generated' %}
+  {% set ns_kind, ns_icon, ns_title = 'ok', 'package-check', _("Next: deliver the reports") %}
+  {% set ns_text = _("Download the ZIP for the client. Edit details and regenerate if anything changes.") %}
+  {% if counts.done %}{% set ns_action, ns_href = _("Download all PDFs (ZIP)"), "/requests/" ~ req.id ~ "/zip" %}{% endif %}
+{% elif st == 'failed' %}
+  {% set ns_kind, ns_icon, ns_title = 'bad', 'alert-circle', _("Generation failed") %}
+  {% set ns_text = _("Open the failed hosts below, fix the cause, then press Retry failed.") %}
+{% endif %}
+{% if ns_title %}
+<div class="next-step next-step-{{ ns_kind }}" role="note">
+  {{ icon(ns_icon, "next-step-icon") }}
+  <div class="next-step-text"><strong>{{ ns_title }}</strong><span>{{ ns_text }}</span></div>
+  {% if ns_action %}<a class="button sm" href="{{ ns_href }}">{{ ns_action }}</a>{% endif %}
+</div>
+{% endif %}
+
 {% if req.error %}
 <div class="error" role="alert">{{ req.error }}</div>
 {% endif %}
@@ -172,7 +205,7 @@
 </div>
 {% endif %}
 
-<div class="card">
+<div class="card" id="hosts">
   <div class="card-head">
     <div>
       <h2>{{ _("Hosts") }}</h2>

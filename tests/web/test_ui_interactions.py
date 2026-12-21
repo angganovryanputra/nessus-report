@@ -132,3 +132,77 @@ def test_shortcuts_strings_translated(admin):
     assert gettext("then", "id") == "lalu"
     admin.get("/ui-lang/id", follow_redirects=False)
     assert "Cari di halaman ini" in admin.get("/").text
+
+
+def test_next_step_for_imported_request(admin, app, request_id):
+    from nessus_report.db.models import Host
+    with _db(app) as s:
+        for h in s.query(Host).filter_by(request_id=request_id):
+            h.server_name = ""
+        s.commit()
+    body = admin.get(f"/requests/{request_id}").text
+    assert 'class="next-step next-step-info"' in body
+    assert "Next: name the hosts" in body
+    assert 'href="#hosts"' in body
+    assert 'id="hosts"' in body
+    assert "style=" not in body
+
+
+def test_next_step_for_generated_request(admin, app, request_id):
+    from nessus_report.db.models import Request as Req
+    with _db(app) as s:
+        s.get(Req, request_id).status = "generated"
+        s.commit()
+    body = admin.get(f"/requests/{request_id}").text
+    assert "Next: deliver the reports" in body
+    assert "next-step-ok" in body
+
+
+def test_next_step_for_failed_request(admin, app, request_id):
+    from nessus_report.db.models import Request as Req
+    with _db(app) as s:
+        s.get(Req, request_id).status = "failed"
+        s.commit()
+    body = admin.get(f"/requests/{request_id}").text
+    assert "Generation failed" in body
+    assert "next-step-bad" in body
+
+
+def test_next_step_absent_when_archived(admin, app, request_id):
+    from nessus_report.db.models import Request as Req
+    with _db(app) as s:
+        s.get(Req, request_id).status = "archived"
+        s.commit()
+    assert 'class="next-step' not in admin.get(f"/requests/{request_id}").text
+
+
+def test_first_run_checklist(admin):
+    body = admin.get("/").text
+    assert 'class="setup-checklist"' in body
+    assert "Add a client" in body
+    assert 'href="/clients/new"' in body
+    assert "Create your first request" in body
+
+
+def test_checklist_marks_client_done(admin, app):
+    _make_client(app)
+    body = admin.get("/").text
+    assert "setup-done" in body
+
+
+def test_workflow_strings_translated():
+    from nessus_report.web.i18n import ID
+    for k in ("Next: attach the scan", "Next: name the hosts", "Next: generate the reports",
+              "Next: deliver the reports", "Generation failed", "Importing the scan",
+              "Generating reports", "Add a client", "Create your first request",
+              "Review hosts", "Go to hosts", "Set up in three steps", "Done"):
+        assert k in ID, k
+
+
+def test_next_step_when_all_hosts_named(admin, app, request_id):
+    from nessus_report.db.models import Host
+    with _db(app) as s:
+        for h in s.query(Host).filter_by(request_id=request_id):
+            h.server_name = "SRV"
+        s.commit()
+    assert "Next: generate the reports" in admin.get(f"/requests/{request_id}").text

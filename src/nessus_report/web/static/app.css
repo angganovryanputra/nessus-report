@@ -1618,3 +1618,34 @@ kbd {
 .shortcuts-list dt { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .shortcuts-list dd { margin: 0; color: var(--muted); text-align: right; }
 .shortcuts-then { color: var(--muted); font-size: 12.5px; }
+
+/* Workflow guidance: next-step card and first-run checklist */
+.next-step { display: flex; align-items: center; gap: 14px; margin: 0 0 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--brand-primary); border-radius: var(--r-card); }
+.next-step-live { border-left-color: var(--brand-cyan); }
+.next-step-ok { border-left-color: var(--ok-fg); }
+.next-step-bad { border-left-color: var(--bad-fg); }
+.next-step-icon { width: 20px; height: 20px; flex-shrink: 0; color: var(--brand-primary); }
+.next-step-live .next-step-icon { color: var(--brand-cyan); }
+.next-step-ok .next-step-icon { color: var(--ok-fg); }
+.next-step-bad .next-step-icon { color: var(--bad-fg); }
+.next-step-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.next-step-text strong { color: var(--ink); font-size: 14px; }
+.next-step-text span { color: var(--muted); font-size: 13px; }
+.next-step .button { flex-shrink: 0; }
+.setup { max-width: 640px; margin: 0 auto; padding: 8px 0; }
+.setup h3 { margin: 0 0 4px; }
+.setup > p { margin: 0 0 16px; }
+.setup-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.setup-checklist li { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.setup-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.setup-text strong { color: var(--ink); font-size: 14px; }
+.setup-text span { color: var(--muted); font-size: 13px; }
+.setup-state { color: var(--muted); font-size: 13px; flex-shrink: 0; }
+.setup-checklist .button { flex-shrink: 0; }
+.setup-done .flow-num { background: var(--ok-bg, var(--surface-2)); border-color: var(--ok-fg); color: var(--ok-fg); }
+.setup-check { width: 12px; height: 12px; }
+@media (max-width: 640px) {
+  .next-step, .setup-checklist li { flex-wrap: wrap; }
+  .next-step-text, .setup-text { flex-basis: calc(100% - 40px); }
+  .next-step .button, .setup-checklist .button { width: 100%; justify-content: center; }
+}

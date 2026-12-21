@@ -83,12 +83,28 @@
 
 <div class="card">
   {% if not requests %}
-  <div class="empty-state">
-    <h3>{{ _("No requests yet") }}</h3>
-    <p>{{ _("Create a new assessment request by uploading a") }} <code>.nessus</code> {{ _("export or linking a Nessus scan.") }}</p>
-    {% if not user or user.can_edit %}
-    <a class="button" href="/requests/new">{{ _("+ New request") }}</a>
-    {% endif %}
+  <div class="setup">
+    <h3>{{ _("Set up in three steps") }}</h3>
+    <p class="muted">{{ _("No requests yet. Work through these once and the first report is ready.") }}</p>
+    <ol class="setup-checklist">
+      <li class="{% if client_count %}setup-done{% endif %}">
+        <span class="flow-num">{% if client_count %}{{ icon("check", "setup-check") }}{% else %}1{% endif %}</span>
+        <div class="setup-text"><strong>{{ _("Add a client") }}</strong><span>{{ _("Reports are grouped by client, so create the client first.") }}</span></div>
+        {% if client_count %}<span class="setup-state">{{ _("Done") }}</span>
+        {% elif not user or user.can_edit %}<a class="button secondary sm" href="/clients/new">{{ _("Add client") }}</a>{% endif %}
+      </li>
+      <li class="{% if nessus_configured %}setup-done{% endif %}">
+        <span class="flow-num">{% if nessus_configured %}{{ icon("check", "setup-check") }}{% else %}2{% endif %}</span>
+        <div class="setup-text"><strong>{{ _("Connect Nessus or prepare a .nessus export") }}</strong><span>{{ _("Link Nessus to pick scans directly, or export a .nessus file to upload.") }}</span></div>
+        {% if nessus_configured %}<span class="setup-state">{{ _("Done") }}</span>
+        {% elif user and user.is_admin %}<a class="button secondary sm" href="/settings/nessus">{{ _("Connect Nessus") }}</a>{% endif %}
+      </li>
+      <li>
+        <span class="flow-num">3</span>
+        <div class="setup-text"><strong>{{ _("Create your first request") }}</strong><span>{{ _("Upload the .nessus export or link a Nessus scan.") }}</span></div>
+        {% if not user or user.can_edit %}<a class="button sm" href="/requests/new">{{ _("+ New request") }}</a>{% endif %}
+      </li>
+    </ol>
   </div>
   {% else %}
   <div class="toolbar">

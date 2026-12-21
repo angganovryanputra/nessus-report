@@ -362,7 +362,10 @@ def dashboard(request: Request, _: User = Depends(require_user),
     reqs = list(session.scalars(
         select(Req).options(selectinload(Req.client)).order_by(Req.created_at.desc(), Req.id.desc())
     ))
+    settings = _settings(request)
     return render(request, "dashboard.html", requests=reqs, host_counts=host_counts,
+                  client_count=session.scalar(select(func.count()).select_from(Client)) or 0,
+                  nessus_configured=_nessus_conn_mod.conn_status(session, settings) in ("env", "db"),
                   disk=disk_usage(_settings(request), use_cache=True), kinds=KINDS, labels=STATUS_LABELS,
                   overview_seed=build_overview_telemetry(session, max_nodes=48))
 
