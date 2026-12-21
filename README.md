@@ -8,7 +8,9 @@
   <a href="https://www.python.org/"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white"></a>
   <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-web%20app-009688?logo=fastapi&logoColor=white"></a>
   <a href="https://playwright.dev/python/"><img alt="Playwright Chromium PDF" src="https://img.shields.io/badge/PDF-Playwright%20Chromium-2EAD33?logo=playwright&logoColor=white"></a>
-  <a href="#quick-start-docker"><img alt="Docker Compose" src="https://img.shields.io/badge/deploy-Docker%20Compose-2496ED?logo=docker&logoColor=white"></a>
+  <a href="https://github.com/angganovryanputra/nessus-report/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/angganovryanputra/nessus-report/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/angganovryanputra/nessus-report/actions/workflows/release.yml"><img alt="Release" src="https://github.com/angganovryanputra/nessus-report/actions/workflows/release.yml/badge.svg"></a>
+  <a href="#quick-start"><img alt="Docker Compose" src="https://img.shields.io/badge/deploy-Docker%20Compose-2496ED?logo=docker&logoColor=white"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow"></a>
 </p>
 
@@ -25,11 +27,11 @@ Designed for internal VA/PT teams and SOCs running on dedicated Mini PCs (such a
 <table>
   <tr>
     <td width="50%"><img src="docs/images/request-hosts.png" alt="Request workbench with severity pills, filters, bulk selection tools, progress bar and one-click Executive PDF / Excel exports"></td>
-    <td width="50%"><img src="docs/images/client-branding.png" alt="Client branding studio with Cover A/B/C/D cards, language selector, colour picker and scaled live cover preview"></td>
+    <td width="50%"><img src="docs/images/client-branding.png" alt="Client branding studio with Cover A to I cards, language selector, colour picker and scaled live cover preview"></td>
   </tr>
   <tr>
     <td align="center">Host workbench: severity pills, bulk IP tools, live queue &amp; exports</td>
-    <td align="center">Per-client branding studio with Cover A/B/C/D &amp; ID/EN preview</td>
+    <td align="center">Per-client branding studio with cover choice &amp; ID/EN preview</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/new-request.png" alt="New request form: choose New Assessment or Retest, language, cover and Nessus scan or file upload"></td>
@@ -44,12 +46,14 @@ Designed for internal VA/PT teams and SOCs running on dedicated Mini PCs (such a
 ## Contents
 
 - [Features](#features)
-- [Quick start (Docker)](#quick-start-docker)
-- [Default / Static Credentials &amp; Demo Data](#default--static-credentials--demo-data)
+- [Quick start](#quick-start)
+- [Updating](#updating)
+- [Default credentials &amp; demo data](#default-credentials--demo-data)
 - [Using the app](#using-the-app)
 - [What a report contains](#what-a-report-contains)
 - [Configuration](#configuration)
 - [Deployment and operations](#deployment-and-operations)
+- [CI/CD](#cicd)
 - [Design](#design)
 - [CLI](#cli)
 - [Development](#development)
@@ -67,35 +71,50 @@ Designed for internal VA/PT teams and SOCs running on dedicated Mini PCs (such a
 - **Enterprise Operator Workbench &amp; Security:** Responsive strict-CSP web UI with dark slate navigation, bulk quick-select tools, stale-PDF detection banner after metadata edits, Retry Failed &amp; Cancel Queue actions, self-service password rotation (`/account/password`), admin user password resets, online SQLite + `assets/` ZIP backup (`/settings/backup`), and admin RBAC guardrails on destructive actions.
 - **Validation &amp; Retest Integrity:** Streaming XML parser validates host counts before rendering (`reconcile()`). Retests match hosts by IP and categorize Fixed, Partially Fixed, Still Open, and New findings alongside scan authentication parity checks.
 
-## Quick start (Docker)
+## Quick start
 
-Requirements: Docker Engine + Compose plugin (Linux or Windows Docker Desktop).
+Requirements: Docker Engine with the Compose plugin (Linux, or Windows Docker Desktop). The image is pulled from GHCR, so nothing is built on the machine.
 
 ```sh
 git clone https://github.com/angganovryanputra/nessus-report.git && cd nessus-report
 ./scripts/setup.sh 127.0.0.1         # keep 127.0.0.1 for Tailscale Serve / Caddy reverse proxy
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
-`scripts/setup.sh` copies `.env.example` to `.env`, generates a strong random `SECRET_KEY`, sets `BIND_ADDR`, and creates `./data`. Never overwrites an existing `.env` or `SECRET_KEY`.
+On Windows run `setup.sh` in Git Bash or WSL (it is a POSIX shell script); the `docker compose` commands work in any shell.
+
+`scripts/setup.sh` copies `.env.example` to `.env`, generates a strong random `SECRET_KEY` and `UPDATER_TOKEN`, writes random passwords for the admin and operator seed accounts (printed once), sets `BIND_ADDR`, and creates `./data`. It never overwrites an existing `.env`, `SECRET_KEY` or `UPDATER_TOKEN`. Compose refuses to start while `UPDATER_TOKEN` is empty, the same way the app refuses an empty `SECRET_KEY`.
 
 Check service health:
 
 ```sh
 docker compose ps                          # STATUS shows (healthy)
-curl -fsS http://127.0.0.1:8080/healthz    # {"status":"ok"}
+curl -fsS http://127.0.0.1:8080/healthz    # {"status":"ok","version":"0.1.0","commit":"<sha>"}
 ```
 
-For full Mini PC tuning &amp; Tailscale Serve HTTPS setup, see [`docs/MINI_PC_DEPLOYMENT.md`](docs/MINI_PC_DEPLOYMENT.md).
+Two containers run: `nessus-report` (the app) and `updater` (a small sidecar that restarts the app on a newer image, see [Updating](#updating)). For Mini PC tuning and Tailscale Serve HTTPS, see [`docs/MINI_PC_DEPLOYMENT.md`](docs/MINI_PC_DEPLOYMENT.md).
 
-## Default / Static Credentials &amp; Demo Data
+## Updating
 
-When `DEFAULT_ADMIN_*` / `DEFAULT_OPERATOR_*` are set in `.env`, the app creates those accounts on first boot while no user exists, and never overwrites a password later. The repository ships no fixed passwords: `scripts/setup.sh` writes random ones into `.env` and prints them once. With every password left empty, the first visit opens the one-time `/setup` wizard.
+Every green build of `main` is published as `ghcr.io/angganovryanputra/nessus-report:latest`. Pick whichever way suits you; your data and `.env` are kept in all of them.
+
+- **In the app (admin):** open *Settings › Updates* (`/settings/updates`). It shows the running version and commit, the channel you follow and the newest build on GitHub. **Update now** writes a backup (`data/backups/pre-update-<UTC>.zip`, newest 5 kept), then asks the updater to pull the new image and restart. The page reloads when the new commit answers `/healthz`. It refuses while PDF jobs are pending or running unless you tick *update anyway*.
+- **From a terminal:** `docker compose pull && docker compose up -d`
+- **Channels:** `IMAGE_TAG=latest` follows every green build of `main`; `IMAGE_TAG=stable` follows tagged releases only; anything else (`sha-<7>`, `0.1.0`) pins that build and the Update button is disabled.
+- **Rollback:** set `IMAGE_TAG=sha-<old7>` in `.env` and run `docker compose up -d`. Restore the pre-update backup only if the data needs it.
+
+Older installs that were built locally with `--build` need a one-time migration. The full procedure, private repository setup and troubleshooting are in [`docs/UPDATING.md`](docs/UPDATING.md).
+
+## Default credentials &amp; demo data
+
+When `DEFAULT_ADMIN_*` / `DEFAULT_OPERATOR_*` / `DEFAULT_VIEWER_*` are set in `.env`, the app creates those accounts on first boot while no user exists, and never overwrites a password later. The repository ships no fixed passwords: `scripts/setup.sh` writes random ones into `.env` and prints them once. With every password left empty, the first visit opens the one-time `/setup` wizard.
 
 | Role | Username | Capabilities |
 | --- | --- | --- |
 | **Admin** | `admin` | Full access: Settings, Users, Backup ZIP, Delete Client, Bulk Storage Cleanup |
 | **Operator** | `operator` | Clients, Host Inventory, Requests, PDF/Excel/CSV generation &amp; exports |
+| **Viewer** | *(optional)* | Read-only access; set `DEFAULT_VIEWER_USER` / `DEFAULT_VIEWER_PASSWORD` or create one under Settings › Users |
 
 > [!IMPORTANT]
 > Change the generated passwords after the first sign-in by clicking your username in the top-right bar (`/account/password`). Older versions of this README published fixed default passwords; if an install still uses them, change them now.
@@ -114,7 +133,7 @@ Open `/login`, sign in as `admin` with the password the seed script printed (or 
 
 ## Using the app
 
-1. **Settings (`/settings`, admin):** Set consultant organization name/logo (empty falls back to the built-in PGNCOM logo), manage users or reset passwords, configure Nessus REST API keys (`/settings/nessus`), and download an online **Database &amp; Assets ZIP backup** (`/settings/backup`).
+1. **Settings (`/settings`, admin):** Set consultant organization name/logo (empty falls back to the built-in PGNCOM logo), manage users or reset passwords, configure Nessus REST API keys (`/settings/nessus`), download an online **Database &amp; Assets ZIP backup** (`/settings/backup`), and check for or apply updates (`/settings/updates`).
 2. **Clients (`/clients`):** Configure brand colour, default cover (`A` to `I`), default report language (`EN`/`ID`), custom title/footer, document number pattern, and client IP-to-server-name Host Inventory.
 3. **Requests (`/requests/new`):** Choose New Assessment or Retest, language override, cover override, optional cover colour override (colour picker; blank uses the client brand colour), and upload `.nessus` (up to 2 GB) or link a Nessus scan.
 4. **Host Workbench (`/requests/{id}`):** Filter hosts, paste server names (`IP<TAB>Name`), quick-select by valid/critical/unnamed/CIDR, save names, **Generate selected**, **Retry failed**, **Cancel pending**, or download **Executive Summary PDF**, **ZIP**, **Excel (.xlsx)**, and **CSV**.
@@ -131,7 +150,7 @@ Open `/login`, sign in as `admin` with the password the seed script printed (or 
   <img src="docs/images/cover-c.png" alt="Cover C: Full-Bleed Header" width="23%">
   <img src="docs/images/cover-d.png" alt="Cover D: PGNCOM Executive Dark Slate" width="23%">
 </p>
-<p align="center"><em>Covers A, B, C and D (PGNCOM Executive), localized in EN or ID. Covers E to I have no screenshots yet.</em></p>
+<p align="center"><em>Covers A, B, C and D (PGNCOM Executive), localized in EN or ID. Covers E to I (Formal, Diagonal, Split panel, Executive Asymmetric, Cyber Dark Frame) have no screenshots yet.</em></p>
 
 1. **Cover (A to I):** Branding masthead, assessment badge, Risk Posture pill, target host/IP/FQDN, severity breakdown, and document metadata.
 2. **Document Control &amp; TOC:** Bilingual navigation links + PDF Outline bookmarks.
@@ -142,25 +161,42 @@ Open `/login`, sign in as `admin` with the password the seed script printed (or 
 
 ## Configuration
 
-All settings live in `.env` (see [`.env.example`](.env.example)):
+All settings live in `.env` (see [`.env.example`](.env.example)). "Default" is what the code uses when the key is missing; `.env.example` sets a few keys to recommended values instead, noted below.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `SECRET_KEY` | *(required)* | >= 32 characters; signs session cookies and encrypts stored Nessus API keys. |
-| `BIND_ADDR` | `127.0.0.1` | Host IP to bind port 8080 (`127.0.0.1` recommended with `tailscale serve`). |
-| `WORKERS` | `4` | Concurrent Chromium tabs inside the shared lazy renderer (`2` for 8 GB, `4` for 16–32 GB). |
-| `MEM_LIMIT` | `6g` | Docker container RAM limit. |
-| `CPU_LIMIT` | `6.0` | Docker container CPU core limit. |
-| `MAX_UPLOAD_MB` | `2048` | Max `.nessus` upload cap in MB. |
-| `AUTO_DELETE_NESSUS` | `true` | Delete raw `.nessus` file after successful DB ingest. |
-| `RETENTION_DAYS` | `60` | Auto-archive generated output PDFs/ZIPs older than N days (`0` disables). |
-| `TMP_TTL_DAYS` | `3` | Clean leftover partial uploads/temp files older than N days. |
-| `SESSION_HTTPS_ONLY` | `false` | Set `true` behind HTTPS reverse proxy (`tailscale serve` or Caddy). |
-| `DISPLAY_TZ` | `Asia/Jakarta` | Display timezone in Web UI (DB stores UTC). |
-| `DEFAULT_ADMIN_USER`, `DEFAULT_ADMIN_PASSWORD` | `admin`, *(empty; `setup.sh` generates one)* | Optional admin account created on first startup. |
-| `DEFAULT_OPERATOR_USER`, `DEFAULT_OPERATOR_PASSWORD` | `operator`, *(empty; `setup.sh` generates one)* | Optional operator account created on first startup. |
-| `NESSUS_URL`, `NESSUS_ACCESS_KEY`, `NESSUS_SECRET_KEY` | *(empty)* | Optional Nessus API override (takes precedence over UI Settings). |
-| `NESSUS_VERIFY_TLS` | `false` | Verify Nessus TLS certificate. |
+| `SECRET_KEY` | *(required)* | At least 32 characters; signs session cookies and encrypts stored Nessus API keys. `setup.sh` generates it. |
+| `BIND_ADDR` | `127.0.0.1` | Compose only: host IP that port 8080 binds to (`127.0.0.1` with `tailscale serve`). |
+| `DATA_DIR` | `/data` | Data directory inside the container (database, assets, output, backups). Compose maps it to `./data`; leave it as is. |
+| `WORKERS` | `4` | Concurrent Chromium tabs in the shared lazy renderer (`2` for 8 GB, `4` for 16 to 32 GB). Allowed 1 to 16. |
+| `MEM_LIMIT` | `6g` | Compose only: container RAM limit. |
+| `CPU_LIMIT` | `6.0` | Compose only: container CPU limit. |
+| `MAX_UPLOAD_MB` | `2048` | Largest `.nessus` upload in MB (1 to 2048). |
+| `AUTO_DELETE_NESSUS` | `true` | Delete the raw `.nessus` after a successful import. |
+| `RETENTION_DAYS` | `0` (`.env.example`: `60`) | Archive generated PDFs/ZIPs older than N days. `0` disables; the database keeps host data for retests either way. |
+| `TMP_TTL_DAYS` | `7` (`.env.example`: `3`) | Remove leftover partial uploads and temp files older than N days (minimum 1). |
+| `SESSION_HTTPS_ONLY` | `false` | Marks the session cookie `Secure`. Set `true` as soon as the app is served over HTTPS. |
+| `DISPLAY_TZ` | `Asia/Jakarta` | IANA time zone for timestamps in the UI (stored values stay UTC). |
+| `LOG_LEVEL` | `INFO` | Python log level. |
+| `LOG_FORMAT` | `text` | `text` or `json` (one JSON object per line, for log collectors). |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxy addresses uvicorn trusts for `X-Forwarded-*` headers. Add your reverse proxy's IP if it is not on localhost. |
+| `DEFAULT_ADMIN_USER`, `DEFAULT_ADMIN_PASSWORD` | empty (`.env.example`: `admin` and empty; `setup.sh` generates the password) | Admin account created on first boot while no user exists. |
+| `DEFAULT_OPERATOR_USER`, `DEFAULT_OPERATOR_PASSWORD` | empty (`.env.example`: `operator` and empty; `setup.sh` generates the password) | Operator account, same rules. |
+| `DEFAULT_VIEWER_USER`, `DEFAULT_VIEWER_PASSWORD` | empty | Optional read-only account, same rules; `setup.sh` does not generate its password. |
+| `NESSUS_URL`, `NESSUS_ACCESS_KEY`, `NESSUS_SECRET_KEY` | empty | Optional Nessus API connection. Values here take precedence over Settings › Nessus connection. |
+| `NESSUS_VERIFY_TLS` | `false` | Verify the Nessus TLS certificate. |
+| `IMAGE_TAG` | `latest` | Image tag compose pulls, and the channel Settings › Updates follows: `latest`, `stable`, or a pin such as `sha-<7>` or `0.1.0`. |
+| `UPDATE_CHECK` | `true` | Let Settings › Updates ask GitHub for the newest build. `false` turns the check off (no outbound request). |
+| `UPDATE_REPO` | `angganovryanputra/nessus-report` | GitHub repository the check reads. |
+| `UPDATER_URL` | `http://updater:8080` | Where the app reaches the updater sidecar on the compose network. |
+| `UPDATER_TOKEN` | *(required by compose)* | Bearer token shared by the app and the updater. `setup.sh` generates it; compose refuses to start if it is empty. |
+| `GITHUB_TOKEN` | empty | Only for a private repository: a fine-grained, read-only token for the update check. |
+
+Settings you should change on purpose:
+
+- **`NESSUS_VERIFY_TLS=false`** exists because Nessus ships a self-signed certificate. Anyone on the path between this app and Nessus could then impersonate it and read the API keys. Set `true` once Nessus has a certificate this machine trusts, or when the scanner is not on a network you control.
+- **`SESSION_HTTPS_ONLY=false`** keeps the cookie usable over plain HTTP on localhost or a trusted LAN. Over any real network, serve the app through TLS (Tailscale Serve, Caddy) and set it to `true`; otherwise the session cookie can be sent without encryption.
+- **`/healthz` and the page footer** show the version and commit without signing in. This is deliberate (the update page and the release smoke test use it); it reveals which build you run, so keep the app off the public internet.
 
 ## Deployment and operations
 
@@ -171,6 +207,8 @@ All settings live in `.env` (see [`.env.example`](.env.example)):
   - Linux / macOS: `./scripts/backup.sh ./backups`
   - Windows PowerShell: `.\scripts\backup.ps1 -OutDir .\backups`
 
+Before each in-app update the app also writes `data/backups/pre-update-<UTC>.zip` (newest 5 kept).
+
 Keep `.env` alongside your backups — `SECRET_KEY` is required to decrypt saved Nessus API keys and verify existing sessions.
 
 ### Security
@@ -179,11 +217,24 @@ Keep `.env` alongside your backups — `SECRET_KEY` is required to decrypt saved
 - Admin-only RBAC on Settings, Online Backup, User management, Client deletion, and bulk Storage deletion.
 - Spreadsheet formula neutralization (`=`, `+`, `-`, `@`, tab, CR prefixed with `'`) in all `.xlsx` and `.csv` exports.
 
+## CI/CD
+
+[![CI](https://github.com/angganovryanputra/nessus-report/actions/workflows/ci.yml/badge.svg)](https://github.com/angganovryanputra/nessus-report/actions/workflows/ci.yml)
+[![Release](https://github.com/angganovryanputra/nessus-report/actions/workflows/release.yml/badge.svg)](https://github.com/angganovryanputra/nessus-report/actions/workflows/release.yml)
+
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request: `ruff check`, `pytest`, and `actionlint` on the workflow files.
+- **Release** (`.github/workflows/release.yml`) runs after CI succeeds on a push to `main`. It builds the image, smoke-tests `/healthz`, then pushes `:latest` and `:sha-<7>`. Pushing a tag `vX.Y.Z` publishes `:X.Y.Z`, `:X.Y` and `:stable` instead; tags never move `latest`.
+- Only tag commits that already passed CI on `main`: a tag push is smoke-tested but does not wait for CI.
+
+Details, repository settings and how to cut a release: [`docs/CI_CD.md`](docs/CI_CD.md). Release history: [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Design
 
 ```text
 src/nessus_report/
   config.py            Environment settings (pydantic-settings)
+  version.py           Build info (version, commit) baked into the image; served by /healthz and the footer
+  logging_cfg.py       Logging setup (LOG_LEVEL, LOG_FORMAT)
   cli.py               `nessus-report generate` (--cover A..I, --brand-color #RRGGBB, --lang en|id)
   db/                  SQLAlchemy 2 models (deferred Host.data_gz), SQLite WAL + NVMe PRAGMAs
   engine/              Pure report domain & analytics (no DB/network I/O)
@@ -196,12 +247,17 @@ src/nessus_report/
     retest.py          Initial vs. retest comparison (Fixed/Partial/Still Open/New)
     rollup.py          Multi-host portfolio aggregation for Executive Summary PDF & Excel
     render/            i18n.py (EN/ID), views.py, views_retest.py, views_rollup.py,
-                       assets/pgncom-logo.png, Cover A/B/C/D templates, lazy PdfRenderer
+                       assets/pgncom-logo.png, Cover A to I templates, lazy PdfRenderer
   integrations/        Nessus REST client & 60s conditional scan watcher
   services/            ingest, generate (per-host + rollup PDF + ZIP), export (.xlsx/.csv),
-                       clients, inventory, images, storage, users (seed + password rotation), secrets
+                       clients, inventory, images, storage, users (seed + password rotation), secrets,
+                       audit, telemetry, nessus_conn, host_select,
+                       backup (online SQLite snapshot + ZIP, shared by the UI and updates),
+                       updates (GitHub check, channels, updater call)
   worker/              Event-driven WorkerPool + cancel_pending / requeue_stale queue management
   web/                 FastAPI app, strict-CSP Jinja UI (_icons.html Lucide SVGs), static JS/CSS
+.github/workflows/     ci.yml (ruff, pytest, actionlint), release.yml (GHCR image)
+docker-compose.yml     app + updater sidecar, pulls from GHCR; docker-compose.dev.yml builds locally
 ```
 
 ## CLI
@@ -232,11 +288,9 @@ Run locally with the seeded accounts:
 .\.venv\Scripts\uvicorn.exe nessus_report.web.app:app_factory --factory --host 127.0.0.1 --port 8080
 ```
 
-### Conventions
+To run the container from your working tree instead of the published image: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
 
-- Additive SQLite schema columns live in `_ADDED_COLUMNS` in [session.py](src/nessus_report/db/session.py).
-- Zero inline `<script>` or `style=""` in Web UI templates (enforced by strict CSP); icons use [\_icons.html](src/nessus_report/web/templates/_icons.html).
-- Keep LF line endings on shell scripts (`.gitattributes`).
+Setup details, the branch and PR flow, and the code conventions are in [`CONTRIBUTING.md`](CONTRIBUTING.md). The December 2026 codebase review is in [`docs/REVIEW-2026-12.md`](docs/REVIEW-2026-12.md).
 
 ## Troubleshooting
 
@@ -246,7 +300,37 @@ Run locally with the seeded accounts:
 | Cannot sign in after fresh clone | Ensure `.env` has `DEFAULT_ADMIN_USER` / `DEFAULT_ADMIN_PASSWORD` or run `python scripts/seed_demo.py`, else visit `/setup` if DB has 0 users. |
 | UI unreachable from LAN/tailnet | Keep `BIND_ADDR=127.0.0.1` and expose via `tailscale serve --bg http://127.0.0.1:8080`, or set `BIND_ADDR` to your Tailscale IP. |
 | "Request metadata updated" yellow banner | You edited ticket/requester/cover/language after PDFs were built. Click **Generate selected** or re-download **Executive Summary PDF** to refresh. |
+| `UPDATER_TOKEN is empty - run scripts/setup.sh` from `docker compose` | Run `./scripts/setup.sh`; it adds a token to the existing `.env` and keeps everything else. |
+| Settings › Updates says the updater is unreachable or returns 401 | Both containers must read the same `.env`. Run `docker compose up -d` to recreate them; see [`docs/UPDATING.md`](docs/UPDATING.md). |
+| Update button disabled, "Pinned to IMAGE_TAG=..." | You follow a fixed build. Set `IMAGE_TAG=latest` or `stable` in `.env` and run `docker compose up -d`. |
+| "Cannot check right now" in Settings › Updates | The machine cannot reach `api.github.com`. Nothing else is affected; update from a terminal later. |
 | Validation failed on a host | Finding counts do not match raw XML totals; host PDF is blocked to prevent inaccurate reports. Re-export `.nessus` from Nessus. |
+
+## FAQ
+
+**Does it work offline?**
+Reports, imports and the web UI need no internet. Two things do: pulling a new image (registry access) and the update check (`api.github.com`). Set `UPDATE_CHECK=false` to stop the check; Settings › Updates then says so instead of failing. Pulling Nessus scans needs a route to your Nessus server, not the internet.
+
+**Can I run it from a private repository or image?**
+Yes. Run `docker login ghcr.io` with a token that has `read:packages`, mount its `config.json` into the updater, and set `GITHUB_TOKEN` for the update check. Steps are in [`docs/UPDATING.md`](docs/UPDATING.md).
+
+**An update went wrong. How do I go back?**
+Set `IMAGE_TAG=sha-<old7>` in `.env` (the commit is in the footer before the update, and in the audit log entry `update.apply`), then `docker compose up -d`. If the data needs restoring, stop the stack, unzip the newest `data/backups/pre-update-*.zip` into `./data`, and start again.
+
+**Where is my data?**
+In `./data` next to `docker-compose.yml`: `app.db` (SQLite), `assets/` (logos), generated output, and `backups/`. Secrets live in `.env`. Back up both together, because `SECRET_KEY` decrypts the stored Nessus API keys.
+
+**Does an update delete my data?**
+No. Updating replaces the image only; `./data` and `.env` are mounted from the host. Each in-app update still writes a fresh ZIP backup first, and refuses to run if it cannot.
+
+**Why does the updater hold the Docker socket?**
+Restarting a container on a new image needs Docker access, and the app should not have it: a bug in the web app would then mean control of the host. Only the `updater` sidecar mounts `/var/run/docker.sock`. It publishes no port, only answers `POST /v1/update` with the bearer token, and touches only containers labelled for it. If you do not want that, delete the `updater` service and update from a terminal; the Update button then stays disabled.
+
+**How do I change the report language?**
+Per client under *Clients* (default language), or per request in the new-request form. Both `en` and `id` are available; the CLI takes `--lang en|id`. The UI language is a separate toggle in the top bar.
+
+**Which cover should I use?**
+Covers A to I differ in layout only; the findings are identical. Set a default per client and override it per request. The cover choice does not change the data.
 
 ## License
 
